@@ -28,9 +28,18 @@ Sama dengan fase sebelumnya, ditambah:
 
 ## Tasks
 
-- [ ] **Task 1: HTTPS.** `internal/https/`, rute `/api/https`. Uji dengan server ACME lokal (Pebble).
-- [ ] **Task 2: Linux.** `internal/service/linux.go`, unit systemd.
-- [ ] **Task 3: Windows.** `internal/service/windows.go`, klik dua kali.
-- [ ] **Task 4: rilis.** `scripts/`, `.github/workflows/`, README dua bahasa.
-- [ ] **Task 5: UI.** Domain, perintah gabung satu baris.
+- [x] **Task 1: HTTPS.** `internal/https/`, rute `/api/https`. Uji dengan server ACME lokal (Pebble).
+- [x] **Task 2: Linux.** `internal/service/linux.go`, unit systemd.
+- [x] **Task 3: Windows.** `internal/service/windows.go`, klik dua kali.
+- [x] **Task 4: rilis.** `scripts/`, `.github/workflows/`, README dua bahasa.
+- [x] **Task 5: UI.** Domain, perintah gabung satu baris.
 - [ ] **Task 6: uji nyata** service di Windows dan distro ber-systemd, setelah ada izin.
+
+## Hasil
+
+- HTTPS diuji dengan server ACME lokal (Pebble): terbit, redirect dari HTTP, sertifikat dipakai lagi setelah restart, domain yang ditolak dilaporkan. Belum diuji dengan domain sungguhan dan Let's Encrypt.
+- Linux di Debian 13 (WSL, systemd): pasang, Vanilla dan Bedrock berjalan di bawah service, perbarui saat server hidup (14 detik, dunia tersimpan, server menyala lagi), `kill -9` (systemd menyalakan lagi, tidak ada proses yatim), reset password, hapus dengan data disimpan, pasang ulang, hapus total, dan pasang sebagai node dengan kode gabung.
+- Skrip unduh menolak file yang checksum-nya tidak cocok, di Linux dan Windows.
+- Bila 8080 atau 2022 terpakai (di PC uji: Steam dan panel lain), installer memilih port bebas berikutnya dan mengingatnya di `ports.json`.
+- Akun sistem `falcon` di Linux tetap ada setelah hapus total.
+- Belum diuji: arm64, firewall ufw/firewalld, workflow GitHub.
