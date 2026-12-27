@@ -21,6 +21,11 @@
     >
       <h2 id="ask-title">{q.title}</h2>
       {#if q.body}<p>{q.body}</p>{/if}
+      {#if q.links}
+        <ul class="links">
+          {#each q.links as l (l.href + l.label)}<li>{#if l.href}<a href={l.href} target="_blank" rel="noreferrer">{l.label}</a>{:else}{l.label}{/if}</li>{/each}
+        </ul>
+      {/if}
       {#if q.input}
         <div class="field">
           <label for="ask-text">{q.input.label}</label>
@@ -40,3 +45,12 @@
     </form>
   </dialog>
 {/if}
+
+<style>
+  .links {
+    max-height: 14rem;
+    margin: 0;
+    padding-left: 1.2rem;
+    overflow-y: auto;
+  }
+</style>

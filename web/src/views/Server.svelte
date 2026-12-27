@@ -10,6 +10,7 @@
   import { power, tone } from "../ui/power";
   import Progress from "../ui/Progress.svelte";
   import Access from "./Access.svelte";
+  import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
   import Files from "./Files.svelte";
   import Schedules from "./Schedules.svelte";
@@ -48,6 +49,7 @@
     (
       [
         ["console", true],
+        ["addons", can("addons") && (status?.kind ?? server?.kind) !== "vanilla"],
         ["files", can("files_read")],
         ["backups", can("backups")],
         ["schedules", can("schedules")],
@@ -122,6 +124,7 @@
       <div class="notice"><p>{t("restart_needed")}</p></div>
     {/if}
 
+    {#if status?.task}<div class="notice"><Progress value={status.task} /></div>{/if}
     {#if status?.backup}
       <div class="notice">
         <Progress value={status.backup} />
@@ -133,11 +136,13 @@
 
     <nav aria-label={server.name}>
       {#each tabs as name (name)}
-        <a href="#/server/{id}/{name}" aria-current={tab === name ? "page" : undefined}>{t(`tab.${name}`)}</a>
+        <a href="#/server/{id}/{name}" aria-current={tab === name ? "page" : undefined}>{t(name !== "addons" ? `tab.${name}` : ["paper", "purpur"].includes(status?.kind ?? server.kind) ? "tab.plugins" : "tab.mods")}</a>
       {/each}
     </nav>
 
-    {#if tab === "files"}
+    {#if tab === "addons"}
+      <Addons {server} {status} />
+    {:else if tab === "files"}
       <Files {server} {running} />
     {:else if tab === "backups"}
       <Backups {server} {status} />

@@ -3,7 +3,7 @@ import { has, t, type Key } from "./i18n.svelte";
 export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring";
 
 export interface Progress {
-  step: "java" | "server" | "save" | "backup" | "restore";
+  step: "java" | "server" | "loader" | "pack" | "addons" | "save" | "backup" | "restore";
   done: number;
   total: number;
 }
@@ -19,6 +19,8 @@ export interface Status {
   detail?: string;
   progress?: Progress;
   backup?: Progress;
+  task?: Progress;
+  pack?: { provider: string; project: string; name: string; version: string };
   backup_error?: string;
   started_at?: number;
   players?: { online: number; max: number };
@@ -40,7 +42,7 @@ export interface Server {
   status: Status | null;
 }
 
-export const perms = ["console_view", "console_send", "power", "files_read", "files_write", "backups", "schedules", "settings"] as const;
+export const perms = ["console_view", "console_send", "power", "files_read", "files_write", "addons", "backups", "schedules", "settings"] as const;
 export type Perm = (typeof perms)[number] | "admin";
 
 export interface Version {
@@ -64,6 +66,7 @@ export class ApiError extends Error {
   constructor(
     public code: string,
     public detail = "",
+    public data: unknown = null,
   ) {
     super(code);
   }
@@ -83,7 +86,7 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     if (data?.error === "signed_out") onSignedOut();
-    throw new ApiError(data?.error ?? "internal", data?.detail);
+    throw new ApiError(data?.error ?? "internal", data?.detail, data);
   }
   return data as T;
 }

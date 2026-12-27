@@ -5,7 +5,7 @@
   // Leaves version empty while a list is loading.
   let { kind = $bindable("paper"), version = $bindable("") }: { kind: string; version: string } = $props();
 
-  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about" } as const;
+  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about", fabric: "kind.fabric_about", forge: "kind.forge_about", neoforge: "kind.neoforge_about" } as const;
   const kinds = Object.keys(about) as (keyof typeof about)[];
   let versions = $state.raw<Version[]>([]);
   let error = $state("");

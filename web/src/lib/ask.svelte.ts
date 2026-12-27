@@ -1,6 +1,7 @@
 export interface Question {
   title: string;
   body?: string;
+  links?: { label: string; href: string }[];
   action: string;
   danger?: boolean;
   // Asks for a line of text and returns it.

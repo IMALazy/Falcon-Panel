@@ -4,6 +4,7 @@
   import { go, notify, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { ask } from "../lib/ask.svelte";
+  import PackSection from "./PackSection.svelte";
   import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
   import VersionPicker from "../ui/VersionPicker.svelte";
@@ -104,6 +105,8 @@
       <p>{t("settings.version_offline")}</p>
     {/if}
   </section>
+
+  {#if server.perms.includes("addons")}<PackSection {server} {status} {idle} />{/if}
 
   {#if session.user?.admin}
     <section class="stack">

@@ -56,8 +56,8 @@
           </div>
           <div class="state">
             <strong>{t(s.status ? `state.${s.status.state}` : "state.unreachable")}</strong>
-            {#if s.status?.progress ?? s.status?.backup}
-              <Progress value={(s.status?.progress ?? s.status?.backup)!} />
+            {#if s.status?.progress ?? s.status?.backup ?? s.status?.task}
+              <Progress value={(s.status?.progress ?? s.status?.backup ?? s.status?.task)!} />
             {:else if s.status?.players}
               <p class="soft small num">{t("list.players", s.status.players)}</p>
             {/if}
