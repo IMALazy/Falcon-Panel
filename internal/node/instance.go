@@ -34,6 +34,7 @@ const (
 	Running       State = "running"
 	Stopping      State = "stopping"
 	Crashed       State = "crashed"
+	Restoring     State = "restoring"
 )
 
 // Spec is what the panel may change about a server.

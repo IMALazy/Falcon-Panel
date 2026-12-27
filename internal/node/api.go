@@ -156,6 +156,13 @@ func (m *Manager) Handler() http.Handler {
 		return httpx.NoContent(w)
 	})
 	one("GET /servers/{id}/ws", watchSocket)
+	one("GET /servers/{id}/files", listFiles)
+	one("POST /servers/{id}/files", changeFiles)
+	one("GET /servers/{id}/file", readFile)
+	one("PUT /servers/{id}/file", writeFile)
+	one("GET /servers/{id}/zip", zipFolder)
+	one("GET /servers/{id}/props", getProps)
+	one("PATCH /servers/{id}/props", patchProps)
 	return mux
 }
 

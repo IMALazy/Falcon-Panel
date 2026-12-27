@@ -125,7 +125,11 @@ func (m *Manager) install(ctx context.Context, major int, p fetch.Progress) erro
 	if err != nil {
 		return err
 	}
-	err = archive.Extract(file, root, true)
+	f, err := os.Open(file)
+	if err == nil {
+		err = archive.Extract(f, root, archive.ExtractOptions{Strip: true})
+		f.Close()
+	}
 	root.Close()
 	if err != nil {
 		return err

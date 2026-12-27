@@ -69,6 +69,10 @@ func setup(t *testing.T) *env {
 			<-ws.CloseRead(r.Context()).Done()
 		}
 	})
+	n.HandleFunc("GET /servers/{id}/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		io.WriteString(w, "<script>"+r.FormValue("path"))
+	})
 	n.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		e.mu.Lock()
@@ -261,6 +265,23 @@ func TestRevokingAccessClosesConsole(t *testing.T) {
 	e.want(204, "", "PUT", path, `{"perms":[]}`)
 	if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
 		t.Fatal("console stayed open")
+	}
+}
+
+func TestServerFilesNeverRunInThePanel(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	id := e.newServer()
+	res, err := e.c.Get(e.srv.URL + "/api/servers/" + id + "/file?path=a%2Fj%C3%A9.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	h := res.Header
+	if b, _ := io.ReadAll(res.Body); string(b) != "<script>a/jé.html" || h.Get("Content-Type") != "application/octet-stream" ||
+		h.Get("Content-Disposition") != "attachment; filename*=utf-8''j%C3%A9.html" ||
+		fmt.Sprint(h["Content-Security-Policy"]) != "[sandbox; default-src 'none']" || h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("%s %v", b, h)
 	}
 }
 

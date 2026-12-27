@@ -15,15 +15,51 @@ import (
 	"strings"
 )
 
-var ErrUnsafe = errors.New("archive contains an unsafe path")
+var (
+	ErrUnsafe  = errors.New("archive contains an unsafe path")
+	ErrTooBig  = errors.New("archive is too big to unpack here")
+	ErrUnknown = errors.New("not a zip or tar.gz file")
+)
 
-// Extract unpacks src into root. With strip, the single top folder that
-// release archives usually have is dropped.
-func Extract(src string, root *os.Root, strip bool) error {
-	if strings.HasSuffix(src, ".zip") {
-		return unzip(src, root, strip)
+type ExtractOptions struct {
+	Strip    bool  // drop the single top folder release archives usually have
+	Limit    int64 // most bytes to write; 0 means no limit
+	Progress func(bytes int64)
+}
+
+// extraction counts what has been written. The sizes an archive claims are not
+// to be trusted: a small file can unpack to terabytes.
+type extraction struct {
+	ExtractOptions
+	root *os.Root
+	done int64
+}
+
+// Extract unpacks a zip or tar.gz file into root.
+func Extract(f *os.File, root *os.Root, o ExtractOptions) error {
+	x := &extraction{ExtractOptions: o, root: root}
+	var magic [4]byte
+	if _, err := f.ReadAt(magic[:], 0); err != nil && err != io.EOF {
+		return err
 	}
-	return untar(src, root, strip)
+	switch {
+	case magic[0] == 'P' && magic[1] == 'K':
+		return x.unzip(f)
+	case magic[0] == 0x1f && magic[1] == 0x8b:
+		return x.untar(f)
+	}
+	return ErrUnknown
+}
+
+func (x *extraction) Write(b []byte) (int, error) {
+	x.done += int64(len(b))
+	if x.Limit > 0 && x.done > x.Limit {
+		return 0, ErrTooBig
+	}
+	if x.Progress != nil {
+		x.Progress(int64(len(b)))
+	}
+	return len(b), nil
 }
 
 // clean turns an entry name into a safe relative path. An empty result means
@@ -48,7 +84,8 @@ func clean(name string, strip bool) (string, error) {
 	return name, nil
 }
 
-func write(root *os.Root, name string, mode fs.FileMode, r io.Reader) error {
+func (x *extraction) write(name string, mode fs.FileMode, r io.Reader) error {
+	root := x.root
 	if err := root.MkdirAll(path.Dir(name), 0o755); err != nil {
 		return err
 	}
@@ -56,21 +93,24 @@ func write(root *os.Root, name string, mode fs.FileMode, r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, r); err != nil {
+	if _, err := io.Copy(f, io.TeeReader(r, x)); err != nil {
 		f.Close()
 		return err
 	}
 	return f.Close()
 }
 
-func unzip(src string, root *os.Root, strip bool) error {
-	z, err := zip.OpenReader(src)
+func (x *extraction) unzip(f *os.File) error {
+	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	defer z.Close()
+	z, err := zip.NewReader(f, info.Size())
+	if err != nil {
+		return ErrUnknown
+	}
 	for _, e := range z.File {
-		name, err := clean(e.Name, strip)
+		name, err := clean(e.Name, x.Strip)
 		if err != nil {
 			return err
 		}
@@ -78,7 +118,7 @@ func unzip(src string, root *os.Root, strip bool) error {
 			continue
 		}
 		if e.FileInfo().IsDir() {
-			if err := root.MkdirAll(name, 0o755); err != nil {
+			if err := x.root.MkdirAll(name, 0o755); err != nil {
 				return err
 			}
 			continue
@@ -90,7 +130,7 @@ func unzip(src string, root *os.Root, strip bool) error {
 		if err != nil {
 			return err
 		}
-		err = write(root, name, e.Mode(), r)
+		err = x.write(name, e.Mode(), r)
 		r.Close()
 		if err != nil {
 			return err
@@ -99,12 +139,11 @@ func unzip(src string, root *os.Root, strip bool) error {
 	return nil
 }
 
-func untar(src string, root *os.Root, strip bool) error {
-	f, err := os.Open(src)
-	if err != nil {
+func (x *extraction) untar(f *os.File) error {
+	root := x.root
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	defer f.Close()
 	gz, err := gzip.NewReader(f)
 	if err != nil {
 		return err
@@ -117,7 +156,7 @@ func untar(src string, root *os.Root, strip bool) error {
 		if err != nil {
 			return err
 		}
-		name, err := clean(h.Name, strip)
+		name, err := clean(h.Name, x.Strip)
 		if err != nil {
 			return err
 		}
@@ -128,7 +167,7 @@ func untar(src string, root *os.Root, strip bool) error {
 		case tar.TypeDir:
 			err = root.MkdirAll(name, 0o755)
 		case tar.TypeReg:
-			err = write(root, name, h.FileInfo().Mode(), tr)
+			err = x.write(name, h.FileInfo().Mode(), tr)
 		case tar.TypeSymlink:
 			// os.Root refuses to follow a link that leaves the folder, and
 			// this refuses to create one.

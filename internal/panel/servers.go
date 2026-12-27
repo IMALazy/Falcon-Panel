@@ -51,8 +51,11 @@ func (p *Panel) call(ctx context.Context, nodeID, method, path string, in, out a
 		}
 		body = bytes.NewReader(b)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
+	if _, set := ctx.Deadline(); !set {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://node"+path, body)
 	if err != nil {
 		return err
@@ -77,12 +80,12 @@ func (p *Panel) call(ctx context.Context, nodeID, method, path string, in, out a
 }
 
 // forward passes a request on to the server's node as it is.
-func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, action, query string) error {
+func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, action, query string, change ...func(*http.Response) error) error {
 	tr, err := p.transport(v.NodeID)
 	if err != nil {
 		return err
 	}
-	(&httputil.ReverseProxy{
+	rp := &httputil.ReverseProxy{
 		Transport: tr,
 		Rewrite: func(q *httputil.ProxyRequest) {
 			q.Out.URL.Scheme, q.Out.URL.Host, q.Out.Host = "http", "node", "node"
@@ -96,7 +99,11 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 				httpx.JSON(w, errNodeOffline.Status, errNodeOffline)
 			}
 		},
-	}).ServeHTTP(w, r)
+	}
+	if len(change) > 0 {
+		rp.ModifyResponse = change[0]
+	}
+	rp.ServeHTTP(w, r)
 	return nil
 }
 

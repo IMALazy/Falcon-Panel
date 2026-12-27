@@ -111,6 +111,15 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
 		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
 		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},
+
+		{"GET /api/servers/{id}/files", onServer, readFiles, "", p.pass("files")},
+		{"POST /api/servers/{id}/files", onServer, writeFiles, "files", p.changeFiles},
+		{"GET /api/servers/{id}/file", onServer, readFiles, "", p.downloadFile},
+		{"PUT /api/servers/{id}/file", onServer, writeFiles, "file_write", p.uploadFile},
+		{"GET /api/servers/{id}/zip", onServer, readFiles, "", p.downloadFolder},
+		{"GET /api/servers/{id}/props", onServer, editSettings, "", p.pass("props")},
+		{"PATCH /api/servers/{id}/props", onServer, editSettings, "props", p.pass("props")},
+
 		{"GET /api/servers/{id}/access", onServer, adminOnly, "", p.listAccess},
 		{"PUT /api/servers/{id}/access/{user}", onServer, adminOnly, "access", p.setAccess},
 	}

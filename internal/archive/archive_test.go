@@ -3,6 +3,7 @@ package archive
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"io"
@@ -56,13 +57,68 @@ func target(t *testing.T) (string, *os.Root) {
 	return dir, r
 }
 
+func extract(src string, r *os.Root, o ExtractOptions) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return Extract(f, r, o)
+}
+
+func TestExtractLimit(t *testing.T) {
+	_, r := target(t)
+	if err := extract(makeZip(t, "aaaa", "bbbb"), r, ExtractOptions{Limit: 7}); !errors.Is(err, ErrTooBig) {
+		t.Fatalf("got %v", err)
+	}
+	if err := extract(makeZip(t, "aaaa", "bbbb"), r, ExtractOptions{Limit: 8}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCreateThenExtract(t *testing.T) {
+	src, r := target(t)
+	os.MkdirAll(filepath.Join(src, "world", "region"), 0o755)
+	os.MkdirAll(filepath.Join(src, "world", "empty"), 0o755)
+	big := bytes.Repeat([]byte("abc"), 300_000)
+	os.WriteFile(filepath.Join(src, "world", "region", "r.0.0.mca"), big, 0o644)
+	os.WriteFile(filepath.Join(src, "world", "level.dat"), nil, 0o644)
+	os.WriteFile(filepath.Join(src, "world", "session.lock"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(src, "world", ".hidden"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(src, ".top"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(src, "other"), []byte("x"), 0o644)
+	p := filepath.Join(t.TempDir(), "o.zip")
+	f, _ := os.Create(p)
+	var seen int64
+	skipped, err := Create(f, r, ".", []string{"world", ".top"}, CreateOptions{
+		Skip:     func(n string) bool { return n == "world/session.lock" },
+		Progress: func(n int64) { seen += n },
+	})
+	f.Close()
+	if err != nil || len(skipped) != 0 || seen != int64(len(big))+2 {
+		t.Fatalf("%v %v %d", skipped, err, seen)
+	}
+	out, r2 := target(t)
+	if err := extract(p, r2, ExtractOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(out, "world", "region", "r.0.0.mca")); !bytes.Equal(b, big) {
+		t.Fatal("content changed")
+	}
+	for name, want := range map[string]bool{"world/level.dat": true, "world/empty": true, "world/.hidden": true, ".top": true, "world/session.lock": false, "other": false} {
+		if _, err := os.Stat(filepath.Join(out, name)); (err == nil) != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestExtractStripsTopFolder(t *testing.T) {
 	for _, src := range []string{
 		makeZip(t, "jdk-25/", "jdk-25/bin/java"),
 		makeTar(t, tar.Header{Name: "jdk-25/", Typeflag: tar.TypeDir}, tar.Header{Name: "jdk-25/bin/java", Typeflag: tar.TypeReg}),
 	} {
 		dir, r := target(t)
-		if err := Extract(src, r, true); err != nil {
+		if err := extract(src, r, ExtractOptions{Strip: true}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "bin", "java")); err != nil {
@@ -84,7 +140,7 @@ func TestExtractRefusesEscapes(t *testing.T) {
 	}
 	for name, src := range cases {
 		dir, r := target(t)
-		if err := Extract(src, r, false); !errors.Is(err, ErrUnsafe) {
+		if err := extract(src, r, ExtractOptions{}); !errors.Is(err, ErrUnsafe) {
 			t.Errorf("%s: got %v", name, err)
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "..", "evil")); err == nil {
