@@ -2,6 +2,7 @@
   import { api, explain } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Submit from "./Submit.svelte";
   import Field from "./Field.svelte";
   import Password from "./Password.svelte";
 
@@ -42,7 +43,7 @@
     <Password id="cf-key" bind:value={key} required autocomplete="off" />
   </Field>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button class="button main" disabled={busy}>{t("cf.save")}</button>
+  <Submit {busy}>{t("cf.save")}</Submit>
 </form>
 
 <style>

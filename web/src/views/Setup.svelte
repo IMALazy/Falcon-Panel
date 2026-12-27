@@ -2,6 +2,7 @@
   import { api, ApiError, explain, type User } from "../lib/api";
   import { go, route, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Gate from "../ui/Gate.svelte";
   import Field from "../ui/Field.svelte";
   import Password from "../ui/Password.svelte";
@@ -11,11 +12,13 @@
   let password = $state("");
   let error = $state("");
   let busy = $state(false);
+  let wrong = $state(false);
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
     error = "";
+    wrong = false;
     try {
       session.user = await api<User>("POST", "/setup", { code, username, password });
       session.setup = false;
@@ -23,6 +26,7 @@
     } catch (e) {
       if (e instanceof ApiError && e.code === "already_set_up") session.setup = false;
       error = explain(e);
+      wrong = e instanceof ApiError && e.code === "wrong_code";
     }
     busy = false;
   }
@@ -34,7 +38,7 @@
     <p class="soft">{t("setup.lead")}</p>
   </div>
   <form onsubmit={submit}>
-    <Field id="code" label={t("setup.code")} hint={t("setup.code_hint")}>
+    <Field id="code" refused={wrong} label={t("setup.code")} hint={t("setup.code_hint")}>
       <input id="code" bind:value={code} required autocomplete="off" autocapitalize="characters" spellcheck="false" />
     </Field>
     <Field id="username" label={t("field.username")} hint={t("field.username_hint")}>
@@ -44,6 +48,6 @@
       <Password id="password" bind:value={password} required minlength={8} maxlength={256} autocomplete="new-password" />
     </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy}>{t("setup.submit")}</button>
+    <Submit {busy}>{t("setup.submit")}</Submit>
   </form>
 </Gate>

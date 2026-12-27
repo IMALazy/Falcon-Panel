@@ -75,6 +75,10 @@
   }
   button.state {
     cursor: pointer;
+    transition: transform var(--quick);
+  }
+  button.state:active {
+    transform: translateY(2px);
   }
   .state > :global(:not(.tone)) {
     position: relative;

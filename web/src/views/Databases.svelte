@@ -6,6 +6,7 @@
   import { t } from "../lib/i18n.svelte";
   import { flip } from "svelte/animate";
   import { row, shift } from "../lib/motion";
+  import Submit from "../ui/Submit.svelte";
   import Copy from "../ui/Copy.svelte";
   import Loading from "../ui/Loading.svelte";
   import Select from "../ui/Select.svelte";
@@ -27,6 +28,7 @@
   let error = $state("");
   let shown = $state<number[]>([]);
   let busy = $state(false);
+  let creating = $state(false);
 
   const base = $derived(`/servers/${server.id}/databases`);
 
@@ -58,6 +60,7 @@
   async function create(e: SubmitEvent) {
     e.preventDefault();
     error = "";
+    creating = true;
     try {
       await api("POST", base, { host, name });
       name = "";
@@ -66,6 +69,7 @@
     } catch (e) {
       error = explain(e);
     }
+    creating = false;
   }
 
   async function rotate(d: Database) {
@@ -122,7 +126,7 @@
         <input id="d-name" bind:value={name} required maxlength="24" autocapitalize="none" spellcheck="false" />
       </Field>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button class="button">{t("db.create")}</button>
+      <Submit class="" busy={creating}>{t("db.create")}</Submit>
     </form>
   {/if}
 </div>

@@ -159,6 +159,13 @@ func (m *Manager) Handler() http.Handler {
 		}
 		return httpx.NoContent(w)
 	})
+	one("GET /servers/{id}/commands", func(w http.ResponseWriter, r *http.Request, i *instance) error {
+		list, err := i.commands(r.Context(), r.URL.Query().Get("of"))
+		if err != nil {
+			return err
+		}
+		return httpx.OK(w, list)
+	})
 	one("GET /servers/{id}/ws", watchSocket)
 	one("GET /servers/{id}/files", listFiles)
 	one("POST /servers/{id}/files", changeFiles)

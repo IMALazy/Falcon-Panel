@@ -6,6 +6,7 @@
   import { notify, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Field from "../ui/Field.svelte";
   import Loading from "../ui/Loading.svelte";
   import Password from "../ui/Password.svelte";
@@ -23,6 +24,7 @@
   let password = $state("");
   let admin = $state(false);
   let formError = $state("");
+  let busy = $state(false);
 
   async function load() {
     try {
@@ -35,6 +37,7 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
+    busy = true;
     try {
       await api("POST", "/users", { username, password, admin });
       notify(t("users.created", { name: username }));
@@ -45,6 +48,7 @@
     } catch (e) {
       formError = explain(e);
     }
+    busy = false;
   }
 
   async function change(job: Promise<unknown>, done: string) {
@@ -90,7 +94,7 @@
       <Switch bind:checked={admin}>{t("users.admin")}<br /><span class="soft small">{t("users.admin_hint")}</span></Switch>
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
       <div class="row">
-        <button class="button main">{t("users.add")}</button>
+        <Submit {busy}>{t("users.add")}</Submit>
         <button class="button" type="button" onclick={() => (adding = false)}>{t("app.cancel")}</button>
       </div>
     </form>

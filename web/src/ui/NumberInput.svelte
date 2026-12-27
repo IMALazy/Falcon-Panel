@@ -26,7 +26,6 @@
     padding: 0;
     border: 0;
     background: none;
-    filter: none; /* the box around it shows the focus */
     text-align: center;
     font-variant-numeric: tabular-nums;
     appearance: textfield;

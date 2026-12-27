@@ -60,6 +60,8 @@
 }
 /* The room for the scrollbar is always there, so pages do not jump sideways. */
 html {
+  /* Every control shows a press in its own shape instead of a phone's blue box. */
+  -webkit-tap-highlight-color: transparent;
   scrollbar-gutter: stable;
 }
 html:has(dialog[open]) {
@@ -157,7 +159,7 @@ code,
     color var(--quick),
     transform var(--quick);
 }
-.button:active:not(:disabled) {
+.button:active:not(:disabled, [aria-disabled]) {
   transform: translateY(2px);
 }
 .button:hover:not(:disabled) {
@@ -208,6 +210,12 @@ code,
   background: none;
   color: inherit;
   cursor: pointer;
+  transition:
+    background var(--quick),
+    transform var(--quick);
+}
+.icon:active:not(:disabled) {
+  transform: translateY(2px);
 }
 .icon:hover:not(:disabled) {
   background: var(--raised);
@@ -235,10 +243,12 @@ code,
   font-size: 0.875rem;
 }
 /* Something to fill in: a surface with the falcon's cut on the right and a line
-   under it. The line is drawn from the left when the field is in use, and the
-   edge follows the cut. .control is for what is not an <input> itself. */
+   under it. In use, the line is drawn from the left and the surface stands out
+   more; an outline would only say the same again. .control is for what is not
+   an <input> itself. */
 input:not([type="checkbox"], [type="radio"], [type="range"]),
 .control {
+  --face: var(--raised);
   --edge: var(--field);
   --draw: var(--ink);
   width: 100%;
@@ -249,8 +259,8 @@ input:not([type="checkbox"], [type="radio"], [type="range"]),
   background:
     linear-gradient(var(--draw), var(--draw)) 0 100% / 0% 3px,
     linear-gradient(var(--edge), var(--edge)) 0 100% / calc(100% - 12px) 2px,
-    linear-gradient(to bottom right, var(--raised) 50%, transparent calc(50% + 1px)) 100% 0 / 12px 100%,
-    linear-gradient(var(--raised), var(--raised)) 0 0 / calc(100% - 11.5px) 100%;
+    linear-gradient(to bottom right, var(--face) 50%, transparent calc(50% + 1px)) 100% 0 / 12px 100%,
+    linear-gradient(var(--face), var(--face)) 0 0 / calc(100% - 11.5px) 100%;
   background-origin: border-box;
   background-repeat: no-repeat;
   color: var(--ink);
@@ -264,35 +274,19 @@ input:hover:not(:disabled),
 input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible,
 .control:focus-visible,
 .control:focus-within {
-  outline: 3px solid transparent;
+  --face: color-mix(in srgb, var(--raised) 90%, var(--ink));
+  outline: 3px solid transparent; /* seen when the device forces its colours */
   background-size:
     calc(100% - 12px) 3px,
     calc(100% - 12px) 2px,
     12px 100%,
     calc(100% - 11.5px) 100%;
-  filter: drop-shadow(2px 0 var(--ink)) drop-shadow(-2px 0 var(--ink)) drop-shadow(0 2px var(--ink)) drop-shadow(0 -2px var(--ink));
 }
 input[aria-invalid],
 .control[aria-invalid],
 .control:has([aria-invalid]) {
   --edge: var(--bad) !important;
   --draw: var(--bad);
-  animation: refuse 0.28s var(--ease);
-}
-.control > [aria-invalid] {
-  animation: none;
-}
-/* Said once, when a field is not accepted. */
-@keyframes refuse {
-  20% {
-    transform: translateX(-5px);
-  }
-  50% {
-    transform: translateX(4px);
-  }
-  80% {
-    transform: translateX(-2px);
-  }
 }
 input:disabled,
 .control:disabled {
@@ -397,4 +391,7 @@ form > .button {
     animation: none !important;
     transition: none !important;
   }
+}
+a:active {
+  opacity: 0.65;
 }

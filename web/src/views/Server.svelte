@@ -5,6 +5,8 @@
   import { recent } from "../lib/events";
   import { ago, bytes, duration, gb, has, lang, t, type Key } from "../lib/i18n.svelte";
   import { Live } from "../lib/live.svelte";
+  import Address from "../ui/Address.svelte";
+  import Count from "../ui/Count.svelte";
   import Copy from "../ui/Copy.svelte";
   import Console from "../ui/Console.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
@@ -114,7 +116,7 @@
       </div>
       <div class="own">
         {#if can("settings")}
-          <button class="icon framed" aria-label={t("tab.settings")} title={t("tab.settings")} aria-haspopup="dialog" onclick={() => (settings = true)}><Icon name="gear" /></button>
+          <button class="icon framed" aria-label={t("tab.settings")} aria-haspopup="dialog" onclick={() => (settings = true)}><Icon name="gear" /></button>
         {/if}
         <PowerButton {id} name={server.name} {status} allowed={can("power")} />
       </div>
@@ -172,13 +174,13 @@
         <aside>
           <div>
             <p class="soft">{t("stat.address")}</p>
-            <p class="address"><strong>{address(server)}</strong> <Copy text={address(server)} /></p>
+            <p class="address"><strong><Address text={address(server)} /></strong><Copy picture text={address(server)} /></p>
             {#if server.kind === "bedrock"}<p class="num">{t("stat.port", { port: server.port })}</p>{/if}
           </div>
           <div class="pair">
             <div>
               <p class="soft">{t("stat.players")}</p>
-              <p class="big num">{status?.players ? `${status.players.online} / ${status.players.max}` : "–"}</p>
+              <p class="big num"><Count text={status?.players ? `${status.players.online} / ${status.players.max}` : "–"} /></p>
             </div>
             <div>
               <p class="soft">{t("stat.uptime")}</p>
@@ -282,6 +284,7 @@
   }
   aside {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 1.25rem;
   }
@@ -320,12 +323,15 @@
     font-weight: 650;
   }
   .address {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: -0.4rem 0;
     font-size: 1.1rem;
-    overflow-wrap: anywhere;
   }
-  .address :global(.link) {
-    font-size: 0.9rem;
-    margin-left: 0.4rem;
+  .address strong {
+    display: flex;
+    min-width: 0;
   }
   .pair {
     display: grid;

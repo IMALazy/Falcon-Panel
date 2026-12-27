@@ -46,7 +46,11 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Popup.svelte`, `ui/Icon.svelte` | Popup berjudul untuk akun, pengaturan dan server baru, serta semua ikon |
 | `ui/Dialog.svelte`, `Tabs`, `Disclosure`, `Progress`, `Toast`, `Empty`, `Loading`, `Tone` | Kerangka dan umpan balik |
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
-| `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts` | Logika murni yang diuji di `web/tests/` |
+| `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Skeleton.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, kerangka saat memuat, angka yang berganti |
+| `ui/Pager.svelte`, `ui/Address.svelte` | Nomor halaman dan alamat satu baris |
+| `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
+| `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
+| `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts`, `lib/nbt.ts`, `lib/pages.ts` | Logika murni yang diuji di `web/tests/` |
 | `lib/i18n.svelte.ts` | Terjemahan dan pemformatan angka, waktu serta ukuran |
 
 ## Warna dan kontras
@@ -108,12 +112,15 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Aksi di baris padat | `.button.small-button`, tinggi minimum 36px, garis 1px. Pada layar sentuh dan lebar hingga 820px menjadi 44px. |
 | Aksi teks | `.link` dengan garis bawah. Gunakan tombol untuk aksi dan tautan untuk navigasi. |
 | Aksi berisiko | `.button.danger` dan konfirmasi lewat `ask()` jika tindakan sulit dibatalkan. |
-| Isian | Permukaan `--raised` dengan potongan diagonal di kanan dan garis 2px di bawah, tanpa kotak keliling. Saat dipakai, garis tergambar dari kiri dan garis tepi mengikuti potongan. `<input>` mendapatkannya otomatis, kontrol lain memakai kelas `.control`. |
+| Isian | Permukaan `--raised` dengan potongan diagonal di kanan dan garis 2px di bawah, tanpa kotak keliling. Saat dipakai, garis tergambar dari kiri dan permukaannya sedikit lebih menonjol, tanpa garis tepi tambahan. `<input>` mendapatkannya otomatis, kontrol lain memakai kelas `.control`. |
 | Tombol daya | `PowerButton` menyebut keadaan server dan membuka aksi yang mungkin saat itu. Tanpa izin daya, bentuknya menjadi label biasa. |
-| Tombol ikon | `.icon` 44px dengan `aria-label` dan `title`. Tambahkan gambar baru di `Icon`, jangan memasang pustaka ikon. |
+| Tombol ikon | `.icon` 44px dengan `aria-label`. `Tip` menampilkan nama itu saat ditunjuk atau difokus, jadi jangan menambah `title`. Tambahkan gambar baru di `Icon`, jangan memasang pustaka ikon. |
 | Popup | `Popup` untuk formulir yang dibuka sesekali. Judul dan tombol tutup tetap terlihat, isinya yang bergulir. Fokus awal ada di judul. Klik di luar tidak menutupnya supaya isian tidak hilang. |
 | Menu aksi | Panggil `openMenu()` atau `toggleMenu()`. Di daftar file, menu terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
-| Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. |
+| Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
+| Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |
+| Alamat | `Address` memotong nama yang panjang dengan … dan selalu menyisakan port. |
+| Banyak halaman | `Pager`. Lebar barisnya tetap, dan fokus pindah ke keterangan jumlah setelah halaman berganti. |
 | Formulir | `Field` menghubungkan label, petunjuk dan kesalahan dengan satu isian. Tinggi input minimum 44px. Pesan bawaan browser diganti `lib/valid.ts`. |
 | Satu dari sedikit pilihan | `Segments` untuk 2 sampai 3 pilihan pendek. Tandanya lurus di sisi yang menempel pada bingkai dan miring di sisi yang bertemu pilihan lain: kiri miring di kanan, tengah menjadi jajar genjang, kanan miring di kiri. Pakai `Choices` bila tiap pilihan butuh penjelasan. |
 | Satu dari banyak pilihan | `Select`. Bisa dipakai dengan panah, Home, End, Enter, Escape dan dengan mengetik awal nama. |
@@ -138,11 +145,14 @@ Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog da
 | Dialog dan pesan masuk lalu keluar (`pop`) | Muncul di atas halaman, lalu selesai | 0,17 detik |
 | Baris pudar, baris lain merapat (`row`, `shift`) | Ada yang ditambah, dihapus atau disaring | 0,15 dan 0,2 detik |
 | Garis bawah isian tergambar | Isian ini yang sedang dipakai | 0,2 detik |
+| Kerangka memudar menjadi isi (`waiting`, `reveal`) | Data yang ditunggu sudah datang | 0,3 detik |
+| Teks pencarian larut (`dissolve`) | Pencarian dikosongkan | 0,2 detik |
+| Jumlah pemain berganti (`Count`) | Ada yang masuk atau keluar | 0,2 detik |
 | Isian bergeser sekali | Isian ini belum diterima | 0,28 detik |
 | Centang tergambar | Pilihan atau salinan berhasil | 0,2 detik |
 | Bagian lipat terbuka (`unfold`) | Isi ini milik judul di atasnya | 0,17 detik |
 
-Isi yang baru dimuat langsung tampil tanpa gerak. Baris konsol, angka dan garis grafik tidak pernah dianimasikan. Satu-satunya gerak berulang adalah `Progress` saat total pekerjaan belum diketahui. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
+Kerangka (`Skeleton`) hanya dipakai untuk daftar server dan daftar file, dan baru terlihat bila memuat terasa lama. Isi lain langsung tampil tanpa gerak. Baris konsol, angka selain jumlah pemain, dan garis grafik tidak pernah dianimasikan. Gerak berulang hanya untuk menunggu: `Progress` saat total belum diketahui, `Skeleton`, dan `Submit` saat menyimpan. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
 
 ## Bahasa
 
@@ -164,9 +174,13 @@ Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik
 
 Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah.
 
+Garis miring atau Tab membuka daftar perintah. Isinya jawaban server atas perintah `help`, jadi perintah mod dan plugin ikut tampil, dan jawaban itu tidak ditulis ke konsol. Jangan menulis daftar perintah sendiri di frontend. Pengecualiannya nama pemain, `@a` dan sejenisnya, serta mode permainan. Tab pada kotak kosong tetap memindahkan fokus.
+
 ### File dan backup
 
 Pertahankan path, nama file, status perubahan dan tombol simpan dalam satu konteks. Aksi massal mencantumkan jumlah pilihan. Ekstrak arsip (zip, tar, tar.gz, tar.xz) menyebut file yang akan tertimpa dan menunggu jawaban sebelum mengubah apa pun. Jika ada konflik, tawarkan cara melihat perbedaan sebelum menimpa. Dialog pemulihan menyebut server, backup, dan dampak terhadap data. Gunakan waktu lengkap agar dua backup pada hari yang sama dapat dibedakan.
+
+File dikenali dari isinya, bukan hanya dari namanya. Teks dibuka di editor, data Minecraft (`.dat`, `.nbt`, `.schem`) sebagai pohon yang bisa diedit, gambar dan isi arsip untuk dilihat, dan `.log.gz` untuk dibaca. File lain menyebut alasannya di tempat dan menawarkan unduhan. Data Minecraft hanya boleh diedit bila hasil tulis ulangnya sama persis dengan aslinya.
 
 ## Responsif dan aksesibilitas
 

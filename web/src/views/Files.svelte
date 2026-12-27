@@ -3,15 +3,22 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { reveal } from "../lib/motion";
+  import { look, MOST, type Look } from "../lib/look";
   import { menu, openMenu, toggleMenu, type Item } from "../lib/menu.svelte";
+  import Submit from "../ui/Submit.svelte";
+  import Skeleton from "../ui/Skeleton.svelte";
   import Check from "../ui/Check.svelte";
   import Conflict from "../ui/Conflict.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
+  import Contents from "../ui/Contents.svelte";
   import Editor from "../ui/Editor.svelte";
   import Empty from "../ui/Empty.svelte";
   import Icon from "../ui/Icon.svelte";
   import Loading from "../ui/Loading.svelte";
+  import Picture from "../ui/Picture.svelte";
   import Progress from "../ui/Progress.svelte";
+  import DataFile from "./DataFile.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
 
@@ -23,6 +30,7 @@
   }
 
   const MAX_EDIT = 2 * 2 ** 20;
+  const MAX_READ = 8 * 2 ** 20;
   const base = $derived(`/servers/${server.id}`);
   const canWrite = $derived(server.perms.includes("files_write"));
 
@@ -38,6 +46,8 @@
   let error = $state("");
   let picked = $state<string[]>([]);
   let busy = $state(false);
+  let saving = $state(false);
+  let unsaved = $state(false);
   let upload = $state<{ name: string; done: number; total: number } | null>(null);
   let over = $state(false);
   let chooser = $state.raw<HTMLInputElement>();
@@ -51,7 +61,12 @@
   // The server's version, while someone decides between it and their own.
   let conflict = $state.raw<(Text & { again: boolean }) | null>(null);
   let draft = $state("");
-  const dirty = $derived(doc !== null && draft !== doc.text);
+  // Everything that is not plain text to edit. doc also holds text that can only
+  // be read, which locked explains.
+  let seen = $state.raw<{ path: string; mtime: string; look: Exclude<Look, { kind: "text" }>; url: string } | null>(null);
+  let locked = $state<"" | "packed" | "big">("");
+  let dataDirty = $state(false);
+  const dirty = $derived(dataDirty || (doc !== null && draft !== doc.text));
 
   async function load(folder: string) {
     try {
@@ -72,8 +87,9 @@
 
   $effect(() => {
     const path = file ? join(file) : "";
-    doc = null;
+    doc = seen = null;
     conflict = null;
+    dataDirty = false;
     if (path) openFile(path);
   });
 
@@ -96,16 +112,46 @@
 
   async function openFile(path: string) {
     try {
-      const now = await read(path);
-      if (path === join(file)) use(path, now);
+      const res = await fetch(`/api${base}/file?${new URLSearchParams({ path })}`);
+      if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
+      const mtime = res.headers.get("X-Modified") ?? "";
+      let found: Look = { kind: "other" };
+      let raw = new Uint8Array(0);
+      if (Number(res.headers.get("Content-Length")) > MOST) await res.body?.cancel();
+      else {
+        raw = new Uint8Array(await res.arrayBuffer());
+        found = await look(file, raw);
+      }
+      if (path !== join(file)) return;
+      if (found.kind === "text" && found.text.length <= MAX_READ) {
+        locked = found.packed ? "packed" : raw.length > MAX_EDIT ? "big" : "";
+        use(path, { text: found.text, mtime });
+        return;
+      }
+      if (found.kind === "text") found = { kind: "other" };
+      const url = found.kind === "image" ? await address(new Blob([raw], { type: found.type })) : "";
+      if (path === join(file)) seen = { path, mtime, look: found, url };
     } catch (e) {
       if (path !== join(file)) return;
-      notify(e instanceof ApiError ? explain(e) : t("files.not_text"), true);
+      notify(e instanceof ApiError ? explain(e) : explain(new ApiError("network")), true);
       go(link(dir));
     }
   }
 
-  async function put(path: string, body: string, how: Record<string, string>) {
+  const address = (b: Blob) =>
+    new Promise<string>((done) => {
+      const r = new FileReader();
+      r.onload = () => done(String(r.result));
+      r.readAsDataURL(b);
+    });
+
+  async function putData(path: string, body: Blob, mtime: string) {
+    const f = await put(path, body, { mtime });
+    load(dir);
+    return String(f.mtime);
+  }
+
+  async function put(path: string, body: string | Blob, how: Record<string, string>) {
     const res = await fetch(`/api${base}/file?${new URLSearchParams({ path, ...how })}`, { method: "PUT", body }).catch(() => null);
     if (!res) throw new ApiError("network");
     const data = await res.json().catch(() => null);
@@ -116,22 +162,24 @@
   // save only ever replaces the version the person has seen: the one they
   // opened, or the one they compared theirs with.
   async function save(how?: Record<string, string>) {
-    if (!doc || !canWrite || busy) return;
+    if (!doc || !canWrite || locked || busy) return;
     const { path } = doc;
     const text = draft;
     const again = conflict !== null;
-    busy = true;
+    busy = saving = true;
+    unsaved = false;
     try {
       const f = await put(path, text, how ?? { mtime: doc.mtime });
       if (doc?.path === path) doc = { path, text, mtime: String(f.mtime) };
       conflict = null;
-      notify(running ? `${t("files.saved")}. ${t("files.running_hint")}` : t("files.saved"));
+      if (running) notify(t("files.running_hint"));
       load(dir);
     } catch (e) {
+      unsaved = true;
       if (e instanceof ApiError && e.code === "file_changed") await review(path, text, again);
       else notify(explain(e), true);
     }
-    busy = false;
+    busy = saving = false;
   }
 
   // review fetches what is on the server now and shows it beside the draft.
@@ -346,14 +394,29 @@
 
 {#if file}
   <div class="stack">
-    <div class="row">
-      {#if canWrite}<button class="button main" disabled={!dirty || busy} onclick={() => save()}>{t("files.save")}</button>{/if}
+    {#snippet around()}
       <button class="button" onclick={() => go(link(dir))}>{t("files.back")}</button>
-    </div>
-    {#if doc}
-      {#key opened}<Editor name={file} text={doc.text} readonly={!canWrite} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
+      <a class="button" href="/api{base}/file?{new URLSearchParams({ path: join(file) })}" download>{t("files.download")}</a>
+    {/snippet}
+    {#if seen?.look.kind === "nbt"}
+      {#key seen}<DataFile nbt={seen.look.nbt} packed={seen.look.packed} exact={seen.look.exact} mtime={seen.mtime} {canWrite} {running} bind:dirty={dataDirty} put={(body, mtime) => putData(join(file), body, mtime)} reload={() => ((seen = null), openFile(join(file)))}>{@render around()}</DataFile>{/key}
     {:else}
-      <Loading />
+      <div class="row">
+        {#if canWrite && !locked && !seen}<Submit type="button" busy={saving} failed={unsaved} told={t("files.saved")} disabled={!dirty || busy} onclick={() => save()}>{t("files.save")}</Submit>{/if}
+        {@render around()}
+      </div>
+      {#if doc && locked && canWrite}<p class="soft">{t(locked === "packed" ? "files.read_packed" : "files.read_big")}</p>{/if}
+      {#if seen?.look.kind === "image"}
+        <Picture src={seen.url} name={file} />
+      {:else if seen?.look.kind === "zip"}
+        <Contents entries={seen.look.entries} />
+      {:else if seen}
+        <Empty title={t("files.no_view")} about={t("files.no_view_about")} />
+      {:else if doc}
+        {#key opened}<Editor name={file.replace(/\.gz$/i, "")} text={doc.text} readonly={!canWrite || !!locked} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
+      {:else}
+        <Loading />
+      {/if}
     {/if}
   </div>
   {#if conflict}
@@ -398,7 +461,7 @@
     {#if list?.length === 0}
       <Empty title={t("files.empty")} about={canWrite ? t("files.empty_about") : ""} />
     {:else if list}
-      <table>
+      <table in:reveal>
         <thead>
           <tr>
             <th><Check label={t("files.select_all")} checked={picked.length === list.length} some={picked.length > 0 && picked.length < list.length} onchange={(on) => (picked = on ? list!.map((x) => x.name) : [])} /></th>
@@ -421,14 +484,14 @@
               <td class="size num">{e.dir ? "" : bytes(e.size)}</td>
               <td class="date num">{when(e.mtime)}</td>
               <td class="act">
-                <button class="icon more" type="button" aria-label={t("files.actions", { name: e.name })} title={t("files.actions", { name: e.name })} aria-haspopup="menu" aria-expanded={e.name === pointed} disabled={busy} onclick={(ev) => toggleMenu(...rowMenu(e), ev.currentTarget)}><Icon name="more" /></button>
+                <button class="icon more" type="button" aria-label={t("files.actions", { name: e.name })} aria-haspopup="menu" aria-expanded={e.name === pointed} disabled={busy} onclick={(ev) => toggleMenu(...rowMenu(e), ev.currentTarget)}><Icon name="more" /></button>
               </td>
             </tr>
           {/each}
         </tbody>
       </table>
     {:else if !error}
-      <Loading />
+      <Skeleton rows={6} />
     {/if}
   </div>
   {#if session.sftp}

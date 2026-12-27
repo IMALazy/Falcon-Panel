@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { api, explain } from "../lib/api";
+  import { api, ApiError, explain } from "../lib/api";
   import { notify, session, theme } from "../lib/app.svelte";
   import { lang, t } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Field from "../ui/Field.svelte";
   import Password from "../ui/Password.svelte";
   import Segments from "../ui/Segments.svelte";
@@ -10,17 +11,20 @@
   let fresh = $state("");
   let error = $state("");
   let busy = $state(false);
+  let wrong = $state(false);
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
     error = "";
+    wrong = false;
     try {
       await api("POST", "/password", { old, new: fresh });
       old = fresh = "";
       notify(t("account.changed"));
     } catch (e) {
       error = explain(e);
+      wrong = e instanceof ApiError && e.code === "wrong_password";
     }
     busy = false;
   }
@@ -57,14 +61,14 @@
   <form onsubmit={submit}>
     <h2>{t("account.password")}</h2>
     <input type="text" autocomplete="username" value={session.user?.username} hidden />
-    <Field id="old" label={t("account.old")}>
+    <Field id="old" refused={wrong} label={t("account.old")}>
       <Password id="old" bind:value={old} required autocomplete="current-password" />
     </Field>
     <Field id="new" label={t("account.new")} hint={t("field.password_hint")}>
       <Password id="new" bind:value={fresh} required minlength={8} maxlength={256} autocomplete="new-password" />
     </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy}>{t("account.submit")}</button>
+    <Submit {busy}>{t("account.submit")}</Submit>
   </form>
 </div>
 

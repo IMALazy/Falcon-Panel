@@ -10,6 +10,7 @@
   import Menu from "./ui/Menu.svelte";
   import Popup from "./ui/Popup.svelte";
   import Tabs from "./ui/Tabs.svelte";
+  import Tip from "./ui/Tip.svelte";
   import Toast from "./ui/Toast.svelte";
   import Account from "./views/Account.svelte";
   import Activity from "./views/Activity.svelte";
@@ -84,8 +85,8 @@
       />
     </div>
     <div class="own">
-      <button class="icon" aria-label={t("app.account")} title={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
-      <button class="icon" aria-label={t("app.logout")} title={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
+      <button class="icon" aria-label={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
+      <button class="icon" aria-label={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
     </div>
   </header>
   <main>
@@ -106,6 +107,7 @@
 
 <Ask />
 <Menu />
+<Tip />
 <Toast />
 
 <style>
