@@ -2,6 +2,8 @@
   import { api, explain } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Field from "./Field.svelte";
+  import Password from "./Password.svelte";
 
   let { onsaved }: { onsaved: () => void } = $props();
   let key = $state("");
@@ -36,10 +38,9 @@
     <li>{t("cf.step2")}</li>
     <li>{t("cf.step3")}</li>
   </ol>
-  <div class="field">
-    <label for="cf-key">{t("cf.key")}</label>
-    <input id="cf-key" type="password" bind:value={key} required autocomplete="off" />
-  </div>
+  <Field id="cf-key" label={t("cf.key")}>
+    <Password id="cf-key" bind:value={key} required autocomplete="off" />
+  </Field>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <button class="button main" disabled={busy}>{t("cf.save")}</button>
 </form>

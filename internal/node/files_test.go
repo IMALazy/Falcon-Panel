@@ -163,6 +163,12 @@ func TestFileOperations(t *testing.T) {
 	post(204, "", FileOp{Op: "move", Names: []string{"p.zip"}, To: "arsip"})
 	post(204, "", FileOp{Op: "unzip", Path: "arsip", Names: []string{"p.zip"}})
 	w.want(200, "a: 1", "GET", "/file?"+q("arsip/plugins/Essentials/config.yml"), "")
+	// A second time it asks first, and changes nothing until told to.
+	w.want(200, "", "PUT", "/file?overwrite=1&"+q("arsip/plugins/Essentials/config.yml"), "mine")
+	post(409, "archive_overlaps", FileOp{Op: "unzip", Path: "arsip", Names: []string{"p.zip"}})
+	w.want(200, "mine", "GET", "/file?"+q("arsip/plugins/Essentials/config.yml"), "")
+	post(204, "", FileOp{Op: "unzip", Path: "arsip", Names: []string{"p.zip"}, Overwrite: true})
+	w.want(200, "a: 1", "GET", "/file?"+q("arsip/plugins/Essentials/config.yml"), "")
 	post(409, "file_exists", FileOp{Op: "rename", Path: "arsip", To: "plugins"})
 	post(204, "", FileOp{Op: "rename", Path: "arsip", To: "Arsip2"})
 	post(204, "", FileOp{Op: "delete", Names: []string{"Arsip2", "plugins"}})

@@ -10,6 +10,7 @@
 <script lang="ts">
   import { api, explain } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
+  import Select from "./Select.svelte";
 
   // path lists the versions of one project; value is the chosen one.
   let { path, value = $bindable(""), showGame = false }: { path: string; value: string; showGame?: boolean } = $props();
@@ -38,7 +39,5 @@
 {#if error}
   <p class="error" role="alert">{error}</p>
 {:else}
-  <select aria-label={t("addon.version")} bind:value disabled={!list?.length}>
-    {#each list ?? [] as v (v.id)}<option value={v.id}>{text(v)}</option>{:else}<option value="">{list ? t("err.no_fitting_version") : t("app.loading")}</option>{/each}
-  </select>
+  <Select label={t("addon.version")} bind:value disabled={!list?.length} placeholder={list ? t("err.no_fitting_version") : t("app.loading")} options={(list ?? []).map((v) => ({ value: v.id, label: text(v) }))} />
 {/if}

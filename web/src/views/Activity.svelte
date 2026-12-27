@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { api, explain, type Server } from "../lib/api";
   import { has, t, when, type Key } from "../lib/i18n.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Select from "../ui/Select.svelte";
 
   interface Entry {
     id: number;
@@ -48,12 +50,10 @@
 <div class="page stack">
   <div class="top">
     <h1>{t("app.activity")}</h1>
-    <select aria-label={t("log.filter")} bind:value={server} onchange={() => load()}>
-      <option value="">{t("log.all")}</option>
-      {#each servers as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-    </select>
+    <div class="which"><Select label={t("log.filter")} bind:value={server} onchange={() => load()} options={[{ value: "", label: t("log.all") }, ...servers.map((s) => ({ value: s.id, label: s.name }))]} /></div>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if !ready && !error}<Loading />{/if}
   {#if ready && !list.length}<p class="soft">{t("log.empty")}</p>{/if}
   <ul class="rows">
     {#each list as e (e.id)}
@@ -67,9 +67,8 @@
 </div>
 
 <style>
-  select {
-    width: auto !important;
-    max-width: 100%;
+  .which {
+    width: min(100%, 16rem);
   }
   .stack > .button {
     justify-self: start;

@@ -1,16 +1,16 @@
 <script lang="ts">
+  import { SPAN } from "../lib/events";
   import { lang } from "../lib/i18n.svelte";
 
   // One measure over time. The scale is fixed from 0 to max, so a flat line
-  // near the top really means "nearly full".
-  let { label, points, max, format, note = "" }: { label: string; points: { t: number; v: number }[]; max: number; format: (v: number) => string; note?: string } = $props();
+  // near the top really means "nearly full". end is the time at its right side,
+  // and mark a moment to point out.
+  let { label, points, max, format, end, mark = null, note = "" }: { label: string; points: { t: number; v: number }[]; max: number; format: (v: number) => string; end: number; mark?: number | null; note?: string } = $props();
 
   const W = 300;
   const H = 64;
-  const SPAN = 10 * 60_000;
   let hover = $state<number | null>(null);
 
-  const end = $derived(points.at(-1)?.t ?? 0);
   const x = (t: number) => W - ((end - t) / SPAN) * W;
   const y = (v: number) => H - 1 - (Math.min(v, max) / max) * (H - 3);
   const line = $derived(points.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" "));
@@ -35,6 +35,7 @@
   <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="{label}: {shown ? format(shown.v) : '–'}" onpointermove={track} onpointerleave={() => (hover = null)}>
     <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} class="base" />
     {#if points.length > 1}<polyline points={line} />{/if}
+    {#if mark !== null}<line x1={x(mark)} x2={x(mark)} y1="0" y2={H} class="mark" />{/if}
     {#if hover !== null && shown}<line x1={x(shown.t)} x2={x(shown.t)} y1="0" y2={H} class="cross" />{/if}
   </svg>
   <p class="small soft num">{hover !== null && shown ? new Date(shown.t).toLocaleTimeString(lang.value) : note}&nbsp;</p>
@@ -69,5 +70,11 @@
   }
   .cross {
     stroke: var(--soft);
+  }
+  .mark {
+    stroke: var(--ink);
+    stroke-width: 2;
+    stroke-dasharray: 4 3;
+    vector-effect: non-scaling-stroke;
   }
 </style>

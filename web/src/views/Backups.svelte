@@ -3,6 +3,10 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
+  import Empty from "../ui/Empty.svelte";
+  import Loading from "../ui/Loading.svelte";
 
   let { server, status }: { server: Server; status: Status | null } = $props();
 
@@ -10,6 +14,7 @@
     id: string;
     at: number;
     size: number;
+    raw: number; // unpacked
     auto: boolean;
     build?: { kind: string; version: string };
     skipped?: string[];
@@ -45,7 +50,18 @@
     );
 
   async function restore(b: Backup) {
-    if ((await ask({ title: t("backups.restore_title", { date: when(b.at) }), body: t("backups.restore_body"), action: t("backups.restore"), danger: true })) !== null) await run(api("POST", `${base}/${b.id}/restore`));
+    const facts = [
+      { label: t("backups.server"), value: server.name },
+      { label: t("backups.made"), value: `${when(b.at)} (${t(b.auto ? "backups.auto" : "backups.manual").toLowerCase()})` },
+      ...(b.build ? [{ label: t("backups.build"), value: `${kindName(b.build.kind)} ${b.build.version}` }] : []),
+      { label: t("backups.packed"), value: bytes(b.size) },
+      { label: t("backups.unpacked"), value: bytes(b.raw) },
+      ...(b.skipped?.length ? [{ label: t("backups.left_out"), value: b.skipped.join(", ") }] : []),
+    ];
+    const q = { title: t("backups.restore_title", { date: when(b.at) }), body: t("backups.restore_warning"), facts };
+    // A server that was never fully installed has nothing worth saving.
+    const answer = await ask(ready ? { ...q, action: t("backups.save_first"), other: { action: t("backups.restore_now"), danger: true } } : { ...q, action: t("backups.restore"), danger: true });
+    if (answer !== null) await run(api("POST", `${base}/${b.id}/restore${ready && answer === "" ? "?save=1" : ""}`));
   }
 
   async function remove(b: Backup) {
@@ -55,19 +71,21 @@
   }
 </script>
 
+{#snippet make()}<button class="button main" disabled={!ready} onclick={() => run(api("POST", base))}>{t("backups.create")}</button>{/snippet}
+
 <div class="stack">
   <div class="top">
     <p class="lead">{t("backups.lead")}</p>
-    <button class="button main" disabled={!ready} onclick={() => run(api("POST", base))}>{t("backups.create")}</button>
+    {#if list?.length}{@render make()}{/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if list?.length === 0}
-    <p class="soft">{t("backups.empty")}</p>
+    <Empty title={t("backups.empty")} about={t("backups.empty_about")}>{@render make()}</Empty>
   {:else if list}
     {#if !idle && !making}<p class="soft">{t("backups.restore_off")}</p>{/if}
     <ul class="rows">
       {#each list as b (b.id)}
-        <li>
+        <li transition:row animate:flip={shift}>
           <div>
             <strong>{when(b.at)}</strong>
             <p class="small soft num">{t(b.auto ? "backups.auto" : "backups.manual")}, {bytes(b.size)}{b.build ? `, ${kindName(b.build.kind)} ${b.build.version}` : ""}</p>
@@ -81,6 +99,8 @@
         </li>
       {/each}
     </ul>
+  {:else if !error}
+    <Loading />
   {/if}
   {#if usage}<p class="small soft num">{t("backups.usage", { files: bytes(usage.files), backups: bytes(usage.backups) })}</p>{/if}
 </div>

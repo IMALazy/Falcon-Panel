@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { menu, type Item } from "../lib/menu.svelte";
+  import { menu, type Item, type Open } from "../lib/menu.svelte";
+  import { drop } from "../lib/motion";
 
   let el = $state.raw<HTMLElement>();
 
-  function place(node: HTMLElement) {
-    const { at, from } = menu.now!;
+  const place = ({ at, from }: Open) => (node: HTMLElement) => {
     node.showPopover();
     const { width, height } = node.getBoundingClientRect();
     const r = from?.getBoundingClientRect();
@@ -12,9 +12,11 @@
     const up = at ? at.y - height : (r?.top ?? 0) - height - 6;
     const right = document.documentElement.clientWidth;
     node.style.left = Math.max(8, Math.min(box.x, right - width - 8)) + "px";
-    node.style.top = Math.max(8, box.y + height > innerHeight - 8 ? up : box.y) + "px";
+    const over = box.y + height > innerHeight - 8;
+    node.style.top = Math.max(8, over ? up : box.y) + "px";
+    if (over) node.style.setProperty("--from", "6px");
     node.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
-  }
+  };
 
   function close(back = false) {
     const from = menu.now?.from;
@@ -54,19 +56,18 @@
 
 <svelte:window onpointerdowncapture={outside} onresize={() => close()} onhashchange={() => close()} onscrollcapture={scrolled} />
 
-{#if menu.now}
-  {#key menu.now}
-    <div bind:this={el} role="menu" tabindex="-1" popover="manual" aria-label={menu.now.label} {@attach place} onkeydown={keys} oncontextmenu={(e) => e.preventDefault()}>
-      {#each menu.now.items as item (item.label)}
-        {#if item.href}
-          <a role="menuitem" tabindex="-1" href={item.href} download={item.download ? "" : undefined} onclick={() => close(true)}>{item.label}</a>
-        {:else}
-          <button role="menuitem" tabindex="-1" type="button" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}</button>
-        {/if}
-      {/each}
-    </div>
-  {/key}
-{/if}
+<!-- Keyed, so a menu can leave while the next one opens. -->
+{#each menu.now ? [menu.now] : [] as now (now)}
+  <div bind:this={el} role="menu" tabindex="-1" popover="manual" aria-label={now.label} {@attach place(now)} transition:drop onkeydown={keys} oncontextmenu={(e) => e.preventDefault()}>
+    {#each now.items as item (item.label)}
+      {#if item.href}
+        <a role="menuitem" tabindex="-1" href={item.href} download={item.download ? "" : undefined} onclick={() => close(true)}>{item.label}</a>
+      {:else}
+        <button role="menuitem" tabindex="-1" type="button" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}</button>
+      {/if}
+    {/each}
+  </div>
+{/each}
 
 <style>
   div {
@@ -78,13 +79,15 @@
     margin: 0;
     padding: 0.3rem;
     border: 2px solid var(--ink);
-    border-radius: 8px;
+    border-radius: 6px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 1rem);
     background: var(--bg);
     color: var(--ink);
   }
   a,
   button {
-    min-height: 40px;
+    min-height: 44px;
     display: flex;
     align-items: center;
     padding: 0 0.9rem;
@@ -112,6 +115,6 @@
   .danger:hover,
   .danger:focus {
     background: var(--bad);
-    color: var(--on-ink);
+    color: var(--bg);
   }
 </style>

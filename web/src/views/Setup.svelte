@@ -3,6 +3,8 @@
   import { go, route, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import Gate from "../ui/Gate.svelte";
+  import Field from "../ui/Field.svelte";
+  import Password from "../ui/Password.svelte";
 
   let code = $state(new URLSearchParams(route.path.split("?")[1] ?? "").get("code") ?? "");
   let username = $state("");
@@ -32,21 +34,15 @@
     <p class="soft">{t("setup.lead")}</p>
   </div>
   <form onsubmit={submit}>
-    <div class="field">
-      <label for="code">{t("setup.code")}</label>
-      <input id="code" bind:value={code} required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="code-hint" />
-      <p class="hint" id="code-hint">{t("setup.code_hint")}</p>
-    </div>
-    <div class="field">
-      <label for="username">{t("field.username")}</label>
-      <input id="username" bind:value={username} required minlength="3" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="username-hint" />
-      <p class="hint" id="username-hint">{t("field.username_hint")}</p>
-    </div>
-    <div class="field">
-      <label for="password">{t("field.password")}</label>
-      <input id="password" type="password" bind:value={password} required minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="password-hint" />
-      <p class="hint" id="password-hint">{t("field.password_hint")}</p>
-    </div>
+    <Field id="code" label={t("setup.code")} hint={t("setup.code_hint")}>
+      <input id="code" bind:value={code} required autocomplete="off" autocapitalize="characters" spellcheck="false" />
+    </Field>
+    <Field id="username" label={t("field.username")} hint={t("field.username_hint")}>
+      <input id="username" bind:value={username} required minlength="3" maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    </Field>
+    <Field id="password" label={t("field.password")} hint={t("field.password_hint")}>
+      <Password id="password" bind:value={password} required minlength={8} maxlength={256} autocomplete="new-password" />
+    </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="button main" disabled={busy}>{t("setup.submit")}</button>
   </form>

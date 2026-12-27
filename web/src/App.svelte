@@ -1,13 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, explain, whenSignedOut, type User } from "./lib/api";
-  import { go, notify, route, session, toast } from "./lib/app.svelte";
-  import { t } from "./lib/i18n.svelte";
+  import { go, notify, opened, route, session } from "./lib/app.svelte";
+  import { t, type Key } from "./lib/i18n.svelte";
   import Ask from "./ui/Ask.svelte";
   import Falcon from "./ui/Falcon.svelte";
   import Icon from "./ui/Icon.svelte";
+  import Loading from "./ui/Loading.svelte";
   import Menu from "./ui/Menu.svelte";
   import Popup from "./ui/Popup.svelte";
+  import Tabs from "./ui/Tabs.svelte";
+  import Toast from "./ui/Toast.svelte";
   import Account from "./views/Account.svelte";
   import Activity from "./views/Activity.svelte";
   import Login from "./views/Login.svelte";
@@ -21,6 +24,9 @@
   let failed = $state("");
   let account = $state(false);
   const parts = $derived(route.path.split("?")[0].split("/").filter(Boolean));
+
+  const here = $derived(["users", "activity", "machines"].find((x) => x === parts[0]) ?? "servers");
+  const title = $derived(!ready ? "" : session.setup ? t("setup.title") : !session.user ? t("login.title") : opened.name ? opened.name : t(`app.${here}` as Key));
 
   whenSignedOut(() => (session.user = null));
 
@@ -39,13 +45,6 @@
   }
   onMount(load);
 
-  let bar = $state.raw<HTMLElement>();
-  $effect(() => {
-    toast.n;
-    bar?.hidePopover();
-    if (toast.text) bar?.showPopover();
-  });
-
   async function logout() {
     try {
       await api("POST", "/logout");
@@ -57,8 +56,10 @@
   }
 </script>
 
+<svelte:head><title>{!title ? "Falcon" : title.includes("Falcon") ? title : `${title} · Falcon`}</title></svelte:head>
+
 {#if !ready}
-  <p class="page" role="status">{failed || t("app.loading")}</p>
+  <div class="page">{#if failed}<p role="status">{failed}</p>{:else}<Loading />{/if}</div>
 {:else if session.setup}
   <Setup />
 {:else if !session.user}
@@ -66,14 +67,22 @@
 {:else}
   <header>
     <a class="home" href="#/"><Falcon /> <span>Falcon</span></a>
-    <nav>
-      <a href="#/" aria-current={!["users", "activity", "machines"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
-      {#if session.user.admin}
-        <a href="#/machines" aria-current={parts[0] === "machines" ? "page" : undefined}>{t("app.machines")}</a>
-        <a href="#/users" aria-current={parts[0] === "users" ? "page" : undefined}>{t("app.users")}</a>
-        <a href="#/activity" aria-current={parts[0] === "activity" ? "page" : undefined}>{t("app.activity")}</a>
-      {/if}
-    </nav>
+    <div class="menu">
+      <Tabs
+        label="Falcon"
+        current={here}
+        tabs={[
+          { id: "servers", label: t("app.servers"), href: "#/" },
+          ...(session.user.admin
+            ? [
+                { id: "machines", label: t("app.machines"), href: "#/machines" },
+                { id: "users", label: t("app.users"), href: "#/users" },
+                { id: "activity", label: t("app.activity"), href: "#/activity" },
+              ]
+            : []),
+        ]}
+      />
+    </div>
     <div class="own">
       <button class="icon" aria-label={t("app.account")} title={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
       <button class="icon" aria-label={t("app.logout")} title={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
@@ -97,17 +106,13 @@
 
 <Ask />
 <Menu />
-<!-- A popover, so that it shows above an open popup. -->
-<div class="toast" role="status" aria-live="polite" popover="manual" bind:this={bar}>
-  {#if toast.text}<p class={{ bad: toast.bad }}>{toast.text}</p>{/if}
-</div>
+<Toast />
 
 <style>
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 0.25rem 1.5rem;
     width: min(100% - 2rem, 76rem);
     margin: 0 auto;
@@ -117,62 +122,36 @@
     display: flex;
     gap: 0.6rem;
     align-items: center;
+    min-height: 44px;
     font-size: 1.2rem;
     font-weight: 800;
     text-decoration: none;
   }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.4rem;
-    align-items: center;
+  .menu {
     margin-left: auto;
-  }
-  nav a {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    text-decoration: none;
-  }
-  nav a[aria-current] {
-    font-weight: 700;
-    background: linear-gradient(var(--ink) 0 0) bottom / 100% 3px no-repeat;
   }
   .own {
     display: flex;
     margin-right: -0.6rem;
   }
+  .menu :global(nav) {
+    flex-wrap: wrap;
+  }
+  /* On a phone the pages get a line of their own, under the name. */
   @media (max-width: 640px) {
-    nav {
-      order: 1;
-      flex-basis: 100%;
-      margin: 0;
+    header {
+      padding: 0.5rem 0 0;
+      gap: 0 1rem;
     }
-  }
-  .toast {
-    position: fixed;
-    inset: auto 1rem 1rem;
-    width: auto;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    pointer-events: none;
-  }
-  .toast:popover-open {
-    display: grid;
-    justify-items: center;
-  }
-  .toast p {
-    max-width: 36rem;
-    padding: 0.7rem 1.1rem;
-    border-radius: 6px;
-    background: var(--ink);
-    color: var(--on-ink);
-    font-weight: 600;
-  }
-  .toast .bad {
-    background: #b51f1c;
-    color: #fff;
+    .menu {
+      order: 1;
+      flex: 1 0 100%;
+    }
+    .menu :global(nav) {
+      gap: 0 1.1rem;
+    }
+    .own {
+      margin-left: auto;
+    }
   }
 </style>

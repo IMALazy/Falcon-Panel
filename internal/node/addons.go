@@ -233,6 +233,7 @@ func installAddons(w http.ResponseWriter, r *http.Request, i *instance) error {
 	if i.proc != nil {
 		i.newAddons = true
 	}
+	i.feed.line("sys", "addons")
 	i.mu.Unlock()
 	return httpx.NoContent(w)
 }
@@ -293,6 +294,9 @@ func changeAddons(w http.ResponseWriter, r *http.Request, i *instance) error {
 			return fileError(err)
 		}
 	}
+	i.mu.Lock()
+	i.feed.line("sys", "addons")
+	i.mu.Unlock()
 	return httpx.NoContent(w)
 }
 

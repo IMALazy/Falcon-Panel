@@ -8,6 +8,9 @@
   import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
   import VersionPicker from "../ui/VersionPicker.svelte";
+  import Field from "../ui/Field.svelte";
+  import NumberInput from "../ui/NumberInput.svelte";
+  import Switch from "../ui/Switch.svelte";
 
   let { server, status, onchange, onclose }: { server: Server; status: Status | null; onchange: (s: Server) => void; onclose: () => void } = $props();
 
@@ -70,23 +73,15 @@
 <div class="stack">
   <form onsubmit={save}>
     <h2>{t("settings.general")}</h2>
-    <div class="field">
-      <label for="name">{t("new.name")}</label>
+    <Field id="name" label={t("new.name")}>
       <input id="name" bind:value={name} required maxlength="50" />
-    </div>
+    </Field>
     {#if server.kind !== "bedrock"}<Memory bind:value={memory} total={total || memory + 1024} />{/if}
-    <div class="field">
-      <label for="port">{t("new.port")}</label>
-      <input id="port" type="number" min="1024" max="65535" required bind:value={port} />
-    </div>
-    <label class="check">
-      <input type="checkbox" bind:checked={autoStart} />
-      <span>{t("settings.auto_start")}<br /><span class="soft small">{t("settings.auto_start_hint")}</span></span>
-    </label>
-    <label class="check">
-      <input type="checkbox" bind:checked={autoRestart} />
-      <span>{t("settings.auto_restart")}<br /><span class="soft small">{t("settings.auto_restart_hint")}</span></span>
-    </label>
+    <Field id="port" label={t("new.port")}>
+      <NumberInput id="port" min={1024} max={65535} required bind:value={() => port, (v) => (port = Number(v))} />
+    </Field>
+    <Switch bind:checked={autoStart}>{t("settings.auto_start")}<br /><span class="soft small">{t("settings.auto_start_hint")}</span></Switch>
+    <Switch bind:checked={autoRestart}>{t("settings.auto_restart")}<br /><span class="soft small">{t("settings.auto_restart_hint")}</span></Switch>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="button main" disabled={busy}>{t("app.save")}</button>
   </form>

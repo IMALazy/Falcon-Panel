@@ -1,10 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
   import { api, explain, kindName, type Server, type Status } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t } from "../lib/i18n.svelte";
+  import Empty from "../ui/Empty.svelte";
   import Finder, { type Project } from "../ui/Finder.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Segments from "../ui/Segments.svelte";
+  import UpdatePlan, { type Plan } from "../ui/UpdatePlan.svelte";
   import Versions from "../ui/Versions.svelte";
 
   let { server, status }: { server: Server; status: Status | null } = $props();
@@ -28,6 +34,7 @@
   let busy = $state(""); // what is being worked on
   let other = $state(""); // the search result whose versions are open
   let file = $state("");
+  let plan = $state.raw<Plan | null>(null);
 
   async function load() {
     try {
@@ -61,14 +68,27 @@
       return t(status?.state === "running" ? "addon.done_restart" : "addon.done", { names: r.installed.join(", ") });
     });
 
-  const update = (names: string[], backup: boolean) =>
+  const update = (names: string[], backup: boolean, token = "") =>
     work(names[0] ?? "*", async () => {
-      const r = await api<{ updated: string[] }>("POST", `${base}/update`, { names, backup });
-      return t("addon.updated", { n: r.updated.length });
+      const r = await api<{ updated: string[]; added: string[] }>("POST", `${base}/update`, { names, backup, plan: token });
+      return r.added.length ? t("addon.updated_added", { n: r.updated.length, names: r.added.join(", ") }) : t("addon.updated", { n: r.updated.length });
     });
 
   async function updateAll() {
-    if ((await ask({ title: t("addon.update_all_title", { n: pending }), body: t("addon.update_all_body"), action: t("addon.update_all", { n: pending }) })) !== null) await update([], true);
+    busy = "?";
+    try {
+      plan = await api<Plan>("GET", `${base}/plan`);
+    } catch (e) {
+      notify(explain(e), true);
+    }
+    busy = "";
+  }
+
+  // The panel refuses if the plan is no longer what was shown here.
+  async function agree() {
+    const token = plan?.token;
+    plan = null;
+    if (token) await update([], true, token);
   }
 
   const change = (r: Row, op: string) =>
@@ -84,11 +104,15 @@
 
 <div class="stack">
   <div class="top">
-    <div class="row" role="group">
-      <button class={["button", { main: !finding }]} aria-pressed={!finding} onclick={() => (finding = false)}>{t("addon.installed")}{rows?.length ? ` (${rows.length})` : ""}</button>
-      <button class={["button", { main: finding }]} aria-pressed={finding} onclick={() => (finding = true)}>{t("addon.find")}</button>
-    </div>
-    {#if !finding && pending}<button class="button" disabled={!idle || !!busy} onclick={updateAll}>{t("addon.update_all", { n: pending })}</button>{/if}
+    <Segments
+      label={t(plugins ? "tab.plugins" : "tab.mods")}
+      bind:value={finding}
+      options={[
+        { value: false, label: t("addon.installed") + (rows?.length ? ` (${rows.length})` : "") },
+        { value: true, label: t("addon.find") },
+      ]}
+    />
+    {#if !finding && pending}<button class="button" disabled={!idle || !!busy} onclick={updateAll}>{busy === "?" ? t("addon.checking") : t("addon.update_all", { n: pending })}</button>{/if}
   </div>
 
   {#if finding}
@@ -110,12 +134,12 @@
   {:else}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if rows?.length === 0}
-      <p class="soft">{t("addon.none")}</p>
+      <Empty title={t("addon.none")} about={t("addon.none_about")}><button class="button main" onclick={() => (finding = true)}>{t("addon.find")}</button></Empty>
     {:else if rows}
       {#if status?.state === "running" || status?.state === "starting"}<p class="soft">{t("addon.running")}</p>{:else if updates && !pending}<p class="soft">{t("addon.current")}</p>{/if}
       <ul class="rows">
         {#each rows as r (r.name)}
-          <li class={{ off: !r.enabled }}>
+          <li class={{ off: !r.enabled }} transition:row animate:flip={shift}>
             <div class="what">
               {#if r.project?.icon}<img src={r.project.icon} alt="" width="44" height="44" loading="lazy" />{:else}<span class="blank"></span>{/if}
               <div>
@@ -134,10 +158,11 @@
         {/each}
       </ul>
     {:else if !error}
-      <p role="status">{t("app.loading")}</p>
+      <Loading />
     {/if}
   {/if}
 </div>
+{#if plan}<UpdatePlan {plan} onyes={agree} onclose={() => (plan = null)} />{/if}
 
 <style>
   .stack {
@@ -171,9 +196,8 @@
     gap: 0.6rem 0.9rem;
     max-width: 100%;
   }
-  .act :global(select) {
-    width: auto;
-    max-width: 16rem;
-    min-height: 36px;
+  .act :global(.select) {
+    width: 16rem;
+    max-width: 100%;
   }
 </style>

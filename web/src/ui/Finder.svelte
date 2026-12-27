@@ -17,6 +17,9 @@
   import { notify, session } from "../lib/app.svelte";
   import { lang, t } from "../lib/i18n.svelte";
   import CurseForgeKey from "./CurseForgeKey.svelte";
+  import Loading from "./Loading.svelte";
+  import Search from "./Search.svelte";
+  import Segments from "./Segments.svelte";
 
   // Searches one of the sites. path is the search address without its query.
   let { path, label, actions }: { path: string; label: string; actions: Snippet<[Project]> } = $props();
@@ -86,11 +89,18 @@
 </script>
 
 <div class="stack">
+  <Segments
+    label={t("addon.site")}
+    bind:value={provider}
+    onchange={change}
+    options={[
+      { value: "modrinth", label: "Modrinth" },
+      { value: "curseforge", label: "CurseForge" },
+    ]}
+  />
   <div class="bar" role="search">
-    <input
-      type="search"
-      aria-label={label}
-      placeholder={label}
+    <Search
+      {label}
       bind:value={query}
       onkeydown={(e) => {
         if (e.key !== "Enter") return;
@@ -98,10 +108,6 @@
         load();
       }}
     />
-    <select aria-label={t("addon.site")} bind:value={provider} onchange={change}>
-      <option value="modrinth">Modrinth</option>
-      <option value="curseforge">CurseForge</option>
-    </select>
     <button type="button" class="button" onclick={() => load()}>{t("addon.search")}</button>
   </div>
 
@@ -133,7 +139,7 @@
       </ul>
       {#if list.length < total}<button type="button" class="button more" disabled={busy} onclick={() => load(true)}>{t("app.more_results")}</button>{/if}
     {/if}
-    {#if busy && !list}<p role="status">{t("app.loading")}</p>{/if}
+    {#if busy && !list}<Loading />{/if}
     {#if provider === "curseforge" && session.user?.admin}<button type="button" class="link small" onclick={() => (editKey = true)}>{t("cf.change")}</button>{/if}
   {/if}
 </div>
@@ -144,11 +150,8 @@
   }
   .bar {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.6rem;
-  }
-  .bar select {
-    width: auto;
   }
   .what {
     display: flex;
@@ -170,13 +173,5 @@
   .more,
   .link {
     justify-self: start;
-  }
-  @media (max-width: 560px) {
-    .bar {
-      grid-template-columns: 1fr auto;
-    }
-    .bar input {
-      grid-column: 1 / -1;
-    }
   }
 </style>

@@ -1,15 +1,20 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { address, api, explain, kindName, why, type Perm, type Server, type Status } from "../lib/api";
-  import { copy, notify } from "../lib/app.svelte";
-  import { bytes, duration, gb, has, t, type Key } from "../lib/i18n.svelte";
+  import { notify, opened } from "../lib/app.svelte";
+  import { recent } from "../lib/events";
+  import { ago, bytes, duration, gb, has, lang, t, type Key } from "../lib/i18n.svelte";
   import { Live } from "../lib/live.svelte";
+  import Copy from "../ui/Copy.svelte";
   import Console from "../ui/Console.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
   import Graph from "../ui/Graph.svelte";
   import Icon from "../ui/Icon.svelte";
+  import Loading from "../ui/Loading.svelte";
   import Popup from "../ui/Popup.svelte";
   import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
+  import Tabs from "../ui/Tabs.svelte";
   import Access from "./Access.svelte";
   import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
@@ -43,7 +48,23 @@
     };
   });
 
-  const status = $derived<Status | null>(live?.status ?? server?.status ?? null);
+  $effect(() => {
+    opened.name = server?.name ?? "";
+    return () => (opened.name = "");
+  });
+
+  // The last known state says nothing about now once the machine is out of reach.
+  const away = $derived(live && !live.connected ? live.away : null);
+  const status = $derived<Status | null>(away === "node" ? null : (live?.status ?? server?.status ?? null));
+  const past = $derived(recent(live?.lines ?? [], live?.stats ?? []));
+  let marked = $state<number | null>(null);
+  const mark = $derived(past.events.some((e) => e.t === marked) ? marked : null);
+  $effect(() => {
+    if (!away) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
   const running = $derived(status?.state === "running");
   const reason = $derived(status?.reason && has("reason." + status.reason) ? status.reason : null);
 
@@ -69,10 +90,6 @@
     await api("POST", `/servers/${id}/backups/cancel`).catch((e) => notify(explain(e), true));
   }
 
-  async function copyAddress() {
-    if (server && (await copy(address(server)))) notify(t("app.copied"));
-  }
-
   async function reinstall() {
     if (!server) return;
     try {
@@ -90,7 +107,10 @@
     <div class="head">
       <div class="title">
         <h1>{server.name}</h1>
-        {#if live && !live.connected}<p class="soft" role="status">{t("app.lost")}</p>{/if}
+        {#if away}
+          <p class="soft" role="status">{away === "node" ? t("app.lost_node", { name: server.node_name }) : t("app.lost")}</p>
+          {#if live?.seen}<p class="soft num">{t("app.last_data", { ago: ago(now - live.seen) })}</p>{/if}
+        {/if}
       </div>
       <div class="own">
         {#if can("settings")}
@@ -126,11 +146,9 @@
       <div class="notice bad"><p><strong>{t("backups.failed")}.</strong> {why(status.backup_error)}</p></div>
     {/if}
 
-    <nav aria-label={server.name}>
-      {#each tabs as name (name)}
-        <a href="#/server/{id}/{name}" aria-current={tab === name ? "page" : undefined}>{t(name !== "addons" ? `tab.${name}` : ["paper", "purpur"].includes(status?.kind ?? server.kind) ? "tab.plugins" : "tab.mods")}</a>
-      {/each}
-    </nav>
+    <div class="tabs">
+      <Tabs label={server.name} current={tab} tabs={tabs.map((name) => ({ id: name, href: `#/server/${id}/${name}`, label: t(name !== "addons" ? `tab.${name}` : ["paper", "purpur"].includes(status?.kind ?? server!.kind) ? "tab.plugins" : "tab.mods") }))} />
+    </div>
 
     {#if tab === "addons"}
       <Addons {server} {status} />
@@ -147,14 +165,14 @@
     {:else if live}
       <div class="split">
         {#if can("console_view")}
-          <Console {id} lines={live.lines} {running} starting={status?.state === "starting"} canSend={can("console_send")} />
+          <Console {id} lines={live.lines} {running} starting={status?.state === "starting"} canSend={can("console_send")} full={can("files_read") && (status?.kind ?? server.kind) !== "bedrock" ? `#/server/${id}/files?path=logs&file=latest.log` : ""} />
         {:else}
           <p class="soft">{t("console.hidden")}</p>
         {/if}
         <aside>
           <div>
             <p class="soft">{t("stat.address")}</p>
-            <p class="address"><strong>{address(server)}</strong> <button class="link" onclick={copyAddress}>{t("app.copy")}</button></p>
+            <p class="address"><strong>{address(server)}</strong> <Copy text={address(server)} /></p>
             {#if server.kind === "bedrock"}<p class="num">{t("stat.port", { port: server.port })}</p>{/if}
           </div>
           <div class="pair">
@@ -167,14 +185,31 @@
               <p class="num">{status?.started_at ? duration(Math.max(0, now - status.started_at)) : "–"}</p>
             </div>
           </div>
-          <Graph label={t("stat.cpu")} points={live.stats.map((s) => ({ t: s.t, v: s.cpu }))} max={100} format={(v) => `${Math.round(v)}%`} />
+          <Graph label={t("stat.cpu")} points={live.stats.map((s) => ({ t: s.t, v: s.cpu }))} end={past.end} {mark} max={100} format={(v) => `${Math.round(v)}%`} />
           <Graph
             label={t("stat.memory")}
             points={live.stats.map((s) => ({ t: s.t, v: s.mem }))}
+            end={past.end}
+            {mark}
             max={Math.max(server.memory_mb * 2 ** 20, ...live.stats.map((s) => s.mem))}
             format={bytes}
             note={server.kind === "bedrock" ? "" : t("stat.memory_of", { total: gb(server.memory_mb) })}
           />
+          {#if past.events.length}
+            <Disclosure title={t("stat.activity", { n: past.events.length })}>
+              <p class="small soft">{t("stat.activity_lead")}</p>
+              <ul class="events">
+                {#each past.events as e (e.n)}
+                  <li>
+                    <button aria-pressed={mark === e.t} onclick={() => (marked = mark === e.t ? null : e.t)}>
+                      <time class="num" datetime={new Date(e.t).toISOString()}>{new Date(e.t).toLocaleTimeString(lang.value)}</time>
+                      <span>{has("sys." + e.s) ? t(("sys." + e.s) as Key) : e.s}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </Disclosure>
+          {/if}
           <div>
             <p class="soft">{t("stat.version")}</p>
             <p>{kindName(status?.kind ?? server.kind)} {status?.version ?? server.version}{#if status?.java}, {t("stat.java", { n: status.java })}{/if}</p>
@@ -188,7 +223,7 @@
       </Popup>
     {/if}
   {:else}
-    <p role="status">{t("app.loading")}</p>
+    <Loading />
   {/if}
 </div>
 
@@ -232,24 +267,13 @@
   .notice .link {
     justify-self: start;
   }
-  nav {
-    display: flex;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 1.6rem;
-    margin: 1.75rem 0 1.25rem;
+  .tabs {
+    margin: 1.5rem 0 1.25rem;
     border-bottom: 1px solid var(--line);
   }
-  nav a {
-    flex: none;
-    padding: 0.6rem 0;
-    text-decoration: none;
-    color: var(--soft);
-    font-weight: 600;
-  }
-  nav a[aria-current] {
-    color: var(--ink);
-    background: linear-gradient(var(--ink) 0 0) bottom / 100% 3px no-repeat;
+  .tabs :global(nav) {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .split {
     display: grid;
@@ -261,11 +285,45 @@
     align-content: start;
     gap: 1.25rem;
   }
+  .events {
+    max-height: 16rem;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+  .events button {
+    display: flex;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    padding: 0.35rem 0.6rem;
+    border: 0;
+    border-left: 4px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .events button:focus-visible {
+    outline-offset: -3px;
+  }
+  .events button:hover {
+    background: var(--raised);
+  }
+  .events button[aria-pressed="true"] {
+    border-color: var(--ink);
+    background: var(--raised);
+    font-weight: 650;
+  }
   .address {
     font-size: 1.1rem;
     overflow-wrap: anywhere;
   }
-  .address .link {
+  .address :global(.link) {
     font-size: 0.9rem;
     margin-left: 0.4rem;
   }

@@ -1,11 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
   import { api, explain, type Machine } from "../lib/api";
-  import { copy, notify } from "../lib/app.svelte";
+  import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
   import Domain from "./Domain.svelte";
   import DatabaseHosts from "./DatabaseHosts.svelte";
+  import Copy from "../ui/Copy.svelte";
+  import Field from "../ui/Field.svelte";
+  import Loading from "../ui/Loading.svelte";
 
   let list = $state.raw<Machine[] | null>(null);
   let error = $state("");
@@ -88,11 +93,9 @@
   {#if adding}
     <form class="narrow" onsubmit={add}>
       <h2>{t("node.add")}</h2>
-      <div class="field">
-        <label for="n-name">{t("node.name")}</label>
+      <Field id="n-name" label={t("node.name")} hint={t("node.name_hint")}>
         <input id="n-name" bind:value={name} required maxlength="50" />
-        <p class="hint">{t("node.name_hint")}</p>
-      </div>
+      </Field>
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
       <div class="row">
         <button class="button main">{t("node.make")}</button>
@@ -105,7 +108,7 @@
       {#each join.commands as c (c.label)}
         <p>{c.label}</p>
         <pre class="mono">{c.text}</pre>
-        <button class="button small-button" onclick={async () => (await copy(c.text)) && notify(t("node.copied"))}>{t("app.copy")}</button>
+        <Copy text={c.text} class="button small-button" />
       {/each}
       <p class="small">{t("node.join_3")}</p>
       <div class="row">
@@ -118,18 +121,15 @@
   {#if list}
     <ul class="rows">
       {#each list as n (n.id)}
-        <li>
+        <li transition:row animate:flip={shift}>
           {#if editing?.id === n.id}
             <form class="narrow edit" onsubmit={save}>
-              <div class="field">
-                <label for="e-name">{t("node.name")}</label>
+              <Field id="e-name" label={t("node.name")}>
                 <input id="e-name" bind:value={editing.name} required maxlength="50" />
-              </div>
-              <div class="field">
-                <label for="e-address">{t("node.address")}</label>
+              </Field>
+              <Field id="e-address" label={t("node.address")} hint={t("node.address_hint")}>
                 <input id="e-address" bind:value={editing.address} autocapitalize="none" spellcheck="false" />
-                <p class="hint">{t("node.address_hint")}</p>
-              </div>
+              </Field>
               {#if formError}<p class="error" role="alert">{formError}</p>{/if}
               <div class="row">
                 <button class="button main">{t("app.save")}</button>
@@ -154,6 +154,8 @@
         </li>
       {/each}
     </ul>
+  {:else if !error}
+    <Loading />
   {/if}
 
   <Domain />
@@ -172,7 +174,7 @@
     display: grid;
     gap: 0.9rem;
   }
-  .join > .button {
+  .join > :global(.button) {
     justify-self: start;
   }
   pre {

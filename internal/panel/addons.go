@@ -2,7 +2,10 @@ package panel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -408,10 +411,138 @@ func (p *Panel) installAddon(w http.ResponseWriter, r *http.Request, q *request)
 	return httpx.OK(w, map[string][]string{"installed": names})
 }
 
+// updateRow is one installed file in an update plan.
+type updateRow struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Page  string `json:"page,omitempty"`
+	// Reason is the error code of an update that is left out.
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type addedRow struct {
+	Title   string `json:"title"`
+	Version string `json:"version"`
+}
+
+// updatePlan is what an update would do. Token names exactly these files, so
+// the interface can ask for what it showed and nothing else.
+type updatePlan struct {
+	Token   string      `json:"token"`
+	Updates []updateRow `json:"updates"`
+	Added   []addedRow  `json:"added"`
+	Skipped []updateRow `json:"skipped"`
+
+	files []node.AddonFile
+}
+
+// news leaves only what the new version asks for and the installed one did
+// not. Whatever the installed one lacks or clashes with, the owner lives with.
+func news(f, old addons.File, have []string) addons.File {
+	f.Needs = slices.DeleteFunc(slices.Clone(f.Needs), func(d addons.Dependency) bool {
+		return d.Project != "" && slices.Contains(have, d.Project) || slices.ContainsFunc(old.Needs, func(o addons.Dependency) bool {
+			return o == d || d.Project != "" && o.Project == d.Project
+		})
+	})
+	f.Incompatible = slices.DeleteFunc(slices.Clone(f.Incompatible), func(id string) bool { return slices.Contains(old.Incompatible, id) })
+	return f
+}
+
+// planUpdates works out which files to replace, what the new versions need
+// besides, and which updates cannot be done. No names means all.
+func (p *Panel) planUpdates(ctx context.Context, v store.Server, t addons.Target, only []string) (*updatePlan, error) {
+	list, err := p.installed(ctx, v, t)
+	if err != nil {
+		return nil, err
+	}
+	found, err := p.updates(ctx, t, list)
+	if err != nil {
+		return nil, err
+	}
+	projects := p.projects(ctx, list)
+	have := map[string][]string{} // project ids by site
+	var titles []string
+	for _, k := range list {
+		for site, f := range k.files {
+			have[site] = append(have[site], f.Project)
+		}
+	}
+	for _, x := range projects {
+		titles = append(titles, x.Title)
+	}
+	out := &updatePlan{Updates: []updateRow{}, Added: []addedRow{}, Skipped: []updateRow{}}
+	sum := sha256.New()
+	add := func(f addons.File, replaces string) {
+		out.files = append(out.files, artifact(f, replaces))
+		fmt.Fprintf(sum, "%q %q %q\n", replaces, f.Provider, f.ID)
+	}
+	for _, k := range list {
+		f := found[k.Name]
+		if f == nil || len(only) > 0 && !slices.Contains(only, k.Name) {
+			continue
+		}
+		old := k.best()
+		row := updateRow{Name: k.Name, Title: k.Name, From: old.Name, To: f.Name}
+		if x, ok := projects[old.Provider+"/"+old.Project]; ok {
+			row.Title, row.Page = x.Title, x.Page
+		}
+		if !addons.Allowed(f.Artifact.URL) {
+			row.Reason = "download_blocked"
+			out.Skipped = append(out.Skipped, row)
+			continue
+		}
+		if fresh := news(*f, *old, have[f.Provider]); len(fresh.Needs)+len(fresh.Incompatible) > 0 {
+			pr, err := p.provider(f.Provider)
+			if err != nil {
+				return nil, err
+			}
+			files, names, err := addons.Resolve(ctx, pr, t, fresh, addons.Have{Projects: have[f.Provider], Titles: titles})
+			var problem *addons.Problem
+			if errors.As(err, &problem) {
+				var h *httpx.Error
+				errors.As(addonError(err), &h)
+				row.Reason, row.Detail = h.Code, problem.Project.Title
+				out.Skipped = append(out.Skipped, row)
+				continue
+			}
+			if err != nil {
+				return nil, addonError(err)
+			}
+			for _, d := range files[1:] {
+				title := names[d.Project].Title
+				have[f.Provider], titles = append(have[f.Provider], d.Project), append(titles, title)
+				out.Added = append(out.Added, addedRow{title, d.Name})
+				add(d, "")
+			}
+		}
+		out.Updates = append(out.Updates, row)
+		add(*f, k.Name)
+	}
+	out.Token = hex.EncodeToString(sum.Sum(nil))
+	return out, nil
+}
+
+func (p *Panel) addonPlan(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	plan, err := p.planUpdates(r.Context(), q.server, t, nil)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, plan)
+}
+
 func (p *Panel) updateAddons(w http.ResponseWriter, r *http.Request, q *request) error {
 	var in struct {
 		Names  []string `json:"names"` // empty for all
 		Backup bool     `json:"backup"`
+		// Plan is the token of the plan the person agreed to, if they saw one.
+		Plan string `json:"plan"`
 	}
 	if err := httpx.Read(w, r, &in); err != nil {
 		return err
@@ -424,33 +555,30 @@ func (p *Panel) updateAddons(w http.ResponseWriter, r *http.Request, q *request)
 	if err != nil {
 		return err
 	}
-	list, err := p.installed(ctx, q.server, t)
+	plan, err := p.planUpdates(ctx, q.server, t, in.Names)
 	if err != nil {
 		return err
 	}
-	found, err := p.updates(ctx, t, list)
-	if err != nil {
-		return err
+	if in.Plan != "" && in.Plan != plan.Token {
+		return httpx.Err(http.StatusConflict, "plan_changed")
 	}
-	job := node.AddonInstall{Folder: t.Folder()}
-	names, blocked := []string{}, ""
-	for _, k := range list {
-		f := found[k.Name]
-		if f == nil || len(in.Names) > 0 && !slices.Contains(in.Names, k.Name) {
-			continue
-		}
-		if !addons.Allowed(f.Artifact.URL) {
-			blocked = k.Name
-			continue
-		}
-		job.Files = append(job.Files, artifact(*f, k.Name))
-		names = append(names, k.Name)
+	names, added := []string{}, []string{}
+	for _, u := range plan.Updates {
+		names = append(names, u.Name)
 	}
-	if len(job.Files) == 0 {
-		if blocked != "" {
-			return &httpx.Error{Status: http.StatusConflict, Code: "download_blocked", Detail: blocked}
+	for _, a := range plan.Added {
+		added = append(added, a.Title)
+	}
+	out := map[string]any{"updated": names, "added": added, "skipped": plan.Skipped}
+	if len(plan.files) == 0 {
+		if len(plan.Skipped) > 0 {
+			s := plan.Skipped[0]
+			if s.Detail == "" {
+				s.Detail = s.Title
+			}
+			return &httpx.Error{Status: http.StatusConflict, Code: s.Reason, Detail: s.Detail}
 		}
-		return httpx.OK(w, map[string][]string{"updated": {}})
+		return httpx.OK(w, out)
 	}
 	base := "/servers/" + q.server.ID
 	if in.Backup {
@@ -458,11 +586,11 @@ func (p *Panel) updateAddons(w http.ResponseWriter, r *http.Request, q *request)
 			return err
 		}
 	}
-	if err := p.call(ctx, q.server.NodeID, "POST", base+"/addons", job, nil); err != nil {
+	if err := p.call(ctx, q.server.NodeID, "POST", base+"/addons", node.AddonInstall{Folder: t.Folder(), Files: plan.files}, nil); err != nil {
 		return err
 	}
-	q.note = strings.Join(names, ", ")
-	return httpx.OK(w, map[string][]string{"updated": names})
+	q.note = strings.Join(append(names, added...), ", ")
+	return httpx.OK(w, out)
 }
 
 func (p *Panel) changeAddons(w http.ResponseWriter, r *http.Request, q *request) error {

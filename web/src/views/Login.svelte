@@ -3,6 +3,8 @@
   import { session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import Gate from "../ui/Gate.svelte";
+  import Field from "../ui/Field.svelte";
+  import Password from "../ui/Password.svelte";
 
   let username = $state("");
   let password = $state("");
@@ -25,14 +27,12 @@
 <Gate>
   <h1>{t("login.title")}</h1>
   <form onsubmit={submit}>
-    <div class="field">
-      <label for="username">{t("field.username")}</label>
+    <Field id="username" label={t("field.username")}>
       <input id="username" bind:value={username} required autocomplete="username" autocapitalize="none" spellcheck="false" />
-    </div>
-    <div class="field">
-      <label for="password">{t("field.password")}</label>
-      <input id="password" type="password" bind:value={password} required autocomplete="current-password" />
-    </div>
+    </Field>
+    <Field id="password" label={t("field.password")}>
+      <Password id="password" bind:value={password} required autocomplete="current-password" />
+    </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="button main" disabled={busy}>{t("login.submit")}</button>
   </form>

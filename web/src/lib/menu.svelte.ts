@@ -7,7 +7,7 @@ export interface Item {
   danger?: boolean;
 }
 
-interface Open {
+export interface Open {
   label: string;
   items: Item[];
   // Where the pointer was, or under the button it belongs to.

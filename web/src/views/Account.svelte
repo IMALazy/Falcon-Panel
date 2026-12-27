@@ -2,6 +2,9 @@
   import { api, explain } from "../lib/api";
   import { notify, session, theme } from "../lib/app.svelte";
   import { lang, t } from "../lib/i18n.svelte";
+  import Field from "../ui/Field.svelte";
+  import Password from "../ui/Password.svelte";
+  import Segments from "../ui/Segments.svelte";
 
   let old = $state("");
   let fresh = $state("");
@@ -28,33 +31,38 @@
   <section class="stack">
     <h2>{t("account.look")}</h2>
     <div class="field">
-      <label for="lang">{t("account.language")}</label>
-      <select id="lang" bind:value={lang.value}>
-        <option value="id">Bahasa Indonesia</option>
-        <option value="en">English</option>
-      </select>
+      <span class="label">{t("account.language")}</span>
+      <Segments
+        label={t("account.language")}
+        bind:value={lang.value}
+        options={[
+          { value: "id", label: "Indonesia" },
+          { value: "en", label: "English" },
+        ]}
+      />
     </div>
     <div class="field">
-      <label for="theme">{t("account.theme")}</label>
-      <select id="theme" bind:value={theme.value}>
-        <option value="auto">{t("account.theme_auto")}</option>
-        <option value="light">{t("account.theme_light")}</option>
-        <option value="dark">{t("account.theme_dark")}</option>
-      </select>
+      <span class="label">{t("account.theme")}</span>
+      <Segments
+        label={t("account.theme")}
+        bind:value={theme.value}
+        options={[
+          { value: "auto", label: t("account.theme_auto") },
+          { value: "light", label: t("account.theme_light") },
+          { value: "dark", label: t("account.theme_dark") },
+        ]}
+      />
     </div>
   </section>
   <form onsubmit={submit}>
     <h2>{t("account.password")}</h2>
     <input type="text" autocomplete="username" value={session.user?.username} hidden />
-    <div class="field">
-      <label for="old">{t("account.old")}</label>
-      <input id="old" type="password" bind:value={old} required autocomplete="current-password" />
-    </div>
-    <div class="field">
-      <label for="new">{t("account.new")}</label>
-      <input id="new" type="password" bind:value={fresh} required minlength="8" maxlength="256" autocomplete="new-password" aria-describedby="new-hint" />
-      <p class="hint" id="new-hint">{t("field.password_hint")}</p>
-    </div>
+    <Field id="old" label={t("account.old")}>
+      <Password id="old" bind:value={old} required autocomplete="current-password" />
+    </Field>
+    <Field id="new" label={t("account.new")} hint={t("field.password_hint")}>
+      <Password id="new" bind:value={fresh} required minlength={8} maxlength={256} autocomplete="new-password" />
+    </Field>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="button main" disabled={busy}>{t("account.submit")}</button>
   </form>

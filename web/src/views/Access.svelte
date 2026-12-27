@@ -3,6 +3,8 @@
   import { api, explain, perms, type Server } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Switch from "../ui/Switch.svelte";
 
   let { server }: { server: Server } = $props();
 
@@ -29,6 +31,7 @@
     // Taking away "see" also takes away "change".
     if (!on && perm === "files_read") next = next.filter((p) => p !== "files_write");
     if (!on && perm === "console_view") next = next.filter((p) => p !== "console_send");
+    row.perms = next; // shown at once, and put right by load() if refused
     try {
       await api("PUT", `/servers/${server.id}/access/${row.id}`, { perms: next });
       notify(t("access.saved", { name: row.username }));
@@ -48,12 +51,14 @@
       <fieldset>
         <legend>{row.username}</legend>
         {#each perms as p (p)}
-          <label class="check"><input type="checkbox" checked={row.perms.includes(p)} onchange={(e) => toggle(row, p, e.currentTarget.checked)} /> <span>{t(`perm.${p}`)}</span></label>
+          <Switch checked={row.perms.includes(p)} onchange={(on) => toggle(row, p, on)}>{t(`perm.${p}`)}</Switch>
         {/each}
       </fieldset>
     {/each}
   {:else if rows}
     <p class="soft">{t("access.none")}</p>
+  {:else if !error}
+    <Loading />
   {/if}
   <a class="button" href="#/users">{t("access.add")}</a>
 </div>

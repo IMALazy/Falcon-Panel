@@ -2,9 +2,14 @@ export interface Question {
   title: string;
   body?: string;
   links?: { label: string; href: string }[];
+  // Facts to check before deciding.
+  facts?: { label: string; value: string }[];
   action: string;
-  cancel?: string; // instead of "Cancel"
+  // A second way to say yes, which resolves to "other".
+  other?: { action: string; danger?: boolean };
   danger?: boolean;
+  // Says no, where "Cancel" would be the wrong word.
+  cancel?: string;
   // Asks for a line of text and returns it.
   input?: { label: string; value?: string; hint?: string; type?: "text" | "password"; optional?: boolean; minlength?: number };
   // The button unlocks once this text has been typed.

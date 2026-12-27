@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run -s check && node clean.js && vite build",
+    "test": "node --test",
+    "build": "npm run -s check && npm test && node clean.js && vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {

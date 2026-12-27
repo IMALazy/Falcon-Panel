@@ -5,6 +5,7 @@
   import { menu, toggleMenu, type Item } from "../lib/menu.svelte";
   import Icon from "./Icon.svelte";
   import { power, tone } from "./power";
+  import Tone from "./Tone.svelte";
 
   // Says what state the server is in, and opens what can be done about it.
   let { id, name, status, allowed, onchange }: { id: string; name: string; status: Status | null | undefined; allowed: boolean; onchange?: () => void } = $props();
@@ -41,17 +42,23 @@
 </script>
 
 {#if items.length}
-  <button bind:this={button} type="button" class="state" data-tone={tone(status?.state)} aria-haspopup="menu" aria-expanded={!!button && menu.now?.from === button} aria-label={t("power.menu", { name, state: label })} onclick={() => toggleMenu(name, items, button!)}>
-    {label}
+  <button bind:this={button} type="button" class="state" aria-haspopup="menu" aria-expanded={!!button && menu.now?.from === button} aria-label={t("power.menu", { name, state: label })} onclick={() => toggleMenu(name, items, button!)}>
+    <Tone tone={tone(status?.state)} />
+    <span>{label}</span>
     <Icon name="down" size={16} />
   </button>
 {:else}
-  <span class="state" data-tone={tone(status?.state)}>{label}</span>
+  <span class="state"><Tone tone={tone(status?.state)} /><span>{label}</span></span>
 {/if}
 
 <style>
   .state {
-    --tone: #b9b9b6;
+    /* Black words need a lighter red, and a lighter grey in the dark. */
+    --bad-fill: #ff8a82;
+    --off-fill: #b9b9b6;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
@@ -60,26 +67,35 @@
     padding: 0 1rem;
     border: 0;
     border-radius: 6px;
-    background: var(--tone);
+    background: none;
     color: #000;
     font: inherit;
     font-weight: 700;
     white-space: nowrap;
-    transition: background 0.3s;
   }
   button.state {
     cursor: pointer;
   }
-  button.state:hover {
-    background: color-mix(in srgb, var(--tone) 86%, #000);
+  .state > :global(:not(.tone)) {
+    position: relative;
   }
-  .state[data-tone="run"] {
-    --tone: var(--run-fill);
+  /* Darkens the colour, whatever it is. */
+  button.state::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: #000;
+    opacity: 0;
+    transition: opacity var(--quick);
   }
-  .state[data-tone="busy"] {
-    --tone: var(--busy-fill);
+  button.state:hover::before {
+    opacity: 0.14;
   }
-  .state[data-tone="bad"] {
-    --tone: #ff8a82;
+  .state > :global(svg) {
+    transition: transform var(--smooth) var(--ease);
+  }
+  .state[aria-expanded="true"] > :global(svg) {
+    transform: scaleY(-1);
   }
 </style>

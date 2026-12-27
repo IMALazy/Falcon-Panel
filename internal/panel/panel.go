@@ -153,6 +153,7 @@ func (p *Panel) routes() []route {
 		{"GET /api/servers/{id}/addons/search", onServer, useAddons, "", p.searchAddons},
 		{"GET /api/servers/{id}/addons/versions", onServer, useAddons, "", p.addonVersions},
 		{"GET /api/servers/{id}/addons/updates", onServer, useAddons, "", p.addonUpdates},
+		{"GET /api/servers/{id}/addons/plan", onServer, useAddons, "", p.addonPlan},
 		{"POST /api/servers/{id}/addons/install", onServer, useAddons, "addon_install", p.installAddon},
 		{"POST /api/servers/{id}/addons/update", onServer, useAddons, "addon_update", p.updateAddons},
 		{"POST /api/servers/{id}/addons/change", onServer, useAddons, "addon_change", p.changeAddons},
@@ -169,7 +170,7 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/backups/cancel", onServer, useBackups, "backup_cancel", p.pass("backups/cancel")},
 		{"GET /api/servers/{id}/backups/{backup}", onServer, useBackups, "backup_download", p.downloadBackup},
 		{"DELETE /api/servers/{id}/backups/{backup}", onServer, useBackups, "backup_delete", p.onBackup("")},
-		{"POST /api/servers/{id}/backups/{backup}/restore", onServer, useBackups, "backup_restore", p.onBackup("/restore")},
+		{"POST /api/servers/{id}/backups/{backup}/restore", onServer, useBackups, "backup_restore", p.restoreBackup},
 
 		{"GET /api/servers/{id}/schedules", onServer, editSchedules, "", p.listSchedules},
 		{"POST /api/servers/{id}/schedules", onServer, editSchedules, "schedule_create", p.createSchedule},

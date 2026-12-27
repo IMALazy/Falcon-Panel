@@ -1,6 +1,7 @@
 package node
 
 import (
+	"archive/zip"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -359,6 +360,15 @@ func (i *instance) restore(id string) error {
 	if err != nil {
 		return err
 	}
+	// What can be told at once is refused before anything happens.
+	if b.Raw > i.m.free() {
+		return errDiskFull
+	}
+	z, err := zip.OpenReader(file)
+	if err != nil {
+		return &httpx.Error{Status: http.StatusConflict, Code: "bad_archive", Detail: err.Error()}
+	}
+	z.Close()
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if !i.idle() || i.deleted || i.m.closed.Load() {
