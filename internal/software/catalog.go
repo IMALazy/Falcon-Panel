@@ -18,10 +18,14 @@ const (
 	Vanilla = "vanilla"
 	Paper   = "paper"
 	Purpur  = "purpur"
+
+	Fabric   = "fabric"
+	Forge    = "forge"
+	NeoForge = "neoforge"
 )
 
 // Kinds is in the order the panel shows them.
-var Kinds = []string{Paper, Purpur, Vanilla}
+var Kinds = []string{Paper, Purpur, Vanilla, Fabric, Forge, NeoForge}
 
 var ErrUnknownVersion = errors.New("unknown version")
 
@@ -44,11 +48,29 @@ type Build struct {
 	Jar       string   `json:"jar"`
 	Files     []File   `json:"files"`
 	JVMArgs   []string `json:"jvm_args,omitempty"`
+
+	// Mod loaders come with a program that sets the server up.
+	Installer *Installer `json:"installer,omitempty"`
+	// ArgsFile replaces Jar for loaders that start from a list of arguments.
+	// The node fills it in, since it differs between Windows and Linux.
+	ArgsFile string `json:"args_file,omitempty"`
+}
+
+type Installer struct {
+	fetch.Artifact
+	Args []string `json:"args"`
+	// ArgsDir may hold win_args.txt and unix_args.txt afterwards. If not, the
+	// server is the jar in the top folder that matches JarGlob.
+	ArgsDir string `json:"args_dir,omitempty"`
+	JarGlob string `json:"jar_glob,omitempty"`
 }
 
 type Catalog struct {
 	HTTP                           *http.Client
 	MojangURL, PaperURL, PurpurURL string
+	FabricMeta, FabricMaven        string
+	ForgeFiles, ForgeMaven         string
+	NeoForgeMaven                  string
 
 	mu    sync.Mutex
 	cache map[string]*entry
@@ -56,11 +78,16 @@ type Catalog struct {
 
 func New(c *http.Client) *Catalog {
 	return &Catalog{
-		HTTP:      c,
-		MojangURL: "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
-		PaperURL:  "https://fill.papermc.io/v3/projects/paper",
-		PurpurURL: "https://api.purpurmc.org/v2/purpur",
-		cache:     map[string]*entry{},
+		HTTP:          c,
+		MojangURL:     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
+		PaperURL:      "https://fill.papermc.io/v3/projects/paper",
+		PurpurURL:     "https://api.purpurmc.org/v2/purpur",
+		FabricMeta:    "https://meta.fabricmc.net/v2/versions",
+		FabricMaven:   "https://maven.fabricmc.net",
+		ForgeFiles:    "https://files.minecraftforge.net/net/minecraftforge/forge",
+		ForgeMaven:    "https://maven.minecraftforge.net",
+		NeoForgeMaven: "https://maven.neoforged.net",
+		cache:         map[string]*entry{},
 	}
 }
 
@@ -110,12 +137,24 @@ func (c *Catalog) Versions(ctx context.Context, kind string) ([]Version, error) 
 			return c.paperVersions(ctx)
 		case Purpur:
 			return c.purpurVersions(ctx)
+		case Fabric:
+			return c.fabricVersions(ctx)
+		case Forge:
+			return c.forgeVersions(ctx)
+		case NeoForge:
+			return c.neoforgeVersions(ctx)
 		}
 		return nil, fmt.Errorf("unknown server type %q", kind)
 	})
 }
 
 func (c *Catalog) Resolve(ctx context.Context, kind, version string) (Build, error) {
+	return c.ResolveLoader(ctx, kind, version, "")
+}
+
+// ResolveLoader is Resolve with an exact loader version, as modpacks ask for.
+// An empty one picks the recommended or newest.
+func (c *Catalog) ResolveLoader(ctx context.Context, kind, version, loader string) (Build, error) {
 	// Only versions from the list ever reach a URL.
 	list, err := c.Versions(ctx, kind)
 	if err != nil {
@@ -136,6 +175,12 @@ func (c *Catalog) Resolve(ctx context.Context, kind, version string) (Build, err
 		err = c.paperBuild(ctx, &b)
 	case Purpur:
 		err = c.purpurBuild(ctx, &b)
+	case Fabric:
+		err = c.fabricBuild(ctx, &b, loader)
+	case Forge:
+		err = c.forgeBuild(ctx, &b, loader)
+	case NeoForge:
+		err = c.neoforgeBuild(ctx, &b, loader)
 	}
 	if err != nil {
 		return Build{}, err
@@ -153,6 +198,9 @@ func patchLog4j(b *Build) {
 	minor, ok := legacyMinor(b.Version)
 	if !ok || minor < 7 || minor > 18 {
 		return
+	}
+	if b.Kind == Forge && minor >= 12 {
+		return // Forge ships the fixed Log4j itself for these
 	}
 	const base = "https://launcher.mojang.com/v1/objects/"
 	var name, sha string

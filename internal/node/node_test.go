@@ -50,7 +50,29 @@ func freePort(t *testing.T, m *Manager) int {
 	return p
 }
 
+// fakeInstaller stands in for a mod loader's installer.
+func fakeInstaller(mode string) {
+	fmt.Println("installing " + mode)
+	if mode == "fail" {
+		os.Exit(1)
+	}
+	os.WriteFile("server.jar", []byte("ok"), 0o644)
+	if mode == "args" {
+		os.MkdirAll("libraries/loader/1", 0o755)
+		os.WriteFile("libraries/loader/1/win_args.txt", nil, 0o644)
+		os.WriteFile("libraries/loader/1/unix_args.txt", nil, 0o644)
+		os.WriteFile("user_jvm_args.txt", []byte("# new"), 0o644)
+	} else {
+		os.WriteFile("forge-1-universal.jar", nil, 0o644)
+	}
+}
+
 func fakeServer() {
+	if b, err := os.ReadFile("installer.jar"); err == nil {
+		fakeInstaller(string(b))
+		return
+	}
+	fmt.Println("args", strings.Join(os.Args[1:], " "))
 	jar, _ := os.ReadFile("server.jar")
 	mode := string(jar)
 	fmt.Println("[12:00:00] [main/INFO]: \x1b[32mStarting\x1b[0m " + mode)

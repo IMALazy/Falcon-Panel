@@ -206,6 +206,27 @@ func JSON(ctx context.Context, c *http.Client, url string, into any) error {
 	return nil
 }
 
+// Text reads a short plain text file, such as a published checksum.
+func Text(ctx context.Context, c *http.Client, url string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", UserAgent)
+	res, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("%s: %w", req.URL.Host, statusError(res.StatusCode))
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 4096))
+	return strings.TrimSpace(string(b)), err
+}
+
 // NotFound reports whether err is an HTTP 404.
 func NotFound(err error) bool {
 	var se statusError

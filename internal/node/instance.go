@@ -57,7 +57,7 @@ type record struct {
 }
 
 type Progress struct {
-	Step  string `json:"step"` // java, server, save, backup or restore
+	Step  string `json:"step"` // java, server, loader, addons, save, backup or restore
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 }
@@ -205,7 +205,7 @@ func (i *instance) install(b software.Build, start bool) error {
 	i.feed.line("sys", "installing")
 	go func() {
 		defer end()
-		err := i.runInstall(ctx, b)
+		err := i.runInstall(ctx, &b)
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.progress = nil
@@ -231,7 +231,7 @@ func (i *instance) install(b software.Build, start bool) error {
 	return nil
 }
 
-func (i *instance) runInstall(ctx context.Context, b software.Build) error {
+func (i *instance) runInstall(ctx context.Context, b *software.Build) error {
 	step := func(name string) fetch.Progress {
 		var last time.Time
 		return func(done, total int64) {
@@ -245,11 +245,17 @@ func (i *instance) runInstall(ctx context.Context, b software.Build) error {
 			i.publish()
 		}
 	}
-	if _, err := i.m.Java.Ensure(ctx, b.JavaMajor, step("java")); err != nil {
+	java, err := i.m.Java.Ensure(ctx, b.JavaMajor, step("java"))
+	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(i.dir, 0o755); err != nil {
 		return err
+	}
+	if b.Installer != nil {
+		if err := i.runInstaller(ctx, java, b, step("server")); err != nil {
+			return err
+		}
 	}
 	// The program itself goes last: until then the old one keeps working.
 	files := slices.Clone(b.Files)
@@ -529,7 +535,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 			}
 		})
 	}
-	p, err := proc.Start(java, javaArgs(spec, build), i.dir, func(line string) {
+	p, err := proc.Start(java, javaArgs(i.dir, spec, build), i.dir, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.feed.line("", line)
@@ -621,15 +627,28 @@ func (i *instance) watch(p *proc.Process, port int, markReady func()) {
 	}
 }
 
-func javaArgs(s Spec, b software.Build) []string {
-	args := []string{
+// userArgs is where Forge lets people put Java arguments of their own.
+const userArgs = "user_jvm_args.txt"
+
+func javaArgs(dir string, s Spec, b software.Build) []string {
+	args := []string{}
+	if b.ArgsFile != "" {
+		if _, err := os.Stat(filepath.Join(dir, userArgs)); err == nil {
+			// First, so the memory set in the panel wins.
+			args = append(args, "@"+userArgs)
+		}
+	}
+	args = append(args,
 		fmt.Sprintf("-Xms%dM", min(512, s.MemoryMB)),
 		fmt.Sprintf("-Xmx%dM", s.MemoryMB),
 		// Without these, names and chat outside ASCII are garbled on Windows.
 		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8",
 		"-Dterminal.jline=false", "-Dterminal.ansi=false",
-	}
+	)
 	args = append(args, b.JVMArgs...)
+	if b.ArgsFile != "" {
+		return append(args, "@"+b.ArgsFile, "nogui")
+	}
 	return append(args, "-jar", b.Jar, "nogui")
 }
 

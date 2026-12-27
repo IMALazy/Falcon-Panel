@@ -41,7 +41,19 @@ func fake(t *testing.T) *Catalog {
 	reply("/purpur", `{"metadata":{"current":"1.17"},"versions":["1.16.5","1.17","26.4.1"]}`)
 	reply("/purpur/26.4.1/latest", `{"build":"2669","md5":"aa"}`)
 
+	reply("/fabric/game", `[{"version":"26.4.1","stable":true},{"version":"26.4.1-rc-4","stable":false},{"version":"1.16.5","stable":true}]`)
+	reply("/fabric/loader/26.4.1", `[{"loader":{"version":"0.21.0","stable":false}},{"loader":{"version":"0.20.1","stable":true}},{"loader":{"version":"0.19.0","stable":true}}]`)
+	reply("/fabric/installer", `[{"version":"2.0.1","stable":true}]`)
+	reply("/maven/net/fabricmc/fabric-installer/2.0.1/fabric-installer-2.0.1.jar.sha256", "fa")
+	reply("/forge/maven-metadata.json", `{"1.4.7":["1.4.7-6"],"1.7.10":["1.7.10-10.13.4.1614-1.7.10"],"1.7.10_pre4":["x"],"1.16.5":["1.16.5-36.2.34","1.16.5-36.2.42"],"26.4.1":["26.4.1-68.0.1","26.4.1-68.0.2"]}`)
+	reply("/forge/promotions_slim.json", `{"promos":{"1.7.10-recommended":"10.13.4.1614","1.16.5-recommended":"36.2.34","1.16.5-latest":"36.2.42","26.4.1-latest":"68.0.2"}}`)
+	for _, v := range []string{"1.7.10-10.13.4.1614-1.7.10", "1.16.5-36.2.34", "1.16.5-36.2.42", "26.4.1-68.0.2"} {
+		reply("/maven/net/minecraftforge/forge/"+v+"/forge-"+v+"-installer.jar.sha1", "f0")
+	}
+	reply("/maven/api/maven/versions/releases/net/neoforged/neoforge", `{"versions":["0.25w14craftmine.5-beta","20.2.93","21.0.167","21.1.268","21.1.269","26.1.0.0-alpha.1+snapshot-1","26.4.0.34-beta","26.4.1.6-beta","26.4.1.7-beta"]}`)
+	reply("/maven/releases/net/neoforged/neoforge/26.4.1.7-beta/neoforge-26.4.1.7-beta-installer.jar.sha256", "ne")
 	c := New(srv.Client())
+	c.FabricMeta, c.FabricMaven, c.ForgeFiles, c.ForgeMaven, c.NeoForgeMaven = srv.URL+"/fabric", srv.URL+"/maven", srv.URL+"/forge", srv.URL+"/maven", srv.URL+"/maven"
 	c.MojangURL, c.PaperURL, c.PurpurURL = srv.URL+"/manifest", srv.URL+"/paper", srv.URL+"/purpur"
 	return c
 }
@@ -49,9 +61,12 @@ func fake(t *testing.T) *Catalog {
 func TestVersions(t *testing.T) {
 	c := fake(t)
 	for kind, want := range map[string][]Version{
-		Vanilla: {{"26.4.1", true}, {"1.17", true}, {"1.16.5", true}},
-		Paper:   {{"26.4.1", false}, {"1.21.11", true}, {"1.21.10", true}, {"1.21.9", true}, {"1.16.5", true}},
-		Purpur:  {{"26.4.1", false}, {"1.17", true}, {"1.16.5", true}},
+		Vanilla:  {{"26.4.1", true}, {"1.17", true}, {"1.16.5", true}},
+		Paper:    {{"26.4.1", false}, {"1.21.11", true}, {"1.21.10", true}, {"1.21.9", true}, {"1.16.5", true}},
+		Purpur:   {{"26.4.1", false}, {"1.17", true}, {"1.16.5", true}},
+		Fabric:   {{"26.4.1", true}, {"1.16.5", true}},
+		Forge:    {{"26.4.1", false}, {"1.16.5", true}, {"1.7.10", true}},
+		NeoForge: {{"26.4.1", false}, {"26.4", false}, {"1.21.1", true}, {"1.21", true}, {"1.20.2", true}},
 	} {
 		if got, err := c.Versions(ctx, kind); err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: got %v, %v", kind, got, err)
@@ -101,6 +116,33 @@ func TestLog4jPatch(t *testing.T) {
 		patchLog4j(&b)
 		if got := strings.Join(b.JVMArgs, " "); got != want || (strings.Contains(want, ".xml")) != (len(b.Files) == 1) {
 			t.Errorf("%s: got %q, %d files", v, got, len(b.Files))
+		}
+	}
+}
+
+func TestLoaders(t *testing.T) {
+	c := fake(t)
+	for _, tc := range []struct{ kind, version, loader, number, hash, args, dir string }{
+		{Fabric, "26.4.1", "", "0.20.1", "fa", "server -mcversion 26.4.1 -loader 0.20.1 -downloadMinecraft", ""},
+		{Fabric, "26.4.1", "0.19.0", "0.19.0", "fa", "server -mcversion 26.4.1 -loader 0.19.0 -downloadMinecraft", ""},
+		{Forge, "1.16.5", "", "36.2.34", "f0", "--installServer", "libraries/net/minecraftforge/forge/1.16.5-36.2.34"},
+		{Forge, "1.16.5", "36.2.42", "36.2.42", "f0", "--installServer", "libraries/net/minecraftforge/forge/1.16.5-36.2.42"},
+		{Forge, "26.4.1", "", "68.0.2", "f0", "--installServer", "libraries/net/minecraftforge/forge/26.4.1-68.0.2"},
+		{NeoForge, "26.4.1", "", "26.4.1.7-beta", "ne", "--installServer", "libraries/net/neoforged/neoforge/26.4.1.7-beta"},
+	} {
+		b, err := c.ResolveLoader(ctx, tc.kind, tc.version, tc.loader)
+		if err != nil {
+			t.Errorf("%s %s: %v", tc.kind, tc.version, err)
+			continue
+		}
+		i := b.Installer
+		if b.Number != tc.number || i.Hash != tc.hash || strings.Join(i.Args, " ") != tc.args || i.ArgsDir != tc.dir {
+			t.Errorf("%s %s: %+v %+v", tc.kind, tc.version, b, i)
+		}
+	}
+	for _, tc := range [][3]string{{Fabric, "26.4.1", "9"}, {Forge, "1.16.5", "36"}, {NeoForge, "26.4.1", "../x"}} {
+		if _, err := c.ResolveLoader(ctx, tc[0], tc[1], tc[2]); !errors.Is(err, ErrUnknownVersion) {
+			t.Errorf("%v: %v", tc, err)
 		}
 	}
 }
