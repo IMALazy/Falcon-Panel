@@ -306,6 +306,9 @@ func (f *CurseForgeAPI) PackMods(ctx context.Context, refs []PackRef) (files []P
 			if p.Title == "" {
 				p.Title = strconv.Itoa(r.Project)
 			}
+			if p.Page != "" {
+				p.Page += "/files/" + strconv.Itoa(r.File) // the version the pack wants
+			}
 			missing = append(missing, p)
 			continue
 		}

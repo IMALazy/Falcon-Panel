@@ -201,7 +201,7 @@ func curse(t *testing.T) (*CurseForgeAPI, *string) {
 	f := `{"id":%d,"modId":7,"displayName":"v%d","fileName":"a-%d.jar","releaseType":%d,"fileDate":"2026-01-0%dT00:00:00Z","fileLength":9,"downloadUrl":%s,"gameVersions":["1.21.1","Fabric"%s],"hashes":[{"value":"m","algo":2},{"value":"s","algo":1}],"dependencies":[{"modId":8,"relationType":3},{"modId":9,"relationType":2}],"fileFingerprint":%d,"serverPackFileId":null}`
 	url := `"https://edge.forgecdn.net/a.jar"`
 	reply("/v1/mods/7/files", `{"data":[`+fmt.Sprintf(f, 1, 1, 1, 1, 1, url, "", 11)+`,`+fmt.Sprintf(f, 3, 3, 3, 2, 3, "null", "", 33)+`,`+fmt.Sprintf(f, 4, 4, 4, 1, 4, url, `,"Client"`, 44)+`]}`)
-	reply("/v1/mods", `{"data":[{"id":7,"name":"A","latestFilesIndexes":[{"gameVersion":"1.21.1","fileId":3,"releaseType":2,"modLoader":4},{"gameVersion":"1.21.1","fileId":2,"releaseType":1,"modLoader":4},{"gameVersion":"1.21.1","fileId":9,"releaseType":1,"modLoader":1},{"gameVersion":"1.20","fileId":8,"releaseType":1,"modLoader":4}]}]}`)
+	reply("/v1/mods", `{"data":[{"id":7,"name":"A","classId":6,"links":{"websiteUrl":"https://www.curseforge.com/a"},"latestFilesIndexes":[{"gameVersion":"1.21.1","fileId":3,"releaseType":2,"modLoader":4},{"gameVersion":"1.21.1","fileId":2,"releaseType":1,"modLoader":4},{"gameVersion":"1.21.1","fileId":9,"releaseType":1,"modLoader":1},{"gameVersion":"1.20","fileId":8,"releaseType":1,"modLoader":4}]}]}`)
 	reply("/v1/mods/files", `{"data":[`+fmt.Sprintf(f, 2, 2, 2, 1, 2, url, "", 22)+`]}`)
 	reply("/v1/fingerprints/432", `{"data":{"exactMatches":[{"id":7,"file":`+fmt.Sprintf(f, 1, 1, 1, 1, 1, url, "", 11)+`}]}}`)
 	c := NewCurseForge(srv.Client(), func(context.Context) string { return key })
@@ -240,6 +240,10 @@ func TestCurseForge(t *testing.T) {
 	up, err := c.Updates(ctx, fabric, []*File{found[1]}, nil)
 	if err != nil || up[0] == nil || up[0].ID != "2" {
 		t.Fatalf("%v %v", up, err)
+	}
+	files, missing, err := c.PackMods(ctx, []PackRef{{7, 2}, {7, 99}})
+	if err != nil || len(files) != 1 || files[0].Path != "mods/a-2.jar" || len(missing) != 1 || missing[0].Title != "A" || missing[0].Page != "https://www.curseforge.com/a/files/99" {
+		t.Fatalf("%+v %+v %v", files, missing, err)
 	}
 	*key = ""
 	if _, err := c.Search(ctx, fabric, "x", 0); !errors.Is(err, ErrNoKey) {
