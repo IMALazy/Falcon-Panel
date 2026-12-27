@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -146,5 +147,76 @@ func TestExtractRefusesEscapes(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(dir, "..", "evil")); err == nil {
 			t.Errorf("%s: wrote outside the folder", name)
 		}
+	}
+}
+
+func TestTaken(t *testing.T) {
+	for _, src := range []string{
+		makeZip(t, "a/", "a/old", "a/new"),
+		makeTar(t, tar.Header{Name: "a/", Typeflag: tar.TypeDir}, tar.Header{Name: "a/old", Typeflag: tar.TypeReg}, tar.Header{Name: "a/new", Typeflag: tar.TypeReg}),
+	} {
+		dir, r := target(t)
+		os.Mkdir(filepath.Join(dir, "a"), 0o755)
+		os.WriteFile(filepath.Join(dir, "a", "old"), []byte("mine"), 0o644)
+		taken := func(o ExtractOptions) ([]string, error) {
+			f, err := os.Open(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			return Taken(f, r, o)
+		}
+		if got, err := taken(ExtractOptions{}); err != nil || len(got) != 1 || got[0] != "a/old" {
+			t.Fatalf("%v %v", got, err)
+		}
+		if b, _ := os.ReadFile(filepath.Join(dir, "a", "old")); string(b) != "mine" {
+			t.Fatal("looking changed a file")
+		}
+		if _, err := os.Stat(filepath.Join(dir, "a", "new")); err == nil {
+			t.Fatal("looking wrote a file")
+		}
+		os.Mkdir(filepath.Join(dir, "a", "new"), 0o755)
+		if _, err := taken(ExtractOptions{}); !errors.Is(err, fs.ErrExist) {
+			t.Fatalf("a folder in the way: %v", err)
+		}
+	}
+}
+
+func TestExtractPlainTar(t *testing.T) {
+	gz, err := os.Open(makeTar(t, tar.Header{Name: "bin/x", Typeflag: tar.TypeReg}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	z, err := gzip.NewReader(gz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(z)
+	src := filepath.Join(t.TempDir(), "a.tar")
+	os.WriteFile(src, b, 0o644)
+	dir, r := target(t)
+	if err := extract(src, r, ExtractOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "bin", "x")); string(b) != "ok" {
+		t.Fatalf("got %q", b)
+	}
+	os.WriteFile(src, []byte("just some words"), 0o644)
+	if err := extract(src, r, ExtractOptions{}); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTakenFileInsteadOfFolder(t *testing.T) {
+	dir, r := target(t)
+	os.WriteFile(filepath.Join(dir, "a"), nil, 0o644)
+	f, err := os.Open(makeZip(t, "a/b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := Taken(f, r, ExtractOptions{}); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("got %v", err)
 	}
 }

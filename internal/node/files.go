@@ -1,6 +1,7 @@
 package node
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,6 +38,8 @@ type FileOp struct {
 	Path  string   `json:"path"`
 	Names []string `json:"names,omitempty"`
 	To    string   `json:"to,omitempty"`
+	// Lets unzip replace files. Without it, unzip lists them and does nothing.
+	Overwrite bool `json:"overwrite,omitempty"`
 }
 
 // spare is what must stay free on the disk: a full disk corrupts worlds.
@@ -283,13 +287,13 @@ func changeFiles(w http.ResponseWriter, r *http.Request, i *instance) error {
 		return err
 	}
 	defer root.Close()
-	if err := q.run(i.m, root); err != nil {
+	if err := q.run(r.Context(), i.m, root); err != nil {
 		return fileError(err)
 	}
 	return httpx.NoContent(w)
 }
 
-func (q FileOp) run(m *Manager, root *os.Root) error {
+func (q FileOp) run(ctx context.Context, m *Manager, root *os.Root) error {
 	dir, err := rel(q.Path)
 	if err != nil {
 		return err
@@ -383,9 +387,29 @@ func (q FileOp) run(m *Manager, root *os.Root) error {
 			return err
 		}
 		defer into.Close()
-		return archive.Extract(f, into, archive.ExtractOptions{Limit: max(1, m.free())})
+		o := archive.ExtractOptions{Context: ctx, Limit: max(1, m.free())}
+		// Even someone who agreed to replace files should not end up with half
+		// an archive because a folder is in the way.
+		taken, err := archive.Taken(f, into, o)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(taken, func(n string) bool { return strings.EqualFold(n, names[0]) }) {
+			return fs.ErrExist // the archive would replace itself while being read
+		}
+		if len(taken) > 0 && !q.Overwrite {
+			return &httpx.Error{Status: http.StatusConflict, Code: "archive_overlaps", Detail: overlaps(taken)}
+		}
+		o.Context = nil // once begun, closing the page must not leave half of it
+		return archive.Extract(f, into, o)
 	}
 	return httpx.Bad("bad_request")
+}
+
+// overlaps puts the number of names on the first line and some of them below.
+func overlaps(names []string) string {
+	const most = 20
+	return strconv.Itoa(len(names)) + "\n" + strings.Join(names[:min(len(names), most)], "\n")
 }
 
 func zipTo(m *Manager, root *os.Root, dir string, names []string, to string) error {

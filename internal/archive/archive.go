@@ -1,10 +1,11 @@
-// Package archive unpacks zip and tar.gz files without letting an entry
+// Package archive unpacks zip, tar and tar.gz files without letting an entry
 // escape the target folder.
 package archive
 
 import (
 	"archive/tar"
 	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -19,7 +20,7 @@ import (
 var (
 	ErrUnsafe  = errors.New("archive contains an unsafe path")
 	ErrTooBig  = errors.New("archive is too big to unpack here")
-	ErrUnknown = errors.New("not a zip or tar.gz file")
+	ErrUnknown = errors.New("not a zip, tar or tar.gz file")
 )
 
 type ExtractOptions struct {
@@ -36,19 +37,82 @@ type extraction struct {
 	ExtractOptions
 	root *os.Root
 	done int64
+	look func(name string) error // takes the place of writing
 }
 
-// Extract unpacks a zip or tar.gz file into root.
+// Extract unpacks a zip, tar or tar.gz file into root. Files that are already
+// there are replaced; Taken tells which.
 func Extract(f *os.File, root *os.Root, o ExtractOptions) error {
-	x := &extraction{ExtractOptions: o, root: root}
-	var magic [4]byte
-	if _, err := f.ReadAt(magic[:], 0); err != nil && err != io.EOF {
+	return (&extraction{ExtractOptions: o, root: root}).run(f)
+}
+
+// Taken lists the files that Extract would replace, without writing anything.
+// It fails with fs.ErrExist where a file and a folder want the same name.
+func Taken(f *os.File, root *os.Root, o ExtractOptions) ([]string, error) {
+	var names []string
+	folders := map[string]bool{".": true} // whether each is there already
+	var folder func(name string) (bool, error)
+	folder = func(name string) (bool, error) {
+		if there, known := folders[name]; known {
+			return there, nil
+		}
+		there, err := folder(path.Dir(name))
+		if err != nil {
+			return false, err
+		}
+		if there {
+			s, err := root.Stat(name)
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				there = false
+			case err != nil:
+				return false, err
+			case !s.IsDir():
+				return false, fs.ErrExist
+			}
+		}
+		folders[name] = there
+		return there, nil
+	}
+	x := &extraction{ExtractOptions: o, root: root, look: func(name string) error {
+		if there, err := folder(path.Dir(name)); err != nil || !there {
+			return err
+		}
+		s, err := root.Lstat(name)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case s.IsDir():
+			return fs.ErrExist
+		}
+		names = append(names, name)
+		return nil
+	}}
+	return names, x.run(f)
+}
+
+func (x *extraction) run(f *os.File) error {
+	// A tar file says so only after its first header.
+	var head [262]byte
+	n, err := f.ReadAt(head[:], 0)
+	if err != nil && err != io.EOF {
 		return err
 	}
-	switch {
-	case magic[0] == 'P' && magic[1] == 'K':
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	switch b := head[:n]; {
+	case bytes.HasPrefix(b, []byte("PK")):
 		return x.unzip(f)
-	case magic[0] == 0x1f && magic[1] == 0x8b:
+	case bytes.HasPrefix(b, []byte{0x1f, 0x8b}):
+		gz, err := gzip.NewReader(f)
+		if err != nil {
+			return err
+		}
+		return x.untar(gz)
+	case bytes.HasSuffix(b, []byte("ustar")) && n == len(head):
 		return x.untar(f)
 	}
 	return ErrUnknown
@@ -129,6 +193,14 @@ func (x *extraction) unzip(f *os.File) error {
 		if name == "" {
 			continue
 		}
+		if x.look != nil {
+			if e.Mode().IsRegular() {
+				if err := x.look(name); err != nil {
+					return err
+				}
+			}
+			continue
+		}
 		if e.FileInfo().IsDir() {
 			if err := x.root.MkdirAll(name, 0o755); err != nil {
 				return err
@@ -151,16 +223,12 @@ func (x *extraction) unzip(f *os.File) error {
 	return nil
 }
 
-func (x *extraction) untar(f *os.File) error {
+func (x *extraction) untar(r io.Reader) error {
 	root := x.root
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	gz, err := gzip.NewReader(f)
-	if err != nil {
-		return err
-	}
-	for tr := tar.NewReader(gz); ; {
+	for tr := tar.NewReader(r); ; {
+		if err := cancelled(x.Context); err != nil {
+			return err
+		}
 		h, err := tr.Next()
 		if err == io.EOF {
 			return nil
@@ -173,6 +241,18 @@ func (x *extraction) untar(f *os.File) error {
 			return err
 		}
 		if name == "" {
+			continue
+		}
+		if x.look != nil {
+			// Skipping an entry still unpacks it, so the limit counts here too.
+			if x.done += h.Size; x.Limit > 0 && x.done > x.Limit {
+				return ErrTooBig
+			}
+			if h.Typeflag == tar.TypeReg || h.Typeflag == tar.TypeSymlink {
+				if err := x.look(name); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		switch h.Typeflag {
@@ -188,6 +268,7 @@ func (x *extraction) untar(f *os.File) error {
 				return fmt.Errorf("%w: link %q", ErrUnsafe, h.Name)
 			}
 			if err = root.MkdirAll(path.Dir(name), 0o755); err == nil {
+				root.Remove(name) // a link, unlike a file, cannot be written over
 				err = root.Symlink(h.Linkname, name)
 			}
 		}
