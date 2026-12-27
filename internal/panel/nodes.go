@@ -246,6 +246,9 @@ func (p *Panel) updateNode(w http.ResponseWriter, r *http.Request, q *request) e
 	if err := p.Store.UpdateNode(r.Context(), n.ID, in.Name, in.Address); err != nil {
 		return err
 	}
+	if in.Address != n.Address {
+		p.addressChanged(r.Context(), n.ID)
+	}
 	return httpx.NoContent(w)
 }
 

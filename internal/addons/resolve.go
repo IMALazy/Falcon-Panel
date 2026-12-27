@@ -73,7 +73,7 @@ func Resolve(ctx context.Context, p Provider, t Target, root File, have Have) ([
 				}
 				if err == nil {
 					d.Project = x.Project
-					if slices.Contains(x.Versions, t.Version) {
+					if t.AnyGame() || slices.Contains(x.Versions, t.Version) {
 						exact = &x
 					}
 				}

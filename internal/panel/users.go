@@ -55,6 +55,11 @@ type userRow struct {
 	Username string `json:"username"`
 	Admin    bool   `json:"admin"`
 	Created  int64  `json:"created_at"`
+	TwoStep  bool   `json:"two_step"`
+}
+
+func showUser(u store.User) userRow {
+	return userRow{u.ID, u.Username, u.Admin, u.CreatedAt.UnixMilli(), u.TOTP != ""}
 }
 
 func (p *Panel) listUsers(w http.ResponseWriter, r *http.Request, _ *request) error {
@@ -64,7 +69,7 @@ func (p *Panel) listUsers(w http.ResponseWriter, r *http.Request, _ *request) er
 	}
 	out := make([]userRow, 0, len(list))
 	for _, u := range list {
-		out = append(out, userRow{u.ID, u.Username, u.Admin, u.CreatedAt.UnixMilli()})
+		out = append(out, showUser(u))
 	}
 	return httpx.OK(w, out)
 }
@@ -92,7 +97,7 @@ func (p *Panel) createUser(w http.ResponseWriter, r *http.Request, q *request) e
 		return err
 	}
 	q.note = u.Username
-	return httpx.JSON(w, http.StatusCreated, userRow{u.ID, u.Username, u.Admin, u.CreatedAt.UnixMilli()})
+	return httpx.JSON(w, http.StatusCreated, showUser(u))
 }
 
 // target loads the user named in the path.
@@ -122,6 +127,8 @@ func (p *Panel) updateUser(w http.ResponseWriter, r *http.Request, q *request) e
 	var in struct {
 		Admin    *bool   `json:"admin"`
 		Password *string `json:"password"`
+		// Someone who lost their phone can only be let in without its codes.
+		TwoStep *bool `json:"two_step"`
 	}
 	if err := httpx.Read(w, r, &in); err != nil {
 		return err
@@ -135,6 +142,9 @@ func (p *Panel) updateUser(w http.ResponseWriter, r *http.Request, q *request) e
 			return err
 		}
 	}
+	if in.TwoStep != nil && *in.TwoStep {
+		return httpx.Bad("bad_request") // only they can turn it on
+	}
 	q.note = u.Username
 	if in.Admin != nil {
 		if err := p.Store.SetAdmin(r.Context(), u.ID, *in.Admin); err != nil {
@@ -143,6 +153,11 @@ func (p *Panel) updateUser(w http.ResponseWriter, r *http.Request, q *request) e
 	}
 	if in.Password != nil {
 		if err := p.Store.SetPassword(r.Context(), u.ID, auth.Hash(*in.Password)); err != nil {
+			return userError(err)
+		}
+	}
+	if in.TwoStep != nil {
+		if err := p.Store.SetTOTP(r.Context(), u.ID, "", 0, nil); err != nil {
 			return userError(err)
 		}
 	}

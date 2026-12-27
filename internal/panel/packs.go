@@ -117,7 +117,7 @@ func (p *Panel) installPack(w http.ResponseWriter, r *http.Request, q *request) 
 	if err := p.call(ctx, q.server.NodeID, "GET", base, nil, &s); err != nil {
 		return err
 	}
-	if s.State != node.Offline && s.State != node.Crashed && s.State != node.InstallFailed {
+	if s.State != node.Offline && s.State != node.Asleep && s.State != node.Crashed && s.State != node.InstallFailed {
 		return &httpx.Error{Status: http.StatusConflict, Code: "wrong_state", Detail: string(s.State)}
 	}
 	pack, b, err := p.preparePack(ctx, w, q.server.NodeID, in)

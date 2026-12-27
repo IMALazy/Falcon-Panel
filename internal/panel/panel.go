@@ -43,15 +43,20 @@ type Panel struct {
 	Config
 	perAccount *auth.Limiter // address + username
 	perAddress *auth.Limiter
+	perCode    *auth.Limiter // user id: codes of two-step login
+	questions  questions     // passkeys being made or used right now
 
 	mu      sync.Mutex
 	nodes   map[string]*tunnel.Client
 	sockets map[*socket]struct{}
+	moves   map[string]*move // by server
 
 	Modrinth   *addons.ModrinthAPI
 	CurseForge *addons.CurseForgeAPI
 	HTTPS      *https.Manager
 	identified map[string]identified // installed files, by SHA-512
+
+	quiet map[string]int // looks in a row at which a machine did not answer
 
 	alerts     *http.Client
 	alertRetry time.Duration // the pause after the first try; it grows
@@ -66,8 +71,11 @@ func New(c Config) *Panel {
 		Config:     c,
 		perAccount: auth.NewLimiter(5, time.Minute),
 		perAddress: auth.NewLimiter(30, time.Minute),
+		perCode:    auth.NewLimiter(5, 5*time.Minute),
 		nodes:      map[string]*tunnel.Client{},
 		sockets:    map[*socket]struct{}{},
+		moves:      map[string]*move{},
+		quiet:      map[string]int{},
 		Modrinth:   addons.NewModrinth(c.HTTP),
 		identified: map[string]identified{},
 		alerts:     alertClient(),
@@ -85,7 +93,9 @@ type access int
 const (
 	public access = iota // no sign-in
 	member               // any signed-in user
+	self                 // a user's own account: in a browser, never with an API key
 	admin
+	owner    // admin things that could open other doors: never with an API key
 	onServer // needs the route's permission on the server in the path
 )
 
@@ -106,6 +116,7 @@ type request struct {
 	server store.Server
 	perms  []string // what the user may do on server
 	note   string   // detail for the activity log
+	key    string   // name of the API key that was used, if any
 }
 
 func (p *Panel) routes() []route {
@@ -113,17 +124,37 @@ func (p *Panel) routes() []route {
 		{"GET /api/bootstrap", public, "", "", p.bootstrap},
 		{"POST /api/setup", public, "", "setup", p.setup},
 		{"POST /api/login", public, "", "login", p.login},
-		{"POST /api/logout", member, "", "", p.logout},
-		{"POST /api/password", member, "", "password", p.changePassword},
+		{"POST /api/login/passkey", public, "", "", p.askPasskey},
+		{"PUT /api/login/passkey", public, "", "login", p.passkeyLogin},
+		{"POST /api/logout", self, "", "", p.logout},
+		{"POST /api/password", self, "", "password", p.changePassword},
+
+		{"GET /api/account", self, "", "", p.account},
+		{"POST /api/account/totp", self, "", "", p.newTOTP},
+		{"PUT /api/account/totp", self, "", "two_step_on", p.enableTOTP},
+		{"POST /api/account/totp/off", self, "", "two_step_off", p.disableTOTP},
+		{"POST /api/account/passkeys", self, "", "", p.newPasskey},
+		{"PUT /api/account/passkeys", self, "", "passkey_add", p.addPasskey},
+		{"DELETE /api/account/passkeys/{passkey}", self, "", "passkey_delete", p.deletePasskey},
+		{"POST /api/account/keys", self, "", "key_create", p.createKey},
+		{"DELETE /api/account/keys/{key}", self, "", "key_delete", p.deleteKey},
+		{"DELETE /api/account/sessions", self, "", "sessions_end", p.endOtherSessions},
+		{"DELETE /api/account/sessions/{session}", self, "", "sessions_end", p.endSession},
 
 		{"GET /api/users", admin, "", "", p.listUsers},
-		{"POST /api/users", admin, "", "user_create", p.createUser},
-		{"PATCH /api/users/{user}", admin, "", "user_update", p.updateUser},
-		{"DELETE /api/users/{user}", admin, "", "user_delete", p.deleteUser},
+		{"POST /api/users", owner, "", "user_create", p.createUser},
+		{"PATCH /api/users/{user}", owner, "", "user_update", p.updateUser},
+		{"DELETE /api/users/{user}", owner, "", "user_delete", p.deleteUser},
 		{"GET /api/activity", admin, "", "", p.activity},
 
 		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
 		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},
+
+		{"GET /api/storage", admin, "", "", p.storageStatus},
+		{"PUT /api/storage", owner, "", "storage", p.setStorage},
+		{"DELETE /api/storage", owner, "", "storage_off", p.dropStorage},
+		{"GET /api/storage/backups", admin, "", "", p.storedBackups},
+		{"DELETE /api/storage/backups/{server}/{backup}", admin, "", "backup_delete", p.deleteStored},
 
 		{"GET /api/https", admin, "", "", p.domainStatus},
 		{"PUT /api/https", admin, "", "domain", p.setDomain},
@@ -149,6 +180,12 @@ func (p *Panel) routes() []route {
 		{"GET /api/servers/{id}", onServer, seeServer, "", p.getServer},
 		{"PATCH /api/servers/{id}", onServer, editSettings, "settings", p.updateServer},
 		{"DELETE /api/servers/{id}", onServer, adminOnly, "server_delete", p.deleteServer},
+		{"POST /api/servers/{id}/move", onServer, adminOnly, "", p.moveServer},
+		{"GET /api/servers/{id}/icon", onServer, seeServer, "", p.icon},
+		{"PUT /api/servers/{id}/icon", onServer, editSettings, "icon", p.pass("icon")},
+		{"DELETE /api/servers/{id}/icon", onServer, editSettings, "icon", p.pass("icon")},
+		{"GET /api/servers/{id}/proxy", onServer, editSettings, "", p.getProxy},
+		{"PUT /api/servers/{id}/proxy", onServer, editSettings, "proxy", p.setProxy},
 		{"POST /api/servers/{id}/install", onServer, editSettings, "install", p.installServer},
 		{"POST /api/servers/{id}/pack", onServer, useAddons, "pack", p.installPack},
 		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
@@ -236,7 +273,7 @@ func (p *Panel) guard(rt route) httpx.Handler {
 			return err
 		}
 		if rec.status < 400 {
-			p.record(r.Context(), q.user.Username, q.server, rt.log, q.note)
+			p.record(r.Context(), q.who(), q.server, rt.log, q.note)
 		}
 		return nil
 	}
@@ -246,13 +283,17 @@ func (p *Panel) check(rt route, w http.ResponseWriter, r *http.Request, q *reque
 	if rt.access == public {
 		return nil
 	}
-	if q.user, q.token, err = p.session(w, r); err != nil {
+	if h := r.Header.Get("Authorization"); h != "" {
+		if err := p.withKey(rt, r, q, h); err != nil {
+			return err
+		}
+	} else if q.user, q.token, err = p.session(w, r); err != nil {
 		return err
 	}
 	switch rt.access {
-	case member:
+	case member, self:
 		return nil
-	case admin:
+	case admin, owner:
 		if q.user.Admin {
 			return nil
 		}
@@ -269,6 +310,9 @@ func (p *Panel) check(rt route, w http.ResponseWriter, r *http.Request, q *reque
 			return httpx.Err(http.StatusNotFound, "not_found")
 		}
 		if rt.perm == seeServer || slices.Contains(q.perms, rt.perm) {
+			if m := p.moveOf(q.server.ID); m != nil && m.Error == "" && r.Method != "GET" {
+				return errMoving
+			}
 			return nil
 		}
 	}

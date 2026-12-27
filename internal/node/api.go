@@ -15,6 +15,7 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 
 	"falcon-panel/internal/httpx"
+	"falcon-panel/internal/node/proc"
 	"falcon-panel/internal/software"
 )
 
@@ -28,7 +29,8 @@ type Info struct {
 	MemUsed   uint64  `json:"mem_used"`
 	DiskTotal uint64  `json:"disk_total"`
 	DiskFree  uint64  `json:"disk_free"`
-	Bedrock   bool    `json:"bedrock"` // whether Bedrock servers run here
+	Bedrock   bool    `json:"bedrock"`   // whether Bedrock servers run here
+	CPULimit  bool    `json:"cpu_limit"` // whether a limit on the CPU is more than advice
 }
 
 type CreateRequest struct {
@@ -36,6 +38,8 @@ type CreateRequest struct {
 	Build software.Build `json:"build"`
 	Start bool           `json:"start"`
 	Pack  *PackInstall   `json:"pack,omitempty"`
+	// Import waits for the files of another server instead of installing one.
+	Import bool `json:"import,omitempty"`
 }
 
 type PowerRequest struct {
@@ -78,6 +82,7 @@ func (m *Manager) Handler() http.Handler {
 		out := []Status{}
 		for _, i := range m.all() {
 			i.mu.Lock()
+			i.findIcon()
 			out = append(out, i.status())
 			i.mu.Unlock()
 		}
@@ -87,6 +92,12 @@ func (m *Manager) Handler() http.Handler {
 		var q CreateRequest
 		if err := httpx.Read(w, r, &q); err != nil {
 			return err
+		}
+		if q.Import {
+			if err := m.expect(r.PathValue("id"), q.Spec, q.Build); err != nil {
+				return err
+			}
+			return httpx.NoContent(w)
 		}
 		if err := m.Create(r.PathValue("id"), q.Spec, q.Build, q.Pack, q.Start); err != nil {
 			return err
@@ -112,6 +123,7 @@ func (m *Manager) Handler() http.Handler {
 	h("POST /packs", m.inspectPack)
 	one("GET /servers/{id}", func(w http.ResponseWriter, _ *http.Request, i *instance) error {
 		i.mu.Lock()
+		i.findIcon()
 		s := i.status()
 		i.mu.Unlock()
 		return httpx.OK(w, s)
@@ -192,13 +204,21 @@ func (m *Manager) Handler() http.Handler {
 	one("GET /servers/{id}/addons/icon", addonIcon)
 	one("POST /servers/{id}/addons", installAddons)
 	one("POST /servers/{id}/addons/change", changeAddons)
+	one("GET /servers/{id}/icon", getIcon)
+	one("PUT /servers/{id}/icon", putIcon)
+	one("DELETE /servers/{id}/icon", deleteIcon)
+	one("GET /servers/{id}/export", exportServer)
+	one("PUT /servers/{id}/import", importServer)
+	one("POST /servers/{id}/arrive", arrive)
+	one("PUT /servers/{id}/proxy", setProxied)
+	one("PUT /servers/{id}/behind", setBehind)
 	one("GET /servers/{id}/props", getProps)
 	one("PATCH /servers/{id}/props", patchProps)
 	return mux
 }
 
 func (m *Manager) info(w http.ResponseWriter, _ *http.Request) error {
-	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Bedrock: runsBedrock()}
+	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Bedrock: runsBedrock(), CPULimit: proc.CanLimit()}
 	n.Hostname, _ = os.Hostname()
 	if c, err := cpu.Percent(0, false); err == nil && len(c) == 1 {
 		n.CPU = c[0]

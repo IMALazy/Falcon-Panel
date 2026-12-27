@@ -302,10 +302,16 @@ func (p *Panel) runSchedule(ctx context.Context, v store.Schedule, user string) 
 		action = "schedule_failed"
 	}
 	p.record(done, user, s, action, v.Name)
+	if code != "" && code != "server_off" && code != "cancelled" {
+		p.tellSchedule(done, s, v, code)
+	}
 }
 
 func (p *Panel) perform(ctx context.Context, s store.Server, v store.Schedule) error {
 	base := "/servers/" + s.ID
+	if m := p.moveOf(s.ID); m != nil && m.Error == "" {
+		return errMoving
+	}
 	if v.Action == "backup" {
 		return p.call(ctx, s.NodeID, "POST", base+"/backups", node.BackupRequest{Auto: true, Keep: v.Keep, Wait: true}, nil)
 	}
@@ -314,6 +320,12 @@ func (p *Panel) perform(ctx context.Context, s store.Server, v store.Schedule) e
 		return err
 	}
 	on := st.State == node.Running || st.State == node.Starting
+	switch {
+	case st.State == node.Asleep && v.Action == "restart":
+		return nil // it starts afresh when it wakes
+	case st.State == node.Asleep && v.Action == "stop":
+		on = true // or it would still wake
+	}
 	switch {
 	case v.Action == "start" && on, v.Action == "stop" && !on:
 		return nil // already as it should be

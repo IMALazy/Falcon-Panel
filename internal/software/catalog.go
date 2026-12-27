@@ -22,10 +22,12 @@ const (
 	Fabric   = "fabric"
 	Forge    = "forge"
 	NeoForge = "neoforge"
+
+	Velocity = "velocity" // a proxy in front of other servers
 )
 
 // Kinds is in the order the panel shows them.
-var Kinds = []string{Paper, Purpur, Vanilla, Fabric, Forge, NeoForge, Bedrock}
+var Kinds = []string{Paper, Purpur, Vanilla, Fabric, Forge, NeoForge, Bedrock, Velocity}
 
 var ErrUnknownVersion = errors.New("unknown version")
 
@@ -71,6 +73,7 @@ type Installer struct {
 type Catalog struct {
 	HTTP                           *http.Client
 	MojangURL, PaperURL, PurpurURL string
+	VelocityURL                    string
 	FabricMeta, FabricMaven        string
 	ForgeFiles, ForgeMaven         string
 	NeoForgeMaven                  string
@@ -85,6 +88,7 @@ func New(c *http.Client) *Catalog {
 		HTTP:          c,
 		MojangURL:     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
 		PaperURL:      "https://fill.papermc.io/v3/projects/paper",
+		VelocityURL:   "https://fill.papermc.io/v3/projects/velocity",
 		PurpurURL:     "https://api.purpurmc.org/v2/purpur",
 		FabricMeta:    "https://meta.fabricmc.net/v2/versions",
 		FabricMaven:   "https://maven.fabricmc.net",
@@ -150,6 +154,8 @@ func (c *Catalog) Versions(ctx context.Context, kind string) ([]Version, error) 
 			return c.neoforgeVersions(ctx)
 		case Bedrock:
 			return c.bedrockVersions(ctx)
+		case Velocity:
+			return c.velocityVersions(ctx)
 		}
 		return nil, fmt.Errorf("unknown server type %q", kind)
 	})
@@ -190,6 +196,9 @@ func (c *Catalog) ResolveLoader(ctx context.Context, kind, version, loader strin
 		err = c.neoforgeBuild(ctx, &b, loader)
 	case Bedrock:
 		err = c.bedrockBuild(ctx, &b)
+		return b, err
+	case Velocity:
+		err = c.velocityBuild(ctx, &b)
 		return b, err
 	}
 	if err != nil {

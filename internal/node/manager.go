@@ -33,6 +33,8 @@ type Manager struct {
 	RestartDelay time.Duration
 	SampleEvery  time.Duration
 	PingEvery    time.Duration
+	SizeEvery    time.Duration // how often a limit on the disk is checked
+	SleepUnit    time.Duration // a minute, except in tests
 
 	files, records, backups, packs string
 
@@ -52,7 +54,7 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 	m := &Manager{
 		Java: java, HTTP: c,
 		StopTimeout: 2 * time.Minute, RestartDelay: 5 * time.Second,
-		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second,
+		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second, SizeEvery: time.Minute, SleepUnit: time.Minute,
 		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"), packs: filepath.Join(dir, "packs"),
 		list: map[string]*instance{},
 	}
@@ -83,9 +85,10 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 		if i.rec.Build != nil {
 			i.kind = i.rec.Build.Kind
 		}
-		if i.rec.Build == nil {
+		if i.rec.Build == nil || i.rec.Incoming {
 			i.state, i.reason = InstallFailed, "interrupted"
 		}
+		i.findIcon()
 		m.list[i.rec.ID] = i
 	}
 	return m, nil
@@ -177,8 +180,15 @@ func checkSpec(s Spec) error {
 		return httpx.Bad("bad_memory")
 	case s.Port < minPort || s.Port > maxPort:
 		return httpx.Bad("bad_port")
+	case s.CPULimit != 0 && (s.CPULimit < 10 || s.CPULimit > 100*1024):
+		return httpx.Bad("bad_cpu_limit")
+	case s.DiskMB != 0 && s.DiskMB < 512:
+		return httpx.Bad("bad_disk_limit")
+	case s.SleepMinutes < 0 || s.SleepMinutes > 24*60:
+		return httpx.Bad("bad_request")
 	}
-	return nil
+	_, err := CleanSkips(s.BackupSkip)
+	return err
 }
 
 // portTaken reports whether another server here is set to use the port. The
@@ -260,6 +270,12 @@ func (m *Manager) Update(id string, s Spec) error {
 		i.rec.Spec = old
 		return err
 	}
+	if i.state == Asleep && s.Port != old.Port {
+		i.closeGate()
+		if !i.openGate() {
+			i.state = Offline
+		}
+	}
 	i.publish()
 	return nil
 }
@@ -286,6 +302,7 @@ func (m *Manager) Delete(id string) error {
 		return busy(i.state)
 	}
 	i.deleted = true
+	i.closeGate()
 	i.mu.Unlock()
 	i.wait(context.Background())
 	i.reapOrphan()
@@ -319,7 +336,7 @@ func (m *Manager) cleanTrash() {
 	os.RemoveAll(m.packs) // only needed between choosing and installing
 	e, _ := os.ReadDir(m.files)
 	for _, d := range e {
-		if strings.HasPrefix(d.Name(), ".deleted-") || strings.HasPrefix(d.Name(), ".restore-") || strings.HasPrefix(d.Name(), ".old-") {
+		if strings.HasPrefix(d.Name(), ".deleted-") || strings.HasPrefix(d.Name(), ".restore-") || strings.HasPrefix(d.Name(), ".old-") || strings.HasPrefix(d.Name(), ".incoming-") {
 			os.RemoveAll(filepath.Join(m.files, d.Name()))
 		}
 	}

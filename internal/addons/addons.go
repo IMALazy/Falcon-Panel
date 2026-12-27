@@ -38,12 +38,18 @@ type Target struct {
 }
 
 // Plugins says whether the server takes plugins rather than mods.
-func (t Target) Plugins() bool { return t.Kind == software.Paper || t.Kind == software.Purpur }
+func (t Target) Plugins() bool {
+	return t.Kind == software.Paper || t.Kind == software.Purpur || t.Kind == software.Velocity
+}
+
+// AnyGame says that the server's own version is not one of Minecraft, so an
+// add-on cannot be chosen by it.
+func (t Target) AnyGame() bool { return t.Kind == software.Velocity }
 
 // Folder is where add-ons go, or "" if the server takes none.
 func (t Target) Folder() string {
 	switch t.Kind {
-	case software.Paper, software.Purpur:
+	case software.Paper, software.Purpur, software.Velocity:
 		return "plugins"
 	case software.Fabric, software.Forge, software.NeoForge:
 		return "mods"

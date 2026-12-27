@@ -211,8 +211,8 @@ func writeFile(w http.ResponseWriter, r *http.Request, i *instance) (err error) 
 	if err != nil {
 		return err
 	}
-	if r.ContentLength > i.m.free() {
-		return errDiskFull
+	if err := i.fits(max(0, r.ContentLength)); err != nil {
+		return err
 	}
 	root, err := i.open(true)
 	if err != nil {
@@ -287,13 +287,13 @@ func changeFiles(w http.ResponseWriter, r *http.Request, i *instance) error {
 		return err
 	}
 	defer root.Close()
-	if err := q.run(r.Context(), i.m, root); err != nil {
+	if err := q.run(r.Context(), i, root); err != nil {
 		return fileError(err)
 	}
 	return httpx.NoContent(w)
 }
 
-func (q FileOp) run(ctx context.Context, m *Manager, root *os.Root) error {
+func (q FileOp) run(ctx context.Context, i *instance, root *os.Root) error {
 	dir, err := rel(q.Path)
 	if err != nil {
 		return err
@@ -370,7 +370,7 @@ func (q FileOp) run(ctx context.Context, m *Manager, root *os.Root) error {
 		if err != nil {
 			return err
 		}
-		return zipTo(m, root, dir, names, path.Join(dir, to[0]))
+		return zipTo(i, root, dir, names, path.Join(dir, to[0]))
 
 	case "unzip":
 		names, err := entries(dir, q.Names)
@@ -387,7 +387,7 @@ func (q FileOp) run(ctx context.Context, m *Manager, root *os.Root) error {
 			return err
 		}
 		defer into.Close()
-		o := archive.ExtractOptions{Context: ctx, Limit: max(1, m.free())}
+		o := archive.ExtractOptions{Context: ctx, Limit: max(1, i.room())}
 		// Even someone who agreed to replace files should not end up with half
 		// an archive because a folder is in the way.
 		taken, err := archive.Taken(f, into, o)
@@ -412,7 +412,7 @@ func overlaps(names []string) string {
 	return strconv.Itoa(len(names)) + "\n" + strings.Join(names[:min(len(names), most)], "\n")
 }
 
-func zipTo(m *Manager, root *os.Root, dir string, names []string, to string) error {
+func zipTo(i *instance, root *os.Root, dir string, names []string, to string) error {
 	if _, err := root.Lstat(to); err == nil {
 		return fs.ErrExist
 	}
@@ -421,7 +421,7 @@ func zipTo(m *Manager, root *os.Root, dir string, names []string, to string) err
 	if err != nil {
 		return err
 	}
-	left := m.free()
+	left := i.room()
 	_, err = archive.Create(f, root, dir, names, archive.CreateOptions{
 		Skip:     isScratch,
 		Tolerate: func(n string, err error) bool { return isSessionLock(n) },
@@ -571,8 +571,15 @@ type Usage struct {
 	Backups int64 `json:"backups"`
 }
 
-func folderSize(root *os.Root) (n int64) {
-	fs.WalkDir(root.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
+// folderSize adds up all files, without what skip names.
+func folderSize(root *os.Root, skip func(string) bool) (n int64) {
+	fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if skip != nil && skip(name) {
+			if err == nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if err == nil && d.Type().IsRegular() {
 			if s, err := d.Info(); err == nil {
 				n += s.Size()

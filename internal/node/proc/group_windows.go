@@ -3,6 +3,7 @@ package proc
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -17,7 +18,10 @@ type group struct {
 	job windows.Handle
 }
 
-func (g *group) start(cmd *exec.Cmd) error {
+// CanLimit says whether a limit on the CPU is more than advice here.
+func CanLimit() bool { return true }
+
+func (g *group) start(cmd *exec.Cmd, cpu int) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return err
@@ -27,6 +31,14 @@ func (g *group) start(cmd *exec.Cmd) error {
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		windows.CloseHandle(job)
 		return err
+	}
+	if cpu > 0 {
+		const enable, hardCap = 1, 4
+		rate := struct{ flags, share uint32 }{enable | hardCap, uint32(min(10000, max(1, cpu*100/runtime.NumCPU())))}
+		if _, err := windows.SetInformationJobObject(job, windows.JobObjectCpuRateControlInformation, uintptr(unsafe.Pointer(&rate)), uint32(unsafe.Sizeof(rate))); err != nil {
+			windows.CloseHandle(job)
+			return err
+		}
 	}
 	// A new process group keeps Ctrl+C in Falcon's console away from the server.
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP}

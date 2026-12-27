@@ -141,7 +141,7 @@ func (i *instance) runPack(ctx context.Context, q *PackInstall) error {
 		}
 		defer z.Close()
 		for _, o := range p.Overrides {
-			if err := archive.Extract(z, root, archive.ExtractOptions{Context: ctx, Prefix: o, Limit: max(1, i.m.free())}); err != nil {
+			if err := archive.Extract(z, root, archive.ExtractOptions{Context: ctx, Prefix: o, Limit: max(1, i.room())}); err != nil {
 				return err
 			}
 		}
@@ -167,8 +167,8 @@ func (i *instance) packFiles(ctx context.Context, files []addons.PackFile, root 
 			return err
 		}
 	}
-	if total > i.m.free() {
-		return errDiskFull
+	if err := i.fits(total); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -248,7 +248,7 @@ func (i *instance) serverPack(ctx context.Context, a fetch.Artifact, root *os.Ro
 			continue
 		}
 		prefix := strings.TrimPrefix(before, "/")
-		return true, archive.Extract(f, root, archive.ExtractOptions{Context: ctx, Prefix: prefix, Limit: max(1, i.m.free())})
+		return true, archive.Extract(f, root, archive.ExtractOptions{Context: ctx, Prefix: prefix, Limit: max(1, i.room())})
 	}
 	return false, nil
 }

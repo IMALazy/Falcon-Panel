@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
+	"log/slog"
 	"math"
 	"net"
 	"net/http"
@@ -52,14 +53,19 @@ func (p *Panel) session(w http.ResponseWriter, r *http.Request) (store.User, str
 	if err != nil {
 		return store.User{}, "", errSignedOut
 	}
-	u, exp, err := p.Store.SessionUser(r.Context(), c.Value)
+	u, s, err := p.Store.SessionUser(r.Context(), c.Value)
 	if errors.Is(err, store.ErrNotFound) {
 		return u, "", errSignedOut
 	}
 	if err != nil {
 		return u, "", err
 	}
-	if time.Until(exp) < sessionLife-24*time.Hour {
+	if from := clientKey(r); time.Since(s.SeenAt) > 5*time.Minute || from != s.Address {
+		if err := p.Store.SessionSeen(r.Context(), c.Value, from, clip(r.UserAgent())); err != nil {
+			slog.Warn("cannot note that a session was used", "err", err)
+		}
+	}
+	if time.Until(s.ExpiresAt) < sessionLife-24*time.Hour {
 		if err := p.Store.ExtendSession(r.Context(), c.Value, time.Now().Add(sessionLife)); err == nil {
 			setCookie(w, r, c.Value, sessionLife)
 		}
@@ -69,7 +75,8 @@ func (p *Panel) session(w http.ResponseWriter, r *http.Request) (store.User, str
 
 func (p *Panel) signIn(w http.ResponseWriter, r *http.Request, u store.User) error {
 	token := rand.Text()
-	if err := p.Store.CreateSession(r.Context(), token, u.ID, time.Now().Add(sessionLife)); err != nil {
+	s := store.Session{Address: clientKey(r), Agent: clip(r.UserAgent()), ExpiresAt: time.Now().Add(sessionLife)}
+	if err := p.Store.CreateSession(r.Context(), token, u.ID, s); err != nil {
 		return err
 	}
 	setCookie(w, r, token, sessionLife)
@@ -120,6 +127,10 @@ func (p *Panel) throttle(w http.ResponseWriter, r *http.Request, account string)
 	if ok {
 		return nil
 	}
+	return tooMany(w, wait)
+}
+
+func tooMany(w http.ResponseWriter, wait time.Duration) error {
 	secs := strconv.Itoa(int(math.Ceil(wait.Seconds())))
 	w.Header().Set("Retry-After", secs)
 	return &httpx.Error{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Detail: secs}
@@ -129,6 +140,7 @@ type credentials struct {
 	Code     string `json:"code,omitempty"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+	OTP      string `json:"otp,omitempty"` // two-step login: from an app, or a recovery code
 }
 
 var goodName = regexp.MustCompile(`^[A-Za-z0-9_-]{3,32}$`)
@@ -201,6 +213,11 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, rq *request) error
 		return httpx.Err(http.StatusUnauthorized, "wrong_login")
 	}
 	p.perAccount.Reset(clientKey(r) + "|" + strings.ToLower(q.Username))
+	if u.TOTP != "" {
+		if err := p.secondStep(w, r, u, q.OTP); err != nil {
+			return err
+		}
+	}
 	rq.user, rq.note = u, clientKey(r)
 	return p.signIn(w, r, u)
 }
@@ -225,18 +242,27 @@ func (p *Panel) changePassword(w http.ResponseWriter, r *http.Request, q *reques
 	if err := checkPassword(in.New); err != nil {
 		return err
 	}
-	if err := p.throttle(w, r, q.user.Username); err != nil {
+	if err := p.confirm(w, r, q, in.Old); err != nil {
 		return err
 	}
-	if !auth.Verify(q.user.PasswordHash, in.Old) {
-		return httpx.Err(http.StatusForbidden, "wrong_password")
-	}
-	p.perAccount.Reset(clientKey(r) + "|" + strings.ToLower(q.user.Username))
 	if err := p.Store.SetPassword(r.Context(), q.user.ID, auth.Hash(in.New)); err != nil {
 		return err
 	}
 	p.dropUser(q.user.ID)
 	return p.signIn(w, r, q.user)
+}
+
+// confirm asks for the password again before a change that would let someone
+// who found an open browser stay in.
+func (p *Panel) confirm(w http.ResponseWriter, r *http.Request, q *request, password string) error {
+	if err := p.throttle(w, r, q.user.Username); err != nil {
+		return err
+	}
+	if len(password) > 256 || !auth.Verify(q.user.PasswordHash, password) {
+		return httpx.Err(http.StatusForbidden, "wrong_password")
+	}
+	p.perAccount.Reset(clientKey(r) + "|" + strings.ToLower(q.user.Username))
+	return nil
 }
 
 // socket is an open console. Signing out must close it, not just stop the
