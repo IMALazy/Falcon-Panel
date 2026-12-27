@@ -53,7 +53,12 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Rich.svelte`, `lib/rich.ts`, `lib/links.ts` | Deskripsi dari situs mod yang sudah dibersihkan |
 | `ui/VersionDialog.svelte`, `ui/Notes.svelte`, `lib/notes.ts` | Daftar versi satu mod, catatan perubahan, dan sakelar tahan versi |
 | `ui/Players.svelte`, `lib/players.ts` | Pemain yang sedang bermain dan menu tindakannya, dipakai juga oleh nama di konsol |
-| `ui/Alerts.svelte` | Pemberitahuan webhook per server, mati sampai diisi |
+| `ui/Alerts.svelte` | Pemberitahuan webhook per server dan pilihan kejadiannya, mati sampai diisi |
+| `ui/TwoStep.svelte`, `ui/Passkeys.svelte`, `ui/Devices.svelte`, `ui/Keys.svelte`, `lib/passkey.ts`, `lib/device.ts` | Bagian keamanan di popup Akun |
+| `views/Storage.svelte`, `ui/Leave.svelte` | Penyimpanan backup di luar, dan yang tidak ikut di-backup |
+| `ui/CopyServer.svelte`, `ui/Move.svelte` | Server baru dari server atau backup lain, dan pindah mesin |
+| `views/Proxy.svelte` | Server di balik sebuah proxy Velocity |
+| `ui/ServerIcon.svelte`, `lib/shrink.ts` | Ikon server, diperkecil di browser menjadi 64 x 64 piksel |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Hits.svelte` | Hasil pencarian file, menurut nama atau isi |
@@ -131,6 +136,8 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Tulisan orang luar | Tampilkan lewat `Rich`. Isinya dibangun ulang dari daftar elemen yang diizinkan, tanpa gaya, kelas, atau skrip bawaan. Jangan pernah memakai `{@html}`. Gambar dari situs lain lewat `/api/picture`. |
 | Galeri | Gambar 16:9 dalam kisi. Yang ditekan terbuka di `Dialog` `large` dengan latar hitam, dan panah kiri atau kanan berpindah gambar. |
 | Mengirim ke luar Falcon | Sebutkan ke mana dan siapa yang bisa membacanya, tampilkan persis apa yang akan dikirim, lalu tunggu tombolnya ditekan. Sediakan cara menghapusnya lagi. |
+| Rahasia sekali tampil | Kode pemulihan dan kunci API tampil di `.note` dengan `Copy`, dan hilang saat orang menekan tombol yang menyatakan sudah menyimpannya. Sebutkan bahwa isinya tidak tampil lagi. |
+| Kode QR | Selalu hitam di atas putih, juga pada tema gelap, dengan teks yang bisa diketik di bawahnya. |
 | Pilih banyak | Kotak centang hanya tampil saat tindakan bisa dijalankan. Tombol tindakan muncul di baris yang sama dengan *Pilih semua*. Kolom cari tampil bila isinya lebih dari delapan. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
 | Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |
@@ -180,7 +187,7 @@ Pertahankan judul dan aksi pembuatan di atas daftar. Satu baris mewakili satu se
 
 ### Detail server
 
-Nama dan status mengikuti server yang dipilih. Pertahankan urutan tab berdasarkan kode saat ini, yaitu Console, Addons, Files, Backups, Schedules, Databases, Access. Pengaturan server dibuka lewat ikon roda gigi di samping tombol daya. Ikuti izin dan jenis server. Addons disembunyikan untuk Vanilla dan Bedrock. Bila sebuah tab tidak tersedia, pertahankan fallback ke Console beserta pembatasan akses log.
+Nama dan status mengikuti server yang dipilih. Pertahankan urutan tab berdasarkan kode saat ini, yaitu Console, Addons, Proxy, Files, Backups, Schedules, Databases, Access. Pengaturan server dibuka lewat ikon roda gigi di samping tombol daya. Ikuti izin dan jenis server. Addons disembunyikan untuk Vanilla dan Bedrock, dan Proxy hanya ada pada Velocity. Keadaan tidur memakai warna netral seperti mati, karena bukan masalah. Bila sebuah tab tidak tersedia, pertahankan fallback ke Console beserta pembatasan akses log.
 
 Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik CPU dan memori dengan skala tetap serta rentang 10 menit. Jangan mengisi bagian grafik yang belum memiliki sampel dengan angka nol.
 

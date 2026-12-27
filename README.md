@@ -58,7 +58,7 @@ The installer shows the panel's address and a setup code. Open the address, crea
 
 ## Features
 
-Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English, Indonesian, Spanish, French, Japanese and Simplified Chinese.
+Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, and Velocity to join several into one, in English, Indonesian, Spanish, French, Japanese and Simplified Chinese.
 
 <table>
 <tr>
@@ -67,14 +67,14 @@ Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English,
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>Files</b><br>Search by name or contents, edit in the browser, upload in a queue, unpack zip and tar, open Minecraft's own data files, or connect over SFTP.</td>
-<td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backups</b><br>The whole server, made while people play and restored with one button.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backups</b><br>The whole server, made while people play, sent to S3 storage if you like, and restored with one button.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/img/icons/schedules.svg" width="28" alt=""><br><b>Schedules</b><br>Restart, back up or send a command at the time you choose.</td>
-<td width="50%" valign="top"><img src="docs/img/icons/people.svg" width="28" alt=""><br><b>Friends and staff</b><br>An account for everyone, with permissions per server and a log of what was done.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/people.svg" width="28" alt=""><br><b>Friends and staff</b><br>An account for everyone, with permissions per server, two-step login, passkeys, and a log of what was done.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/machines.svg" width="28" alt=""><br><b>Several machines</b><br>Servers on other computers or a VPS, all in one panel.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/machines.svg" width="28" alt=""><br><b>Several machines</b><br>Servers on other computers or a VPS, all in one panel. Copy or move a server from one to another.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/update.svg" width="28" alt=""><br><b>Easy upkeep</b><br>Java is downloaded for you, HTTPS sets itself up with your domain, and <code>falcon update</code> keeps Falcon current.</td>
 </tr>
 </table>
@@ -116,6 +116,8 @@ On Linux, put `sudo` in front. Worlds are saved before Falcon stops, and the pan
 
 - Falcon runs under an account of its own, without administrator rights.
 - Without a domain, passwords travel unencrypted. Before you open the panel to the internet, enter a domain that points to the machine on the **Machines** page. Falcon then gets a certificate from Let's Encrypt and renews it.
+- Turn on two-step login or add a passkey under **Account**. The same page shows every signed-in device. Passkeys need HTTPS with a domain. If someone loses their phone, an admin can turn two-step login off for them on the **Users** page.
+- The keys of an outside backup storage are kept on the panel's machine, and are passed to a machine each time it sends or fetches a backup. Make a key that can only reach that one bucket.
 
 ## Reference
 
@@ -163,6 +165,29 @@ On Alpine the log is `/var/lib/falcon/falcon.log`.
 
 On the **Machines** page, make a join code and run its command on the new machine. That machine contacts the panel over an encrypted connection, so no port has to be opened for the panel there. If the panel is off, servers on other machines keep running. Players connect straight to the machine their server is on.
 
+A stopped server can be moved to another machine in its settings. Worlds, backups, schedules and permissions go along; MySQL databases stay where they are, and the address for players changes. The old files are only removed once everything has arrived.
+
+</details>
+
+<details>
+<summary><b>One address for several servers</b></summary>
+
+Create a server of the type **Velocity**, then choose under **Servers** which ones players reach through it. They join the proxy's address and switch with `/server NAME`. Falcon sets up Paper and Purpur so that they accept players only through the proxy. Fabric, Forge and NeoForge need a mod for that, such as FabricProxy-Lite.
+
+</details>
+
+<details>
+<summary><b>Sleeping servers</b></summary>
+
+A Java server can sleep after some minutes without players, which frees its RAM. It still shows up in the server list. The first player who joins wakes it and has to join again about a minute later. A server behind a proxy wakes up the same way.
+
+</details>
+
+<details>
+<summary><b>Limits for CPU and disk</b></summary>
+
+Admins set them in a server's settings. 100 percent CPU is one core. Windows enforces the limit; Linux does so when Falcon runs as a systemd service that was installed or updated with this version's installer. Elsewhere, Java is only told to use fewer cores, and the settings page says so. A server that goes over its disk limit is stopped.
+
 </details>
 
 <details>
@@ -194,16 +219,25 @@ Needs an Intel or AMD processor, and does not run on Alpine. If the server is be
 </details>
 
 <details>
-<summary><b>Crash alerts</b></summary>
+<summary><b>Alerts</b></summary>
 
-Optional, and off until you fill in a webhook address in the server's settings. Falcon then sends a message there when that server stops unexpectedly. A Discord webhook works as it is; other services receive JSON with `event`, `server`, `text`, `reason`, `detail`, `restarting` and `at`. The address must use https and be on the public internet.
+Optional, and off until you fill in a webhook address in the server's settings. Falcon then sends a message there when that server stops unexpectedly, and if you want also when it goes on or off, or when a schedule fails. A Discord webhook works as it is; other services receive JSON with `event`, `server`, `text`, `reason`, `detail`, `restarting` and `at`. The address must use https and be on the public internet.
 
 </details>
 
 <details>
 <summary><b>Backups</b></summary>
 
-A backup holds the whole server folder. It is on the same disk as the server, so download one elsewhere now and then. MySQL databases are not included. Deleting a server deletes its backups and databases too.
+A backup holds the whole server folder. It is on the same disk as the server, so download one elsewhere now and then, or connect a **Storage for backups** on the **Machines** page. Any storage that speaks S3 works, such as Amazon S3, Cloudflare R2, Backblaze B2 or MinIO. Every backup is then sent there too, or kept only there.
+
+Under **Leave out of backups** you name folders that do not need to be in them, such as web maps. **New server from this** makes a second server out of a backup. MySQL databases are not included. Deleting a server deletes its databases and the backups on its machine; those in the outside storage stay.
+
+</details>
+
+<details>
+<summary><b>API</b></summary>
+
+Scripts and bots can do what you can do in the panel. Create a key under **Account** and read [how to use it](docs/api.md).
 
 </details>
 
