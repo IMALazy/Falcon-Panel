@@ -182,7 +182,19 @@ func TestBrokenBackupLeavesTheWorldAlone(t *testing.T) {
 	b := w.backups()[0].ID
 	f := filepath.Join(w.i.backupDir(), b+".zip")
 	z, _ := os.ReadFile(f)
+	// Half a file is no zip at all, which is told before anything starts.
 	must(t, os.WriteFile(f, z[:len(z)/2], 0o600))
+	w.want(409, "bad_archive", "POST", "/backups/"+b+"/restore", "")
+	if s := waitFor(t, w.i, Offline); s.Reason != "" || w.read("world/level.dat") != "sekarang" {
+		t.Fatalf("%+v %q", s, w.read("world/level.dat"))
+	}
+	// Damage inside only shows while unpacking.
+	name := bytes.Index(z, []byte("world/level.dat"))
+	at := name + len("world/level.dat") + int(z[name-2]) // behind the extra field
+	for n := range 4 {
+		z[at+n] ^= 0xff
+	}
+	must(t, os.WriteFile(f, z, 0o600))
 	w.want(204, "", "POST", "/backups/"+b+"/restore", "")
 	if s := waitFor(t, w.i, Offline); s.Reason != "restore_failed" || w.read("world/level.dat") != "sekarang" {
 		t.Fatalf("%+v %q", s, w.read("world/level.dat"))

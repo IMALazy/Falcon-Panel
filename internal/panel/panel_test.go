@@ -37,6 +37,8 @@ type env struct {
 	calls  []string
 	refuse *httpx.Error // the node answers PUT with this
 	state  string       // of every server
+	kind   string       // of every server
+	addons []node.Addon // on every server
 }
 
 func setup(t *testing.T) *env {
@@ -67,8 +69,9 @@ func setup(t *testing.T) *env {
 	n.HandleFunc("GET /servers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		httpx.OK(w, node.Status{ID: r.PathValue("id"), State: node.State(e.state)})
+		httpx.OK(w, node.Status{ID: r.PathValue("id"), State: node.State(e.state), Kind: e.kind, Version: "1.21.1"})
 	})
+	n.HandleFunc("GET /servers/{id}/addons", func(w http.ResponseWriter, _ *http.Request) { httpx.OK(w, e.addons) })
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {
 			ws.Write(r.Context(), websocket.MessageText, []byte(strconv.Quote(r.URL.RawQuery)))
