@@ -95,6 +95,7 @@ type instance struct {
 	active   Spec // settings the running process was started with
 	feed     feed
 	proc     *proc.Process
+	loaded   chan struct{}      // closed when that process is ready for commands
 	cancel   context.CancelFunc // ends the current install or run
 	done     chan struct{}      // closed when that install or run has ended
 	stopping bool
@@ -303,21 +304,29 @@ func (i *instance) stop(again, keepWanted bool) error {
 	}
 	i.feed.line("sys", "stopping")
 	i.set(Stopping)
-	p := i.proc
+	p, loaded := i.proc, i.loaded
 	if p == nil {
 		i.cancel()
 		return nil
 	}
-	go p.Send("stop")
 	go func() {
+		// Paper loses a stop that arrives while the world is still loading.
 		select {
+		case <-loaded:
+			go p.Send("stop")
+			select {
+			case <-p.Done():
+				return
+			case <-time.After(i.m.StopTimeout):
+			}
 		case <-p.Done():
+			return
 		case <-time.After(i.m.StopTimeout):
-			i.mu.Lock()
-			i.feed.line("sys", "stop_timeout")
-			i.mu.Unlock()
-			p.Kill()
 		}
+		i.mu.Lock()
+		i.feed.line("sys", "stop_timeout")
+		i.mu.Unlock()
+		p.Kill()
 	}()
 	return nil
 }
@@ -345,7 +354,7 @@ func (i *instance) command(text string) error {
 	}
 	i.mu.Lock()
 	p := i.proc
-	if p == nil {
+	if p == nil || i.state != Running {
 		defer i.mu.Unlock()
 		return busy(i.state)
 	}
@@ -508,7 +517,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		i.mu.Unlock()
 		return fail("start_failed", err)
 	}
-	i.proc, i.started, i.active = p, time.Now(), spec
+	i.proc, i.loaded, i.started, i.active = p, loaded, time.Now(), spec
 	i.rec.PID = p.PID()
 	if info, err := process.NewProcess(int32(p.PID())); err == nil {
 		i.rec.PIDStart, _ = info.CreateTime()

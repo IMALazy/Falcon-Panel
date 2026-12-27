@@ -139,7 +139,7 @@ func serve(dir, addr string) error {
 	}
 	stop() // a second Ctrl+C ends Falcon at once
 	fmt.Println("Stopping. Saving worlds, please wait...")
-	end, cancel := context.WithTimeout(context.Background(), servers.StopTimeout+10*time.Second)
+	end, cancel := context.WithTimeout(context.Background(), 2*servers.StopTimeout+10*time.Second)
 	defer cancel()
 	servers.Shutdown(end)
 	quick, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)

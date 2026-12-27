@@ -60,6 +60,24 @@ func fakeServer() {
 		os.Exit(0) // real servers exit normally here
 	case "slow":
 		time.Sleep(time.Hour)
+	case "loading":
+		// Paper drops a stop that arrives before its world has loaded.
+		early := make(chan bool)
+		go func() {
+			b := make([]byte, 64)
+			n, _ := os.Stdin.Read(b)
+			early <- n > 0
+		}()
+		select {
+		case <-early:
+			fmt.Println("[12:00:01] [Server thread/ERROR]: Command exception: /stop")
+			time.Sleep(time.Hour)
+		case <-time.After(300 * time.Millisecond):
+		}
+		fmt.Println(`[12:00:01] [Server thread/INFO]: Done (0.3s)! For help, type "help"`)
+		<-early
+		fmt.Println("got stop")
+		os.Exit(0)
 	}
 	fmt.Println(`[12:00:01] [Server thread/INFO]: Done (0.1s)! For help, type "help"`)
 	if mode == "crash" {
@@ -301,6 +319,25 @@ func TestStopTimeoutKills(t *testing.T) {
 	waitFor(t, i, Offline)
 	if !strings.Contains(console(i), "sys|stop_timeout") {
 		t.Fatal(console(i))
+	}
+}
+
+func TestStopWaitsUntilTheWorldHasLoaded(t *testing.T) {
+	t.Parallel()
+	i := create(t, manager(t, t.TempDir()), "loading")
+	must(t, i.start())
+	for end := time.Now().Add(10 * time.Second); i.pid() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("never started")
+		}
+	}
+	if got := code(i.command("say hi")); got != "wrong_state" {
+		t.Fatalf("command while loading: %s", got)
+	}
+	must(t, i.stop(false, false))
+	waitFor(t, i, Offline)
+	if out := console(i); strings.Contains(out, "Command exception") || strings.Contains(out, "stop_timeout") {
+		t.Fatal(out)
 	}
 }
 
