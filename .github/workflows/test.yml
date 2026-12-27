@@ -25,3 +25,55 @@ jobs:
           node-version: 22
       - run: npm ci && npm run build
         working-directory: web
+  # Installs for real, updates through the menu, and removes everything again.
+  install-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: |
+          go build -ldflags "-X main.version=0.0.1" -o old ./cmd/falcon
+          go build -ldflags "-X main.version=9.9.9" -o new ./cmd/falcon
+      - run: |
+          set -eu
+          answers() { curl -fsS "http://127.0.0.1:$(sudo grep -o '"panel":[0-9]*' /var/lib/falcon/ports.json | cut -d: -f2)/api/bootstrap"; }
+          sudo ./old install --yes
+          answers | grep '"version":"0.0.1"'
+          test "$(ps -o user= -C falcon | sort -u)" = falcon
+          (sleep 2; printf '\r'; sleep 40) | sudo script -qec "./new install" /dev/null
+          answers | grep '"version":"9.9.9"'
+          sudo falcon uninstall --yes
+          sudo test -e /var/lib/falcon/falcon.db
+          sudo ./new install --yes
+          sudo ./new uninstall --yes --delete-data
+          test ! -e /var/lib/falcon && test ! -e /usr/local/bin/falcon && ! systemctl is-active falcon
+  install-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: |
+          go build -ldflags "-X main.version=0.0.1" -o old.exe ./cmd/falcon
+          go build -ldflags "-X main.version=9.9.9" -o new.exe ./cmd/falcon
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          function Check($want) {
+            $port = (Get-Content C:\ProgramData\Falcon\ports.json | ConvertFrom-Json).panel
+            $got = (Invoke-RestMethod "http://127.0.0.1:$port/api/bootstrap").version
+            if ($got -ne $want) { throw "version $got, not $want" }
+          }
+          ./old.exe install --yes
+          Check 0.0.1
+          ./new.exe install --yes
+          Check 9.9.9
+          if ((Get-CimInstance Win32_Service -Filter "Name='FalconPanel'").StartName -ne "NT SERVICE\FalconPanel") { throw "wrong account" }
+          ./new.exe uninstall --yes --delete-data
+          foreach ($p in "C:\ProgramData\Falcon", "C:\Program Files\Falcon") { if (Test-Path $p) { throw "$p is still there" } }
+          if (Get-Service FalconPanel -ErrorAction SilentlyContinue) { throw "the service is still there" }
+          if ([Environment]::GetEnvironmentVariable("Path", "Machine") -match "Falcon") { throw "PATH still names Falcon" }
