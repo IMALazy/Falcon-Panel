@@ -168,7 +168,7 @@ Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. 
 <details>
 <summary><b>Mod dan plugin</b></summary>
 
-Nama mod membuka halamannya di dalam Falcon: deskripsi, gambar, dan versi yang cocok dengan server. **Versi lain** menampilkan semua versi beserta catatan perubahannya, dan bisa menahan satu mod supaya **Update semua** melewatinya.
+Nama mod membuka halamannya di dalam Falcon: deskripsi, gambar, dan versi yang cocok dengan server. Tombol **Versi** pada mod yang terpasang menampilkan semua versi beserta catatan perubahannya, dan bisa menahan mod itu supaya **Update semua** melewatinya.
 
 </details>
 

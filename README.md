@@ -168,7 +168,7 @@ On the **Machines** page, make a join code and run its command on the new machin
 <details>
 <summary><b>Mods and plugins</b></summary>
 
-A mod's name opens its page inside Falcon: the description, pictures, and the versions that fit the server. **Other versions** lists every version with what changed in it, and can hold a mod so that **Update all** skips it.
+A mod's name opens its page inside Falcon: the description, pictures, and the versions that fit the server. The **Version** button of an installed mod lists every version with what changed in it, and can hold that mod so that **Update all** skips it.
 
 </details>
 
