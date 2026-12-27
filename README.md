@@ -25,7 +25,11 @@ curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/inst
 
 Installer mencetak alamat panel dan kode setup. Cocok untuk prosesor x64 dan ARM64.
 
-Windows juga bisa lewat PowerShell: `irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex`
+Windows juga bisa lewat PowerShell: 
+
+```
+irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex
+```
 
 **Memperbarui:** jalankan installer versi baru dengan cara yang sama. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
 
