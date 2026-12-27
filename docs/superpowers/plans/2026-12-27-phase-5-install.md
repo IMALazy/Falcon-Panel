@@ -42,5 +42,6 @@ Sama dengan fase sebelumnya, ditambah:
 - Windows 11: pasang sebagai service dengan akun virtual, izin folder data (pengguna biasa ditolak), firewall, PATH, menu Start, entri uninstall, server Java di bawah service, dan pembaruan 0.9.1 ke 0.9.2 (akun dan port tetap). Server yang menyala lagi setelah Falcon dimulai ulang diuji di luar service.
 - Skrip unduh menolak file yang checksum-nya tidak cocok, di Linux dan Windows.
 - Bila 8080 atau 2022 terpakai (di PC uji: Steam dan panel lain), installer memilih port bebas berikutnya dan mengingatnya di `ports.json`.
+- RAM saat diam: 28 MB di Windows (memori privat 56 MB), 25 MB di Debian. Binary 18 MB.
 - Akun sistem `falcon` di Linux tetap ada setelah hapus total.
 - Belum diuji: uninstall di Windows, pembaruan service Windows saat server hidup, PC dimatikan saat server hidup, arm64, firewall ufw/firewalld, workflow GitHub.

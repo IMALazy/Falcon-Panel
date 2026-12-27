@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-Panel server Minecraft yang ringan untuk Windows dan Linux. Satu program, tanpa Docker atau web server terpisah, dengan pemakaian RAM sekitar 20 MB.
+Panel server Minecraft yang ringan untuk Windows dan Linux. Satu program, tanpa Docker atau web server terpisah, dengan pemakaian RAM sekitar 30 MB saat diam.
 
 - **Server:** Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock. Java diunduh otomatis.
 - **Mod, plugin, modpack** dari Modrinth dan CurseForge, lengkap dengan mod yang dibutuhkan dan pembaruannya.

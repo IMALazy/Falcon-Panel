@@ -2,7 +2,7 @@
 
 [Bahasa Indonesia](README.md)
 
-A light Minecraft server panel for Windows and Linux. One program, no Docker or separate web server, using about 20 MB of RAM.
+A light Minecraft server panel for Windows and Linux. One program, no Docker or separate web server, using about 30 MB of RAM when idle.
 
 - **Servers:** Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock. Java is downloaded for you.
 - **Mods, plugins and modpacks** from Modrinth and CurseForge, with the mods they need and their updates.
