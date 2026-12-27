@@ -5,16 +5,16 @@
   import { recent } from "../lib/events";
   import { ago, bytes, duration, gb, has, lang, t, type Key } from "../lib/i18n.svelte";
   import { Live } from "../lib/live.svelte";
-  import { ask } from "../lib/ask.svelte";
   import Copy from "../ui/Copy.svelte";
   import Console from "../ui/Console.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
   import Graph from "../ui/Graph.svelte";
+  import Icon from "../ui/Icon.svelte";
   import Loading from "../ui/Loading.svelte";
-  import { power, tone } from "../ui/power";
+  import Popup from "../ui/Popup.svelte";
+  import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Tabs from "../ui/Tabs.svelte";
-  import Tone from "../ui/Tone.svelte";
   import Access from "./Access.svelte";
   import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
@@ -29,6 +29,7 @@
   let error = $state("");
   let live = $state.raw<Live | null>(null);
   let now = $state(Date.now());
+  let settings = $state(false);
 
   onMount(() => {
     let gone = false;
@@ -78,17 +79,12 @@
         ["schedules", can("schedules")],
         ["databases", can("databases")],
         ["access", can("admin")],
-        ["settings", can("settings")],
       ] as const
     )
       .filter(([, ok]) => ok)
       .map(([name]) => name),
   );
   const tab = $derived(tabs.find((x) => x === wanted) ?? "console");
-
-  async function kill() {
-    if (server && (await ask({ title: t("power.kill_title", { name: server.name }), body: t("power.kill_body"), action: t("power.kill"), danger: true })) !== null) power(id, "kill");
-  }
 
   async function cancelBackup() {
     await api("POST", `/servers/${id}/backups/cancel`).catch((e) => notify(explain(e), true));
@@ -111,25 +107,18 @@
     <div class="head">
       <div class="title">
         <h1>{server.name}</h1>
-        <div class="state">
-          <p class="state" role="status">
-            <span class="chip"><Tone tone={tone(status?.state)} /><span>{t(status ? `state.${status.state}` : "state.unreachable")}</span></span>
-            {#if away}<span class="soft">{away === "node" ? t("app.lost_node", { name: server.node_name }) : t("app.lost")}</span>{/if}
-          </p>
-          {#if away && live?.seen}<span class="soft num">{t("app.last_data", { ago: ago(now - live.seen) })}</span>{/if}
-        </div>
-      </div>
-      <div class="power">
-        {#if !can("power")}{:else if status?.state === "offline" || status?.state === "crashed"}
-          <button class="button main" onclick={() => power(id, "start")}>{t("power.start")}</button>
-        {:else if status?.state === "running" || status?.state === "starting"}
-          {#if running}<button class="button" onclick={() => power(id, "restart")}>{t("power.restart")}</button>{/if}
-          <button class="button main" onclick={() => power(id, "stop")}>{t("power.stop")}</button>
-        {/if}
-        {#if can("power") && (status?.state === "stopping" || status?.state === "starting")}
-          <button class="button danger" onclick={kill}>{t("power.kill")}</button>
+        {#if away}
+          <p class="soft" role="status">{away === "node" ? t("app.lost_node", { name: server.node_name }) : t("app.lost")}</p>
+          {#if live?.seen}<p class="soft num">{t("app.last_data", { ago: ago(now - live.seen) })}</p>{/if}
         {/if}
       </div>
+      <div class="own">
+        {#if can("settings")}
+          <button class="icon framed" aria-label={t("tab.settings")} title={t("tab.settings")} aria-haspopup="dialog" onclick={() => (settings = true)}><Icon name="gear" /></button>
+        {/if}
+        <PowerButton {id} name={server.name} {status} allowed={can("power")} />
+      </div>
+      <p class="unseen" role="status">{t(status ? `state.${status.state}` : "state.unreachable")}</p>
     </div>
 
     {#if status?.progress}
@@ -173,8 +162,6 @@
       <Databases {server} />
     {:else if tab === "access"}
       <Access {server} />
-    {:else if tab === "settings"}
-      <ServerSettings {server} {status} onchange={(s) => (server = s)} />
     {:else if live}
       <div class="split">
         {#if can("console_view")}
@@ -230,6 +217,11 @@
         </aside>
       </div>
     {/if}
+    {#if settings}
+      <Popup wide title={t("settings.of", { name: server.name })} onclose={() => (settings = false)}>
+        <ServerSettings {server} {status} onchange={(s) => (server = s)} onclose={() => (settings = false)} />
+      </Popup>
+    {/if}
   {:else}
     <Loading />
   {/if}
@@ -237,6 +229,7 @@
 
 <style>
   .head {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -248,29 +241,8 @@
     gap: 0.5rem;
     min-width: 0;
   }
-  .state {
+  .own {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-  }
-  .chip {
-    /* Black words need a lighter red, and a lighter grey in the dark. */
-    --bad-fill: #ff8a82;
-    --off-fill: #b9b9b6;
-    position: relative;
-    isolation: isolate;
-    padding: 0.2rem 1.8rem 0.2rem 0.8rem;
-    color: #000;
-    font-weight: 700;
-    clip-path: var(--cut);
-  }
-  .chip > span:last-child {
-    position: relative;
-  }
-  .power {
-    display: flex;
-    flex-wrap: wrap;
     gap: 0.6rem;
   }
   .notice {
@@ -318,7 +290,6 @@
     margin: 0.4rem 0 0;
     padding: 0;
     overflow-y: auto;
-    scrollbar-width: thin;
     list-style: none;
   }
   .events button {

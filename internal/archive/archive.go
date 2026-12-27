@@ -1,10 +1,11 @@
-// Package archive unpacks zip, tar and tar.gz files without letting an entry
+// Package archive unpacks zip, tar, tar.gz and tar.xz files without letting an entry
 // escape the target folder.
 package archive
 
 import (
 	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -15,12 +16,14 @@ import (
 	"os"
 	"path"
 	"strings"
+
+	"github.com/ulikunitz/xz"
 )
 
 var (
 	ErrUnsafe  = errors.New("archive contains an unsafe path")
 	ErrTooBig  = errors.New("archive is too big to unpack here")
-	ErrUnknown = errors.New("not a zip, tar or tar.gz file")
+	ErrUnknown = errors.New("not a zip, tar, tar.gz or tar.xz file")
 )
 
 type ExtractOptions struct {
@@ -40,7 +43,7 @@ type extraction struct {
 	look func(name string) error // takes the place of writing
 }
 
-// Extract unpacks a zip, tar or tar.gz file into root. Files that are already
+// Extract unpacks a zip, tar, tar.gz or tar.xz file into root. Files that are already
 // there are replaced; Taken tells which.
 func Extract(f *os.File, root *os.Root, o ExtractOptions) error {
 	return (&extraction{ExtractOptions: o, root: root}).run(f)
@@ -107,13 +110,11 @@ func (x *extraction) run(f *os.File) error {
 	case bytes.HasPrefix(b, []byte("PK")):
 		return x.unzip(f)
 	case bytes.HasPrefix(b, []byte{0x1f, 0x8b}):
-		gz, err := gzip.NewReader(f)
-		if err != nil {
-			return err
-		}
-		return x.untar(gz)
+		return x.unpack(f, func(r io.Reader) (io.Reader, error) { return gzip.NewReader(r) })
+	case bytes.HasPrefix(b, []byte("\xfd7zXZ\x00")):
+		return x.unpack(f, func(r io.Reader) (io.Reader, error) { return xz.NewReader(r) })
 	case bytes.HasSuffix(b, []byte("ustar")) && n == len(head):
-		return x.untar(f)
+		return x.untar(bufio.NewReader(f))
 	}
 	return ErrUnknown
 }
@@ -223,6 +224,26 @@ func (x *extraction) unzip(f *os.File) error {
 	return nil
 }
 
+// unpacked is the output of a decompressor. Whatever stops one halfway means
+// that the file is damaged.
+type unpacked struct{ io.Reader }
+
+func (u unpacked) Read(b []byte) (int, error) {
+	n, err := u.Reader.Read(b)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("%w: %v", ErrUnknown, err)
+	}
+	return n, err
+}
+
+func (x *extraction) unpack(f *os.File, open func(io.Reader) (io.Reader, error)) error {
+	r, err := open(bufio.NewReader(f))
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnknown, err)
+	}
+	return x.untar(unpacked{r})
+}
+
 func (x *extraction) untar(r io.Reader) error {
 	root := x.root
 	for tr := tar.NewReader(r); ; {
@@ -231,7 +252,15 @@ func (x *extraction) untar(r io.Reader) error {
 		}
 		h, err := tr.Next()
 		if err == io.EOF {
-			return nil
+			// The checksum comes after the last file.
+			_, err := io.CopyN(io.Discard, r, 1<<20)
+			if err == io.EOF {
+				err = nil
+			}
+			return err
+		}
+		if errors.Is(err, tar.ErrHeader) || errors.Is(err, io.ErrUnexpectedEOF) {
+			return fmt.Errorf("%w: %v", ErrUnknown, err)
 		}
 		if err != nil {
 			return err

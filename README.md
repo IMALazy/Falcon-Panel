@@ -31,9 +31,9 @@ Windows juga bisa lewat PowerShell:
 irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex
 ```
 
-**Memperbarui:** jalankan installer versi baru dengan cara yang sama. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
+**Memperbarui:** jalankan installer versi baru dengan cara yang sama, lalu pilih **Perbarui** di menunya. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
 
-**Menghapus:** `falcon uninstall` (di Linux dengan `sudo`), atau lewat Pengaturan Windows. Dunia dan backup tetap disimpan kecuali Anda memintanya dihapus.
+**Menghapus:** pilih **Hapus Falcon** di menu yang sama, jalankan `falcon uninstall` (di Linux dengan `sudo`), atau lewat Pengaturan Windows. Dunia dan backup tetap disimpan kecuali Anda memintanya dihapus.
 
 | | Windows | Linux |
 |---|---|---|
@@ -111,6 +111,7 @@ sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel      # semua paket rilis ke dis
 | `internal/tunnel` | Sambungan panel ke mesin lain |
 | `internal/service`, `internal/https` | Service Windows dan systemd; sertifikat |
 | `web` | Tampilan (Svelte) |
+| `site` | Web perkenalan, HTML biasa tanpa build |
 
 Rancangan dan hasil uji tiap fase ada di [docs/superpowers](docs/superpowers).
 

@@ -1,127 +1,119 @@
-<script lang="ts" module>
-  export interface Item {
-    label: string;
-    danger?: boolean;
-    href?: string; // a download
-    run?: () => void;
-  }
-</script>
-
 <script lang="ts">
+  import { menu, type Item, type Open } from "../lib/menu.svelte";
   import { drop } from "../lib/motion";
 
-  // What can be done with one thing, next to the pointer or to its button.
-  // above is where it ends when there is no room below, so it never covers its
-  // button. back gets the focus again, also before a choice opens a dialog.
-  let { label, items, x, y, above = y, back, onclose }: { label: string; items: Item[]; x: number; y: number; above?: number; back?: HTMLElement; onclose: () => void } = $props();
+  let el = $state.raw<HTMLElement>();
 
-  function close() {
-    back?.focus({ preventScroll: true });
-    onclose();
-  }
+  const place = ({ at, from }: Open) => (node: HTMLElement) => {
+    node.showPopover();
+    const { width, height } = node.getBoundingClientRect();
+    const r = from?.getBoundingClientRect();
+    const box = at ?? { x: (r?.right ?? 0) - width, y: (r?.bottom ?? 0) + 6 };
+    const up = at ? at.y - height : (r?.top ?? 0) - height - 6;
+    const right = document.documentElement.clientWidth;
+    node.style.left = Math.max(8, Math.min(box.x, right - width - 8)) + "px";
+    const over = box.y + height > innerHeight - 8;
+    node.style.top = Math.max(8, over ? up : box.y) + "px";
+    if (over) node.style.setProperty("--from", "6px");
+    node.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  };
 
-  function place(el: HTMLElement) {
-    el.showPopover();
-    const { offsetWidth: w, offsetHeight: h } = el;
-    const up = y + h > innerHeight - 8 && y > innerHeight / 2;
-    if (up) el.style.setProperty("--from", "6px");
-    el.style.left = `${Math.max(8, Math.min(x, document.documentElement.clientWidth - w - 8))}px`;
-    el.style.top = `${Math.max(8, up ? above - h : Math.min(y, innerHeight - h - 8))}px`;
-    (el.firstElementChild as HTMLElement).focus({ preventScroll: true });
-    const away = (e: Event) => {
-      if (e.type === "resize" || !el.contains(e.target as Node)) onclose();
-    };
-    const events = ["pointerdown", "scroll", "resize"];
-    for (const name of events) addEventListener(name, away, true);
-    return () => {
-      for (const name of events) removeEventListener(name, away, true);
-    };
-  }
-
-  function keys(e: KeyboardEvent & { currentTarget: HTMLElement }) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const all = [...e.currentTarget.children] as HTMLElement[];
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    let to = -1;
-    if (e.key === "Tab") return close();
-    if (e.key === "Escape") close();
-    else if (e.key === "ArrowDown") to = (at + 1) % all.length;
-    else if (e.key === "ArrowUp") to = (at - 1 + all.length) % all.length;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = all.length - 1;
-    else if (e.key.length === 1 && e.key !== " ") {
-      const next = [...all.keys()].map((i) => (at + 1 + i) % all.length);
-      to = next.find((i) => items[i].label.toLowerCase().startsWith(e.key.toLowerCase())) ?? at;
-    } else return;
-    e.preventDefault();
-    e.stopPropagation();
-    all[to]?.focus();
+  function close(back = false) {
+    const from = menu.now?.from;
+    menu.now = null;
+    if (back) from?.focus({ preventScroll: true });
   }
 
   function choose(item: Item) {
-    close();
+    close(true);
     item.run?.();
+  }
+
+  function keys(e: KeyboardEvent) {
+    const all = [...el!.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (to !== undefined) all[to % all.length].focus();
+    else if (e.key === "Escape") close(true);
+    else if (e.key === "Tab") return close(true);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function outside(e: Event) {
+    const to = e.target as Node;
+    if (menu.now && !el?.contains(to) && !menu.now.from?.contains(to)) close();
+  }
+
+  // The menu stays where it is, so it goes away when its place scrolls. The
+  // console scrolls all the time and does not count.
+  function scrolled(e: Event) {
+    const what = e.target as Node;
+    if (what === document || (menu.now?.from && what.contains(menu.now.from))) close();
   }
 </script>
 
-<div class="menu" role="menu" tabindex="-1" aria-label={label} popover="manual" {@attach place} transition:drop onkeydown={keys} oncontextmenu={(e) => e.preventDefault()}>
-  {#each items as item (item.label)}
-    {#if item.href}
-      <a role="menuitem" tabindex="-1" href={item.href} download onclick={() => choose(item)}>{item.label}</a>
-    {:else}
-      <button type="button" role="menuitem" tabindex="-1" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}</button>
-    {/if}
-  {/each}
-</div>
+<svelte:window onpointerdowncapture={outside} onresize={() => close()} onhashchange={() => close()} onscrollcapture={scrolled} />
+
+<!-- Keyed, so a menu can leave while the next one opens. -->
+{#each menu.now ? [menu.now] : [] as now (now)}
+  <div bind:this={el} role="menu" tabindex="-1" popover="manual" aria-label={now.label} {@attach place(now)} transition:drop onkeydown={keys} oncontextmenu={(e) => e.preventDefault()}>
+    {#each now.items as item (item.label)}
+      {#if item.href}
+        <a role="menuitem" tabindex="-1" href={item.href} download={item.download ? "" : undefined} onclick={() => close(true)}>{item.label}</a>
+      {:else}
+        <button role="menuitem" tabindex="-1" type="button" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}</button>
+      {/if}
+    {/each}
+  </div>
+{/each}
 
 <style>
-  .menu {
+  div {
     position: fixed;
     inset: auto;
-    min-width: 12rem;
-    max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    display: grid;
+    min-width: 11rem;
+    max-width: calc(100vw - 1rem);
     margin: 0;
-    padding: 4px;
+    padding: 0.3rem;
     border: 2px solid var(--ink);
     border-radius: 6px;
+    overflow-y: auto;
+    max-height: calc(100dvh - 1rem);
     background: var(--bg);
     color: var(--ink);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .menu:popover-open {
-    display: grid;
   }
   a,
   button {
+    min-height: 44px;
     display: flex;
     align-items: center;
-    min-height: 44px;
-    padding: 0 1rem;
+    padding: 0 0.9rem;
     border: 0;
-    border-radius: 3px;
+    border-radius: 4px;
     background: none;
     color: inherit;
     font: inherit;
+    font-weight: 600;
     text-align: left;
     text-decoration: none;
     cursor: pointer;
   }
   a:hover,
-  button:hover {
-    background: var(--raised);
+  button:hover,
+  a:focus,
+  button:focus {
+    outline: 0;
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .danger {
     color: var(--bad);
   }
-  a:focus-visible,
-  button:focus-visible {
-    background: var(--ink);
-    color: var(--on-ink);
-    outline-offset: -3px;
-  }
-  .danger:focus-visible {
+  .danger:hover,
+  .danger:focus {
     background: var(--bad);
     color: var(--bg);
   }

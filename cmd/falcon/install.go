@@ -1,15 +1,15 @@
 package main
 
 import (
-	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -69,46 +69,100 @@ func freePort(from int) int {
 	return from
 }
 
-var answers *bufio.Reader
+// errElsewhere means that another window goes on with the work.
+var errElsewhere = errors.New("continued in another window")
 
-// readLine asks the person at the terminal, also when this program's own input
-// is a script that is being piped into a shell.
-func readLine() string {
-	if answers == nil {
-		var in io.Reader = os.Stdin
-		if t, err := os.Open("/dev/tty"); err == nil {
-			in = t
-		}
-		answers = bufio.NewReader(in)
+// installed is the version on this computer, or "" if there is none.
+func installed() string {
+	if !service.Installed() {
+		return ""
 	}
-	s, _ := answers.ReadString('\n')
-	return strings.TrimSpace(s)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, service.Program, "version").Output()
+	if v := strings.TrimSpace(string(out)); err == nil && v != "" {
+		return v
+	}
+	return "?"
 }
 
-func confirm(o options, question string) bool {
-	if o.yes {
-		return true
-	}
-	fmt.Print(question + say("yes_no"))
-	switch strings.ToLower(readLine()) {
-	case "", "y", "ya", "yes":
-		return true
+// older compares versions such as 1.2.10. What is not a number counts as 0.
+func older(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i := range max(len(x), len(y)) {
+		var n, m int
+		if i < len(x) {
+			n, _ = strconv.Atoi(x[i])
+		}
+		if i < len(y) {
+			m, _ = strconv.Atoi(y[i])
+		}
+		if n != m {
+			return n < m
+		}
 	}
 	return false
 }
 
-func progress(key string) { fmt.Println("- " + say(key)) }
+// menu asks what to do, starting with what most people came for.
+func menu(o *options) (cmd string, err error) {
+	now := installed()
+	list := []string{say("m_install"), say("m_join"), say("m_quit")}
+	does := []string{"install", "join", ""}
+	head := say("m_new")
+	if now != "" {
+		first := say("m_again", version)
+		if now != "?" && older(now, version) {
+			first = say("m_update", now, version)
+		}
+		head = say("m_have", now)
+		list, does = []string{first, say("m_remove"), say("m_quit")}, []string{"install", "uninstall", ""}
+	}
+	console.title("Falcon Panel", version, head)
+	n := console.choose("", list)
+	if n < 0 || does[n] == "" {
+		fmt.Println(say("cancelled"))
+		return "", nil
+	}
+	if does[n] == "join" {
+		if o.join = console.line(say("m_code") + " "); o.join == "" {
+			fmt.Println(say("cancelled"))
+			return "", nil
+		}
+		return "install", nil
+	}
+	return does[n], nil
+}
+
+func confirm(o options, question string) bool {
+	return o.yes || console.choose(question, []string{say("yes"), say("no")}) == 0
+}
 
 func install(o options) error {
-	if again, err := elevate(o, "install"); again || err != nil {
-		return err
+	if o.join == "" && !o.yes && !o.chosen && console.real() {
+		if !canElevate && !service.Elevated() {
+			return errors.New(say("sudo", os.Args[0]+" install"))
+		}
+		cmd, err := menu(&o)
+		if cmd == "" || err != nil {
+			return err
+		}
+		o.chosen = true
+		if cmd == "uninstall" {
+			return uninstall(o)
+		}
 	}
+	if again, err := elevate(o, "install"); again || err != nil {
+		return cmp.Or(err, errElsewhere)
+	}
+	updating := service.Installed()
+	defer console.stop(false)
 	data := service.DataDir
 	_, isNode := exists(membershipFile(data))
 	if _, isPanel := exists(filepath.Join(data, "falcon.db")); isPanel && o.join != "" {
 		return errors.New(say("is_panel"))
 	}
-	s := service.Options{Args: []string{"serve"}, Say: progress, Version: version}
+	s := service.Options{Args: []string{"serve"}, Say: func(key string) { console.step(say(key)) }, Version: version}
 	var at ports
 	if o.join != "" || isNode {
 		s.Args = []string{"node"}
@@ -138,16 +192,20 @@ func install(o options) error {
 	node := s.Args[0] == "node"
 	if err := service.Install(s); err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(say("sudo"))
+			return errors.New(say("sudo", os.Args[0]+" install"))
 		}
 		return err
 	}
+	console.stop(true)
 	list := gamePorts
 	if !node {
 		list = at.open()
 	}
-	if service.FirewallActive() && confirm(o, "\n"+say("firewall")) {
-		if err := service.OpenPorts(list); err != nil {
+	if service.FirewallActive() && confirm(o, say("firewall")) {
+		console.step(say("opening"))
+		err := service.OpenPorts(list)
+		console.stop(err == nil)
+		if err != nil {
 			fmt.Println(say("fw_failed"), err)
 		}
 	}
@@ -155,7 +213,10 @@ func install(o options) error {
 		fmt.Println("\n" + say("done_node"))
 		return nil
 	}
-	if !answersSoon(at.Panel) {
+	console.step(say("waiting"))
+	up := answersSoon(at.Panel)
+	console.stop(up)
+	if !up {
 		fmt.Println("\n" + say("silent") + " " + logHint)
 		return nil
 	}
@@ -171,7 +232,11 @@ func install(o options) error {
 		}
 		return u
 	}
-	fmt.Println("\n" + say("done") + "\n  " + link("localhost"))
+	done := "done"
+	if updating {
+		done = "updated"
+	}
+	fmt.Println("\n" + say(done, version) + "\n\n  " + link("localhost"))
 	for _, a := range panel.LANAddresses() {
 		fmt.Println("  " + link(a))
 	}
@@ -203,19 +268,24 @@ func answersSoon(port int) bool {
 
 func uninstall(o options) error {
 	if again, err := elevate(o, "uninstall"); again || err != nil {
-		return err
+		return cmp.Or(err, errElsewhere)
 	}
 	if !service.Installed() {
 		return errors.New(say("not_there"))
+	}
+	if !o.yes && !console.real() {
+		return errors.New(say("need_yes")) // silence is not a yes to removing things
 	}
 	if !confirm(o, say("remove")) {
 		fmt.Println(say("cancelled"))
 		return nil
 	}
 	at, _ := savedPorts()
-	if err := service.Uninstall(progress); err != nil {
+	err := service.Uninstall(func(key string) { console.step(say(key)) })
+	console.stop(err == nil)
+	if err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(strings.Replace(say("sudo"), "install", "uninstall", 1))
+			return errors.New(say("sudo", os.Args[0]+" uninstall"))
 		}
 		return err
 	}
@@ -225,8 +295,7 @@ func uninstall(o options) error {
 	fmt.Println(say("gone"))
 	purge := o.purge
 	if !purge && !o.yes {
-		fmt.Print("\n" + say("data_ask"))
-		purge = readLine() == say("data_word")
+		purge = console.choose(say("data_ask"), []string{say("data_keep"), say("data_drop")}) == 1 && console.line(say("data_type")+" ") == say("data_word")
 	}
 	if !purge {
 		fmt.Println(say("data_kept", service.DataDir))

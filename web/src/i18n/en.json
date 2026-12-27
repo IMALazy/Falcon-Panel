@@ -53,6 +53,7 @@
   "power.kill": "Force stop",
   "power.kill_title": "Force stop {name}?",
   "power.kill_body": "The server ends at once without saving. The last few minutes of the world can be lost. Use this only if the server refuses to stop.",
+  "power.menu": "{name}: {state}. Open actions",
 
   "list.create": "Create server",
   "list.empty": "No servers yet",
@@ -228,6 +229,7 @@
   "settings.delete_title": "Delete {name} forever?",
   "settings.delete_confirm": "Type {name} to continue",
   "settings.deleted": "Server deleted",
+  "settings.of": "Settings of {name}",
 
   "account.title": "Account",
   "account.password": "Change password",
@@ -241,6 +243,7 @@
   "account.theme_auto": "Match device",
   "account.theme_light": "Light",
   "account.theme_dark": "Dark",
+  "account.who": "Signed in as",
 
   "err.network": "Cannot reach Falcon. Check your connection.",
   "err.internal": "Something went wrong in Falcon. The details are in Falcon's log.",
@@ -275,7 +278,7 @@
   "err.file_exists": "This name is already used in that folder.",
   "err.file_changed": "The file has changed on the server.",
   "err.disk_full": "This machine does not have enough disk space.",
-  "err.bad_archive": "This file is damaged, or is not a zip, tar or tar.gz.",
+  "err.bad_archive": "This file is damaged, or is not a zip, tar, tar.gz or tar.xz.",
   "err.archive_overlaps": "Files in the folder would be replaced.",
   "err.upload_interrupted": "The upload was interrupted. Try again.",
   "err.backup_running": "Wait for the backup to finish, or cancel it.",
@@ -327,7 +330,7 @@
   "files.modified": "Modified",
   "files.root": "Server folder",
   "files.empty": "This folder is empty",
-  "files.empty_about": "Drop files here, or choose them from your device. A zip, tar or tar.gz can be extracted once it is uploaded.",
+  "files.empty_about": "Drop files here, or choose them from your device. A zip, tar, tar.gz or tar.xz can be extracted once it is uploaded.",
   "files.drop": "Drop to upload into this folder",
   "files.selected": "{n} selected",
   "files.select": "Select {name}",

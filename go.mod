@@ -10,9 +10,11 @@ require (
 	github.com/pkg/sftp v1.13.13
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/shirou/gopsutil/v4 v4.26.11
+	github.com/ulikunitz/xz v0.5.18
 	go.uber.org/zap v1.28.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

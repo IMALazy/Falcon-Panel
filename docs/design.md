@@ -42,6 +42,8 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Field.svelte`, `lib/valid.ts` | Label, petunjuk dan pesan kesalahan untuk satu isian |
 | `ui/Select.svelte`, `Segments`, `Choices`, `Check`, `Switch` | Semua jenis pilihan |
 | `ui/NumberInput.svelte`, `TimeInput`, `Password`, `Search`, `Memory` | Semua jenis isian khusus |
+| `ui/PowerButton.svelte`, `ui/Menu.svelte`, `lib/menu.svelte.ts` | Tombol keadaan dan satu menu aksi untuk seluruh aplikasi |
+| `ui/Popup.svelte`, `ui/Icon.svelte` | Popup berjudul untuk akun, pengaturan dan server baru, serta semua ikon |
 | `ui/Dialog.svelte`, `Tabs`, `Disclosure`, `Progress`, `Toast`, `Empty`, `Loading`, `Tone` | Kerangka dan umpan balik |
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
 | `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts` | Logika murni yang diuji di `web/tests/` |
@@ -107,7 +109,10 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Aksi teks | `.link` dengan garis bawah. Gunakan tombol untuk aksi dan tautan untuk navigasi. |
 | Aksi berisiko | `.button.danger` dan konfirmasi lewat `ask()` jika tindakan sulit dibatalkan. |
 | Isian | Permukaan `--raised` dengan potongan diagonal di kanan dan garis 2px di bawah, tanpa kotak keliling. Saat dipakai, garis tergambar dari kiri dan garis tepi mengikuti potongan. `<input>` mendapatkannya otomatis, kontrol lain memakai kelas `.control`. |
-| Menu aksi | `Menu` terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
+| Tombol daya | `PowerButton` menyebut keadaan server dan membuka aksi yang mungkin saat itu. Tanpa izin daya, bentuknya menjadi label biasa. |
+| Tombol ikon | `.icon` 44px dengan `aria-label` dan `title`. Tambahkan gambar baru di `Icon`, jangan memasang pustaka ikon. |
+| Popup | `Popup` untuk formulir yang dibuka sesekali. Judul dan tombol tutup tetap terlihat, isinya yang bergulir. Fokus awal ada di judul. Klik di luar tidak menutupnya supaya isian tidak hilang. |
+| Menu aksi | Panggil `openMenu()` atau `toggleMenu()`. Di daftar file, menu terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. |
 | Formulir | `Field` menghubungkan label, petunjuk dan kesalahan dengan satu isian. Tinggi input minimum 44px. Pesan bawaan browser diganti `lib/valid.ts`. |
 | Satu dari sedikit pilihan | `Segments` untuk 2 sampai 3 pilihan pendek. Tandanya lurus di sisi yang menempel pada bingkai dan miring di sisi yang bertemu pilihan lain: kiri miring di kanan, tengah menjadi jajar genjang, kanan miring di kiri. Pakai `Choices` bila tiap pilihan butuh penjelasan. |
@@ -116,7 +121,7 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Belum ada isi | `Empty`: sebutkan apa yang kosong, lalu satu aksi untuk mengisinya. |
 | Peringatan menetap | `.note` atau `.note.bad` untuk masalah yang perlu ditindaklanjuti. |
 | Umpan balik singkat | Gunakan `notify()` yang ada untuk hasil seperti salin alamat. Jangan menyimpan satu-satunya penjelasan kegagalan di toast. |
-| Dialog | Pakai `ask()` atau `Dialog`. Pada pertanyaan berbahaya fokus awal ada di Batal. Pertahankan lebar maksimum 30rem, padding 1.5rem, radius 8px dan batas 2px. Hanya tinjauan perbedaan file yang boleh lebih lebar, hingga 56rem. Setelah tutup, kembalikan fokus ke pemicu. |
+| Dialog | Pakai `ask()` atau `Dialog`. Pada pertanyaan berbahaya fokus awal ada di Batal. Pertahankan lebar maksimum 30rem, padding 1.5rem, radius 8px dan batas 2px. Popup lebar boleh hingga 42rem, tinjauan perbedaan file hingga 56rem. Setelah tutup, kembalikan fokus ke pemicu. |
 
 Jangan memakai kontrol bawaan browser secara langsung di halaman. Bungkus elemen aslinya (`<input>`, `<dialog>`) dalam komponen agar keyboard dan pembaca layar tetap bekerja.
 
@@ -151,7 +156,7 @@ Pertahankan judul dan aksi pembuatan di atas daftar. Satu baris mewakili satu se
 
 ### Detail server
 
-Nama dan status mengikuti server yang dipilih. Pertahankan urutan tab berdasarkan kode saat ini, yaitu Console, Addons, Files, Backups, Schedules, Databases, Access, Settings. Ikuti izin dan jenis server. Addons disembunyikan untuk Vanilla dan Bedrock. Bila sebuah tab tidak tersedia, pertahankan fallback ke Console beserta pembatasan akses log.
+Nama dan status mengikuti server yang dipilih. Pertahankan urutan tab berdasarkan kode saat ini, yaitu Console, Addons, Files, Backups, Schedules, Databases, Access. Pengaturan server dibuka lewat ikon roda gigi di samping tombol daya. Ikuti izin dan jenis server. Addons disembunyikan untuk Vanilla dan Bedrock. Bila sebuah tab tidak tersedia, pertahankan fallback ke Console beserta pembatasan akses log.
 
 Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik CPU dan memori dengan skala tetap serta rentang 10 menit. Jangan mengisi bagian grafik yang belum memiliki sampel dengan angka nol.
 
@@ -161,7 +166,7 @@ Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke ata
 
 ### File dan backup
 
-Pertahankan path, nama file, status perubahan dan tombol simpan dalam satu konteks. Aksi massal mencantumkan jumlah pilihan. Ekstrak arsip menyebut file yang akan tertimpa dan menunggu jawaban sebelum mengubah apa pun. Jika ada konflik, tawarkan cara melihat perbedaan sebelum menimpa. Dialog pemulihan menyebut server, backup, dan dampak terhadap data. Gunakan waktu lengkap agar dua backup pada hari yang sama dapat dibedakan.
+Pertahankan path, nama file, status perubahan dan tombol simpan dalam satu konteks. Aksi massal mencantumkan jumlah pilihan. Ekstrak arsip (zip, tar, tar.gz, tar.xz) menyebut file yang akan tertimpa dan menunggu jawaban sebelum mengubah apa pun. Jika ada konflik, tawarkan cara melihat perbedaan sebelum menimpa. Dialog pemulihan menyebut server, backup, dan dampak terhadap data. Gunakan waktu lengkap agar dua backup pada hari yang sama dapat dibedakan.
 
 ## Responsif dan aksesibilitas
 

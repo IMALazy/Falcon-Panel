@@ -7,6 +7,8 @@ import (
 
 const logHint = "sudo journalctl -u falcon -e"
 
+const canElevate = false
+
 func indonesian() bool {
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); v != "" {
@@ -19,4 +21,5 @@ func indonesian() bool {
 func doubleClicked() bool                   { return false }
 func wizard()                               {}
 func elevate(options, string) (bool, error) { return false, nil }
+func showsColours() bool                    { return os.Getenv("TERM") != "dumb" }
 func openBrowser(string)                    {}

@@ -175,7 +175,6 @@
     list-style: none;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
   li {
     display: flex;

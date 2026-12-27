@@ -27,9 +27,9 @@ The installer prints the panel's address and a setup code. It works on x64 and A
 
 Windows can also be installed from PowerShell: `irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex`
 
-**Updating:** run the installer of the new version the same way. Worlds are saved first, and the panel's database is copied before it is changed.
+**Updating:** run the installer of the new version the same way and choose **Update** in its menu. Worlds are saved first, and the panel's database is copied before it is changed.
 
-**Removing:** `falcon uninstall` (with `sudo` on Linux), or through Windows Settings. Worlds and backups stay unless you ask for them to be deleted.
+**Removing:** choose **Remove Falcon** in the same menu, run `falcon uninstall` (with `sudo` on Linux), or through Windows Settings. Worlds and backups stay unless you ask for them to be deleted.
 
 | | Windows | Linux |
 |---|---|---|

@@ -66,7 +66,6 @@
   .lists {
     max-height: 50dvh;
     overflow-y: auto;
-    scrollbar-width: thin;
   }
   h3 {
     font-size: 1rem;

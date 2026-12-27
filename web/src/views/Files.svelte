@@ -3,13 +3,14 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { menu, openMenu, toggleMenu, type Item } from "../lib/menu.svelte";
   import Check from "../ui/Check.svelte";
   import Conflict from "../ui/Conflict.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
   import Editor from "../ui/Editor.svelte";
   import Empty from "../ui/Empty.svelte";
+  import Icon from "../ui/Icon.svelte";
   import Loading from "../ui/Loading.svelte";
-  import Menu, { type Item } from "../ui/Menu.svelte";
   import Progress from "../ui/Progress.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
@@ -283,44 +284,52 @@
     if (canWrite && e.dataTransfer?.files.length) uploadAll([...e.dataTransfer.files]);
   }
 
-  const one = $derived(picked.length === 1 ? list?.find((e) => e.name === picked[0]) : undefined);
-  const isArchive = (name: string) => /\.(zip|tar|tar\.gz|tgz)$/i.test(name);
-  const archive = $derived(!!one && !one.dir && isArchive(one.name));
+  const isArchive = (name: string) => /\.(zip|tar|tar\.gz|tgz|tar\.xz|txz)$/i.test(name);
+  const href = (e: Entry) => `/api${base}/${e.dir ? "zip" : "file"}?${new URLSearchParams({ path: join(e.name) })}`;
 
-  // The menu is about names: one row, or everything picked when that row is.
-  let menu = $state.raw<{ names: string[]; items: Item[]; x: number; y: number; above?: number; back?: HTMLElement } | null>(null);
-
-  function openMenu(e: Entry, x: number, y: number, back?: HTMLElement, above?: number) {
-    const names = picked.includes(e.name) ? [...picked] : [e.name];
-    const single = names.length === 1;
-    const items: Item[] = [];
-    if (single) items.push({ label: t("files.open"), run: () => go(e.dir ? link(join(e.name)) : link(dir, e.name)) }, { label: t("files.download"), href: href(e) });
-    if (canWrite && !busy) {
-      if (single) items.push({ label: t("files.rename"), run: () => rename(e.name) });
-      if (single && !e.dir && isArchive(e.name)) items.push({ label: t("files.unzip"), run: () => unzip(e.name) });
-      items.push({ label: t("files.move"), run: () => move(names) }, { label: t("files.zip"), run: () => zip(names) }, { label: t("files.delete"), run: () => remove(names), danger: true });
-    }
-    if (items.length) menu = { names, items, x, y, above, back };
+  // What can be done with some items; the buttons and the menu share it.
+  function actionsFor(names: string[]): Item[] {
+    const all: Item[] = [];
+    const only = names.length === 1 ? list?.find((e) => e.name === names[0]) : undefined;
+    if (only) all.push({ label: t("files.download"), href: href(only), download: true });
+    if (!canWrite) return all;
+    if (only && !only.dir && isArchive(only.name)) all.push({ label: t("files.unzip"), run: () => unzip(only.name) });
+    if (only) all.push({ label: t("files.rename"), run: () => rename(only.name) });
+    all.push({ label: t("files.move"), run: () => move(names) }, { label: t("files.zip"), run: () => zip(names) }, { label: t("files.delete"), run: () => remove(names), danger: true });
+    return all;
   }
+  const adding = $derived<Item[]>(
+    canWrite
+      ? [
+          { label: t("files.upload"), run: () => chooser?.click() },
+          { label: t("files.new_folder"), run: newFolder },
+          { label: t("files.new_file"), run: newFile },
+        ]
+      : [],
+  );
+
+  // The menu of a row is about that row, or about everything ticked when the
+  // row is ticked too. It never ticks a row itself: a forgotten tick would make
+  // the next action reach further than intended.
+  function rowMenu(e: Entry): [string, Item[]] {
+    const names = picked.includes(e.name) ? [...picked] : [e.name];
+    if (names.length > 1) return [t("files.selected", { n: names.length }), actionsFor(names)];
+    return [t("files.actions", { name: e.name }), [{ label: t("files.open"), href: `#${e.dir ? link(join(e.name)) : link(dir, e.name)}` }, ...actionsFor(names)]];
+  }
+  const pointed = $derived(menu.now?.from?.closest<HTMLElement>("tr[data-name]")?.dataset.name);
 
   // A right click, a long press or the menu key. With Shift the browser's own
   // menu still opens.
   function context(ev: MouseEvent) {
-    if (ev.shiftKey || !(ev.target instanceof Element)) return;
+    if (ev.shiftKey || busy || upload || !(ev.target instanceof Element)) return;
+    const at = { x: ev.clientX, y: ev.clientY };
     const line = ev.target.closest<HTMLElement>("tr[data-name]");
     const e = line && list?.find((x) => x.name === line.dataset.name);
-    if (e) {
-      ev.preventDefault();
-      openMenu(e, ev.clientX, ev.clientY, line.querySelector<HTMLElement>(".more") ?? undefined);
-    } else if (canWrite && !ev.target.closest("a, button, thead")) {
-      ev.preventDefault();
-      const items: Item[] = [{ label: t("files.new_folder"), run: newFolder }, { label: t("files.new_file"), run: newFile }];
-      if (!upload) items.unshift({ label: t("files.upload"), run: () => chooser?.click() });
-      menu = { names: [], items, x: ev.clientX, y: ev.clientY };
-    }
+    if (e) openMenu(...rowMenu(e), line.querySelector<HTMLElement>(".more"), at);
+    else if (canWrite && !ev.target.closest("a, button, thead")) openMenu(t("files.menu"), adding, null, at);
+    else return;
+    ev.preventDefault();
   }
-
-  const href = (e: Entry) => `/api${base}/${e.dir ? "zip" : "file"}?${new URLSearchParams({ path: join(e.name) })}`;
 </script>
 
 <svelte:window
@@ -367,18 +376,11 @@
     <div class="tools row">
       {#if picked.length}
         <strong class="num">{t("files.selected", { n: picked.length })}</strong>
-        {#if one}<a class="button small-button" href={href(one)} download>{t("files.download")}</a>{/if}
-        {#if canWrite}
-          {#if one}<button class="button small-button" disabled={busy} onclick={() => rename(one.name)}>{t("files.rename")}</button>{/if}
-          {#if archive}<button class="button small-button" disabled={busy} onclick={() => unzip(picked[0])}>{t("files.unzip")}</button>{/if}
-          <button class="button small-button" disabled={busy} onclick={() => move(picked)}>{t("files.move")}</button>
-          <button class="button small-button" disabled={busy} onclick={() => zip(picked)}>{t("files.zip")}</button>
-          <button class="button small-button danger" disabled={busy} onclick={() => remove(picked)}>{t("files.delete")}</button>
-        {/if}
+        {#each actionsFor(picked) as a (a.label)}
+          {#if a.href}<a class="button small-button" href={a.href} download>{a.label}</a>{:else}<button class={["button small-button", { danger: a.danger }]} disabled={busy} onclick={a.run}>{a.label}</button>{/if}
+        {/each}
       {:else if canWrite}
-        <button class="button main small-button" disabled={!!upload} onclick={() => chooser?.click()}>{t("files.upload")}</button>
-        <button class="button small-button" onclick={newFolder}>{t("files.new_folder")}</button>
-        <button class="button small-button" onclick={newFile}>{t("files.new_file")}</button>
+        {#each adding as a, i (a.label)}<button class={["button small-button", { main: i === 0 }]} disabled={!!upload} onclick={a.run}>{a.label}</button>{/each}
       {/if}
       {#if busy}<span role="status">{t("files.working")}</span>{/if}
     </div>
@@ -408,7 +410,7 @@
         </thead>
         <tbody>
           {#each list as e (e.name)}
-            <tr class={{ on: picked.includes(e.name) || menu?.names.includes(e.name) }} data-name={e.name}>
+            <tr class={{ on: picked.includes(e.name) || e.name === pointed }} data-name={e.name}>
               <td><Check label={t("files.select", { name: e.name })} checked={picked.includes(e.name)} onchange={(on) => (picked = on ? [...picked, e.name] : picked.filter((x) => x !== e.name))} /></td>
               <td class="name">
                 <svg viewBox="0 0 20 20" width="20" aria-hidden="true">
@@ -419,16 +421,7 @@
               <td class="size num">{e.dir ? "" : bytes(e.size)}</td>
               <td class="date num">{when(e.mtime)}</td>
               <td class="act">
-                <button
-                  class="more"
-                  type="button"
-                  aria-label={t("files.actions", { name: e.name })}
-                  aria-haspopup="menu"
-                  aria-expanded={menu?.names.includes(e.name) ?? false}
-                  onclick={(ev) => {
-                    const r = ev.currentTarget.getBoundingClientRect();
-                    openMenu(e, r.right - 200, r.bottom + 4, ev.currentTarget, r.top - 4);
-                  }}><svg viewBox="0 0 20 20" width="20" aria-hidden="true"><path fill="currentColor" d="M2.8 8h4l-1 4h-4zM8.8 8h4l-1 4h-4zM14.8 8h4l-1 4h-4z" /></svg></button>
+                <button class="icon more" type="button" aria-label={t("files.actions", { name: e.name })} title={t("files.actions", { name: e.name })} aria-haspopup="menu" aria-expanded={e.name === pointed} disabled={busy} onclick={(ev) => toggleMenu(...rowMenu(e), ev.currentTarget)}><Icon name="more" /></button>
               </td>
             </tr>
           {/each}
@@ -438,7 +431,6 @@
       <Loading />
     {/if}
   </div>
-  {#key menu}{#if menu}<Menu label={menu.names.length === 1 ? t("files.actions", { name: menu.names[0] }) : menu.names.length ? t("files.selected", { n: menu.names.length }) : t("files.menu")} items={menu.items} x={menu.x} y={menu.y} above={menu.above} back={menu.back} onclose={() => (menu = null)} />{/if}{/key}
   {#if session.sftp}
     <div class="sftp"><Disclosure title={t("sftp.title")}>
       <p class="soft">{t("sftp.lead")}</p>
@@ -543,22 +535,6 @@
   .act {
     width: 44px;
     padding: 0;
-  }
-  .more {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--soft);
-    cursor: pointer;
-  }
-  .more:hover,
-  .more[aria-expanded="true"] {
-    background: var(--line);
-    color: var(--ink);
   }
   @media (max-width: 640px) {
     .date {

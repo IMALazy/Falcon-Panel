@@ -40,7 +40,8 @@ var release = ""
 const usage = `Falcon Panel
 
   falcon [serve] [--data DIR] [--listen ADDR] [--sftp ADDR]   run the panel
-  falcon install                                install or update as a service
+  falcon install                                install, update or remove the service, with a menu
+  falcon install --yes                          install or update without questions
   falcon install --join CODE                    the same, as a machine of another panel
   falcon uninstall                              remove the service, keep the worlds
   falcon node join CODE [--data DIR]            add this machine to a panel
@@ -53,6 +54,7 @@ type options struct {
 	data, listen, sftp string
 	join               string
 	yes, pause, purge  bool
+	chosen             bool // the person has picked from the menu already
 }
 
 func main() {
@@ -75,6 +77,7 @@ func main() {
 	fs.BoolVar(&o.yes, "yes", false, "")
 	fs.BoolVar(&o.pause, "pause", false, "")
 	fs.BoolVar(&o.purge, "delete-data", false, "")
+	fs.BoolVar(&o.chosen, "chosen", false, "")
 	// Flags may come before or after the other words.
 	var words []string
 	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
@@ -105,6 +108,9 @@ func main() {
 	default:
 		fs.Usage()
 		os.Exit(2)
+	}
+	if errors.Is(err, errElsewhere) {
+		return
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "falcon:", err)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,8 @@ import (
 )
 
 var logHint = filepath.Join(service.DataDir, "falcon.log")
+
+const canElevate = true // Windows can ask for more rights later on
 
 var kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
@@ -32,21 +35,9 @@ func doubleClicked() bool {
 
 // wizard is what people see who double-click the program.
 func wizard() {
-	fmt.Println(say("welcome") + "\n")
-	question := say("go")
-	if service.Installed() {
-		question = say("update", version)
-	}
-	if !confirm(options{}, question) {
-		fmt.Println(say("cancelled"))
+	err := install(options{})
+	if errors.Is(err, errElsewhere) {
 		return
-	}
-	if !service.Elevated() {
-		fmt.Println(say("rights"))
-	}
-	err := install(options{pause: true})
-	if err == nil && !service.Elevated() {
-		return // the other window goes on from here
 	}
 	if err != nil {
 		fmt.Println(err)
@@ -65,7 +56,10 @@ func elevate(o options, cmd string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	args := []string{cmd, "--pause"}
+	if console.real() {
+		fmt.Println("  " + say("rights"))
+	}
+	args := []string{cmd, "--pause", "--chosen"}
 	if o.yes {
 		args = append(args, "--yes")
 	}
@@ -88,6 +82,13 @@ func elevate(o options, cmd string) (bool, error) {
 		return false, fmt.Errorf("%s (%w)", say("cancelled"), err)
 	}
 	return true, nil
+}
+
+// showsColours turns on the drawing codes, which older consoles lack.
+func showsColours() bool {
+	out := windows.Handle(os.Stdout.Fd())
+	var mode uint32
+	return windows.GetConsoleMode(out, &mode) == nil && windows.SetConsoleMode(out, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == nil
 }
 
 // openBrowser goes through Explorer, so the browser runs with the person's

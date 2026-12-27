@@ -42,7 +42,6 @@
   .diff {
     max-height: 45dvh;
     overflow-y: auto;
-    scrollbar-width: thin;
     border: 1px solid var(--field);
     border-radius: 6px;
     font-size: 0.8125rem;

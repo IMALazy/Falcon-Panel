@@ -65,7 +65,6 @@
     max-height: 14rem;
     margin: 0;
     overflow-y: auto;
-    scrollbar-width: thin;
   }
   dt {
     color: var(--soft);
@@ -80,6 +79,5 @@
     padding-left: 1.2rem;
     overflow: hidden auto;
     overflow-wrap: anywhere;
-    scrollbar-width: thin;
   }
 </style>

@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ulikunitz/xz"
 )
 
 func makeZip(t *testing.T, names ...string) string {
@@ -27,9 +29,23 @@ func makeZip(t *testing.T, names ...string) string {
 }
 
 func makeTar(t *testing.T, hs ...tar.Header) string {
-	p := filepath.Join(t.TempDir(), "a.tar.gz")
+	return pack(t, "a.tar.gz", func(w io.Writer) io.WriteCloser { return gzip.NewWriter(w) }, hs...)
+}
+
+func makeXZ(t *testing.T, hs ...tar.Header) string {
+	return pack(t, "a.tar.xz", func(w io.Writer) io.WriteCloser {
+		x, err := xz.NewWriter(w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}, hs...)
+}
+
+func pack(t *testing.T, name string, squeeze func(io.Writer) io.WriteCloser, hs ...tar.Header) string {
+	p := filepath.Join(t.TempDir(), name)
 	f, _ := os.Create(p)
-	g := gzip.NewWriter(f)
+	g := squeeze(f)
 	w := tar.NewWriter(g)
 	for _, h := range hs {
 		h.Mode = 0o755
@@ -117,6 +133,7 @@ func TestExtractStripsTopFolder(t *testing.T) {
 	for _, src := range []string{
 		makeZip(t, "jdk-25/", "jdk-25/bin/java"),
 		makeTar(t, tar.Header{Name: "jdk-25/", Typeflag: tar.TypeDir}, tar.Header{Name: "jdk-25/bin/java", Typeflag: tar.TypeReg}),
+		makeXZ(t, tar.Header{Name: "jdk-25/", Typeflag: tar.TypeDir}, tar.Header{Name: "jdk-25/bin/java", Typeflag: tar.TypeReg}),
 	} {
 		dir, r := target(t)
 		if err := extract(src, r, ExtractOptions{Strip: true}); err != nil {
@@ -131,6 +148,7 @@ func TestExtractStripsTopFolder(t *testing.T) {
 func TestExtractRefusesEscapes(t *testing.T) {
 	cases := map[string]string{
 		"zip parent":    makeZip(t, "../evil"),
+		"xz parent":     makeXZ(t, tar.Header{Name: "../evil", Typeflag: tar.TypeReg}),
 		"zip nested":    makeZip(t, "a/../../evil"),
 		"zip backslash": makeZip(t, `..\evil`),
 		"zip absolute":  makeZip(t, "/evil"),
@@ -154,6 +172,7 @@ func TestTaken(t *testing.T) {
 	for _, src := range []string{
 		makeZip(t, "a/", "a/old", "a/new"),
 		makeTar(t, tar.Header{Name: "a/", Typeflag: tar.TypeDir}, tar.Header{Name: "a/old", Typeflag: tar.TypeReg}, tar.Header{Name: "a/new", Typeflag: tar.TypeReg}),
+		makeXZ(t, tar.Header{Name: "a/old", Typeflag: tar.TypeReg}, tar.Header{Name: "a/new", Typeflag: tar.TypeReg}),
 	} {
 		dir, r := target(t)
 		os.Mkdir(filepath.Join(dir, "a"), 0o755)
@@ -218,5 +237,23 @@ func TestTakenFileInsteadOfFolder(t *testing.T) {
 	defer f.Close()
 	if _, err := Taken(f, r, ExtractOptions{}); !errors.Is(err, fs.ErrExist) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDamagedArchives(t *testing.T) {
+	h := tar.Header{Name: "a", Typeflag: tar.TypeReg}
+	for _, src := range []string{makeTar(t, h), makeXZ(t, h)} {
+		whole, _ := os.ReadFile(src)
+		for _, n := range []int{8, len(whole) / 2, len(whole) - 30} {
+			os.WriteFile(src, whole[:n], 0o644)
+			_, r := target(t)
+			if err := extract(src, r, ExtractOptions{}); !errors.Is(err, ErrUnknown) {
+				t.Errorf("%s cut at %d of %d: %v", filepath.Base(src), n, len(whole), err)
+			}
+		}
+	}
+	_, r := target(t)
+	if err := extract(makeXZ(t, h), r, ExtractOptions{Limit: 1}); !errors.Is(err, ErrTooBig) {
+		t.Errorf("limit: %v", err)
 	}
 }

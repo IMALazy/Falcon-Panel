@@ -11,12 +11,15 @@
   import type { Snippet } from "svelte";
   import { pop } from "../lib/motion";
 
-  // titled is the id of the heading inside.
-  let { titled, wide = false, danger = false, onclose, children }: { titled: string; wide?: boolean; danger?: boolean; onclose: () => void; children: Snippet } = $props();
+  // titled is the id of the heading inside. A sheet has a fixed head and a body
+  // that scrolls, and starts at its title.
+  let { titled, wide = false, sheet = false, danger = false, onclose, children }: { titled: string; wide?: boolean; sheet?: boolean; danger?: boolean; onclose: () => void; children: Snippet } = $props();
 
   let gone = false;
   function show(el: HTMLDialogElement) {
     el.showModal();
+    // Jumping into a field would open a phone's keyboard.
+    if (sheet) document.getElementById(titled)?.focus();
     return () => {
       gone = true;
       el.close(); // gives the focus back to where it was
@@ -29,7 +32,7 @@
 <dialog
   {@attach show}
   transition:pop|global
-  class={{ wide, danger }}
+  class={{ wide, sheet, danger }}
   aria-labelledby={titled}
   onclose={leave}
   oncancel={(e) => {
@@ -50,10 +53,21 @@
     background: var(--bg);
     color: var(--ink);
     overflow-y: auto;
-    scrollbar-width: thin;
   }
   .wide {
     width: min(100% - 2rem, 56rem);
+  }
+  .sheet {
+    grid-template-rows: auto minmax(0, 1fr);
+    max-height: min(100dvh - 2rem, 54rem);
+    padding: 0;
+    overflow: hidden;
+  }
+  .sheet[open] {
+    display: grid;
+  }
+  .sheet.wide {
+    width: min(100% - 2rem, 42rem);
   }
   /* The falcon's cut, red when the answer cannot be taken back. */
   dialog::before {

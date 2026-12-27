@@ -71,40 +71,37 @@
   }
 </script>
 
-<div class="page">
-  <form class="narrow" onsubmit={submit}>
-    <h1>{t("new.title")}</h1>
-    <Choices
-      label={t("new.start")}
-      bind:value={from}
-      onchange={suggest}
-      options={[
-        { value: "empty", label: t("new.empty"), about: t("new.empty_about") },
-        { value: "pack", label: t("new.pack"), about: t("new.pack_about") },
-      ]}
-    />
-    {#if from === "pack"}
-      <PackPicker bind:project bind:file />
-    {:else}
-      <VersionPicker bind:kind bind:version />
-    {/if}
-    <Field id="name" label={t("new.name")} hint={t("new.name_hint")}>
-      <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" />
+<form onsubmit={submit}>
+  <Choices
+    label={t("new.start")}
+    bind:value={from}
+    onchange={suggest}
+    options={[
+      { value: "empty", label: t("new.empty"), about: t("new.empty_about") },
+      { value: "pack", label: t("new.pack"), about: t("new.pack_about") },
+    ]}
+  />
+  {#if from === "pack"}
+    <PackPicker bind:project bind:file />
+  {:else}
+    <VersionPicker bind:kind bind:version />
+  {/if}
+  <Field id="name" label={t("new.name")} hint={t("new.name_hint")}>
+    <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" />
+  </Field>
+  {#if machines.length > 1}
+    <Field id="machine" label={t("new.machine")}>
+      <Select id="machine" bind:value={machine} options={machines.map((m) => ({ value: m.id, label: m.online ? m.name : t("new.machine_off", { name: m.name }), disabled: !m.online }))} />
     </Field>
-    {#if machines.length > 1}
-      <Field id="machine" label={t("new.machine")}>
-        <Select id="machine" bind:value={machine} options={machines.map((m) => ({ value: m.id, label: m.online ? m.name : t("new.machine_off", { name: m.name }), disabled: !m.online }))} />
-      </Field>
-    {/if}
-    {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
-    {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
-    <Disclosure title={t("new.advanced")}>
-      <Field id="port" label={t("new.port")} hint={t("new.port_hint")}>
-        <NumberInput id="port" min={1024} max={65535} bind:value={() => port, (v) => (port = v === null ? null : Number(v))} />
-      </Field>
-    </Disclosure>
-    <Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
-  </form>
-</div>
+  {/if}
+  {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
+  {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
+  <Disclosure title={t("new.advanced")}>
+    <Field id="port" label={t("new.port")} hint={t("new.port_hint")}>
+      <NumberInput id="port" min={1024} max={65535} bind:value={() => port, (v) => (port = v === null ? null : Number(v))} />
+    </Field>
+  </Disclosure>
+  <Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
+</form>

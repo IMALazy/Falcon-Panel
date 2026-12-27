@@ -5,14 +5,16 @@
   import { t, type Key } from "./lib/i18n.svelte";
   import Ask from "./ui/Ask.svelte";
   import Falcon from "./ui/Falcon.svelte";
+  import Icon from "./ui/Icon.svelte";
   import Loading from "./ui/Loading.svelte";
+  import Menu from "./ui/Menu.svelte";
+  import Popup from "./ui/Popup.svelte";
   import Tabs from "./ui/Tabs.svelte";
   import Toast from "./ui/Toast.svelte";
   import Account from "./views/Account.svelte";
   import Activity from "./views/Activity.svelte";
   import Login from "./views/Login.svelte";
   import Machines from "./views/Machines.svelte";
-  import NewServer from "./views/NewServer.svelte";
   import Server from "./views/Server.svelte";
   import Servers from "./views/Servers.svelte";
   import Setup from "./views/Setup.svelte";
@@ -20,10 +22,11 @@
 
   let ready = $state(false);
   let failed = $state("");
+  let account = $state(false);
   const parts = $derived(route.path.split("?")[0].split("/").filter(Boolean));
 
-  const here = $derived(["account", "users", "activity", "machines"].find((x) => x === parts[0]) ?? "servers");
-  const title = $derived(!ready ? "" : session.setup ? t("setup.title") : !session.user ? t("login.title") : parts[0] === "new" ? t("new.title") : opened.name ? opened.name : t(`app.${here}` as Key));
+  const here = $derived(["users", "activity", "machines"].find((x) => x === parts[0]) ?? "servers");
+  const title = $derived(!ready ? "" : session.setup ? t("setup.title") : !session.user ? t("login.title") : opened.name ? opened.name : t(`app.${here}` as Key));
 
   whenSignedOut(() => (session.user = null));
 
@@ -77,32 +80,32 @@
                 { id: "activity", label: t("app.activity"), href: "#/activity" },
               ]
             : []),
-          { id: "account", label: t("app.account"), href: "#/account" },
         ]}
       />
-      <button class="link" onclick={logout}>{t("app.logout")}</button>
+    </div>
+    <div class="own">
+      <button class="icon" aria-label={t("app.account")} title={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
+      <button class="icon" aria-label={t("app.logout")} title={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
     </div>
   </header>
   <main>
-    {#if parts[0] === "account"}
-      <Account />
-    {:else if parts[0] === "machines" && session.user.admin}
+    {#if parts[0] === "machines" && session.user.admin}
       <Machines />
     {:else if parts[0] === "users" && session.user.admin}
       <Users />
     {:else if parts[0] === "activity" && session.user.admin}
       <Activity />
-    {:else if parts[0] === "new"}
-      <NewServer />
     {:else if parts[0] === "server" && parts[1]}
       {#key parts[1]}<Server id={parts[1]} tab={parts[2] ?? ""} />{/key}
     {:else}
       <Servers />
     {/if}
   </main>
+  {#if account}<Popup title={t("account.title")} onclose={() => (account = false)}><Account /></Popup>{/if}
 {/if}
 
 <Ask />
+<Menu />
 <Toast />
 
 <style>
@@ -110,7 +113,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 0.25rem 1.5rem;
     width: min(100% - 2rem, 76rem);
     margin: 0 auto;
@@ -126,16 +128,14 @@
     text-decoration: none;
   }
   .menu {
+    margin-left: auto;
+  }
+  .own {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.5rem;
-    align-items: center;
+    margin-right: -0.6rem;
   }
   .menu :global(nav) {
     flex-wrap: wrap;
-  }
-  .menu button {
-    min-height: 44px;
   }
   /* On a phone the pages get a line of their own, under the name. */
   @media (max-width: 640px) {
@@ -144,12 +144,14 @@
       gap: 0 1rem;
     }
     .menu {
-      display: contents;
-    }
-    .menu :global(nav) {
       order: 1;
       flex: 1 0 100%;
+    }
+    .menu :global(nav) {
       gap: 0 1.1rem;
+    }
+    .own {
+      margin-left: auto;
     }
   }
 </style>

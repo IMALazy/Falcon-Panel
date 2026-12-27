@@ -19,7 +19,7 @@
   <span class="ask" aria-hidden={done}>{t("app.copy")}</span>
   <span class="told" aria-hidden={!done}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path pathLength="1" d="M1.5 6.5 4.5 9.5 10.5 2.5" /></svg>{t("app.copied")}</span>
 </button>
-<span class="said" role="status">{done ? t("app.copied") : ""}</span>
+<span class="unseen" role="status">{done ? t("app.copied") : ""}</span>
 
 <style>
   /* Both words share one place, so nothing around the button moves. */
@@ -59,12 +59,5 @@
   .done path {
     stroke-dashoffset: 0;
     transition: stroke-dashoffset 0.25s 0.08s var(--ease);
-  }
-  .said {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 </style>

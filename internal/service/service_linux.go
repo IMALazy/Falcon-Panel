@@ -65,7 +65,7 @@ func run(name string, args ...string) error {
 }
 
 func ready() error {
-	if os.Geteuid() != 0 {
+	if !Elevated() {
 		return ErrRights
 	}
 	if _, err := os.Stat("/run/systemd/system"); err != nil {
@@ -73,6 +73,9 @@ func ready() error {
 	}
 	return nil
 }
+
+// Elevated says whether this program may change the system.
+func Elevated() bool { return os.Geteuid() == 0 }
 
 func Installed() bool { _, err := os.Stat(unitFile); return err == nil }
 

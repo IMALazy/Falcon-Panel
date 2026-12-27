@@ -194,7 +194,6 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
-    scrollbar-width: thin;
     padding: 0.9rem 1rem;
     font-size: 0.8125rem;
     line-height: 1.55;

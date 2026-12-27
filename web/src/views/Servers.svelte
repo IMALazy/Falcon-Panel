@@ -6,15 +6,19 @@
   import { session } from "../lib/app.svelte";
   import { matches } from "../lib/filter";
   import { bytes, t } from "../lib/i18n.svelte";
-  import { power, tone } from "../ui/power";
+  import { tone } from "../ui/power";
   import Loading from "../ui/Loading.svelte";
+  import Popup from "../ui/Popup.svelte";
+  import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Search from "../ui/Search.svelte";
   import Tone from "../ui/Tone.svelte";
+  import NewServer from "./NewServer.svelte";
 
   let servers = $state.raw<Server[] | null>(null);
   let node = $state.raw<NodeInfo | null>(null);
   let error = $state("");
+  let creating = $state(false);
 
   async function refresh() {
     try {
@@ -37,18 +41,13 @@
     const timer = setInterval(() => document.hidden || refresh(), 3000);
     return () => clearInterval(timer);
   });
-
-  async function act(id: string, action: "start" | "stop") {
-    await power(id, action);
-    await refresh();
-  }
 </script>
 
 <div class="page">
   <div class="top">
     <h1>{t("app.servers")}</h1>
     {#if servers && (servers.length >= LONG || query)}<div class="find"><Search label={t("list.search")} bind:value={query} /></div>{/if}
-    {#if session.user?.admin && servers?.length}<a class="button main" href="#/new">{t("list.create")}</a>{/if}
+    {#if session.user?.admin && servers?.length}<button class="button main" aria-haspopup="dialog" onclick={() => (creating = true)}>{t("list.create")}</button>{/if}
   </div>
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -57,7 +56,7 @@
     <div class="empty">
       <h2>{t("list.empty")}</h2>
       <p class="soft">{t("list.empty_lead")}</p>
-      {#if session.user?.admin}<a class="button main" href="#/new">{t("list.create")}</a>{/if}
+      {#if session.user?.admin}<button class="button main" aria-haspopup="dialog" onclick={() => (creating = true)}>{t("list.create")}</button>{/if}
     </div>
   {:else if servers}
     {#if !shown.length}
@@ -65,14 +64,13 @@
     {/if}
     <ul>
       {#each shown as s (s.id)}
-        <li data-tone={tone(s.status?.state)} transition:row animate:flip={shift}>
+        <li transition:row animate:flip={shift}>
           <span class="feather"><Tone tone={tone(s.status?.state)} /></span>
           <div class="who">
             <a href="#/server/{s.id}">{s.name}</a>
             <p class="soft small">{kindName(s.kind)} {s.version}</p>
           </div>
           <div class="state">
-            <strong>{t(s.status ? `state.${s.status.state}` : "state.unreachable")}</strong>
             {#if s.status?.progress ?? s.status?.backup ?? s.status?.task}
               <Progress value={(s.status?.progress ?? s.status?.backup ?? s.status?.task)!} />
             {:else if s.status?.players}
@@ -87,11 +85,7 @@
             {/if}
           </div>
           <div class="act">
-            {#if !s.perms.includes("power")}{:else if s.status?.state === "offline" || s.status?.state === "crashed"}
-              <button class="button" aria-label="{t('power.start')} {s.name}" onclick={() => act(s.id, "start")}>{t("power.start")}</button>
-            {:else if s.status?.state === "running" || s.status?.state === "starting"}
-              <button class="button" aria-label="{t('power.stop')} {s.name}" onclick={() => act(s.id, "stop")}>{t("power.stop")}</button>
-            {/if}
+            <PowerButton id={s.id} name={s.name} status={s.status} allowed={s.perms.includes("power")} onchange={refresh} />
           </div>
         </li>
       {/each}
@@ -108,6 +102,8 @@
     </footer>
   {/if}
 </div>
+
+{#if creating}<Popup wide title={t("new.title")} onclose={() => (creating = false)}><NewServer /></Popup>{/if}
 
 <style>
   .top {
@@ -133,25 +129,15 @@
     list-style: none;
   }
   li {
-    --word: var(--soft);
     position: relative;
     display: grid;
-    grid-template-columns: 56px minmax(9rem, 1.5fr) minmax(9rem, 1.2fr) minmax(9rem, 1fr) 8.5rem;
+    grid-template-columns: 56px minmax(9rem, 1.5fr) minmax(9rem, 1fr) minmax(9rem, 1fr) 13rem;
     align-items: center;
     gap: 0.5rem 1.25rem;
     min-height: 88px;
     padding-right: 1.25rem;
     background: var(--raised);
     border-radius: 0 6px 6px 0;
-  }
-  li[data-tone="run"] {
-    --word: var(--run);
-  }
-  li[data-tone="busy"] {
-    --word: var(--busy);
-  }
-  li[data-tone="bad"] {
-    --word: var(--bad);
   }
   .feather {
     position: relative;
@@ -174,15 +160,12 @@
   li:hover .who a {
     text-decoration: underline;
   }
-  .state strong {
-    color: var(--word);
-  }
   .use {
     overflow-wrap: anywhere;
   }
   .act {
     position: relative;
-    justify-self: end;
+    display: grid;
   }
   .empty {
     display: grid;

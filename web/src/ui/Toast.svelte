@@ -2,9 +2,19 @@
   import { toast } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { pop } from "../lib/motion";
+
+  // A popover, moved to the top again for every message, so that it shows above
+  // an open popup.
+  let bar: HTMLElement;
+  $effect(() => {
+    toast.n;
+    if (!toast.text) return;
+    bar.hidePopover();
+    bar.showPopover();
+  });
 </script>
 
-<div class="toast" role="status" aria-live="polite">
+<div class="toast" role="status" aria-live="polite" popover="manual" bind:this={bar}>
   {#if toast.text}
     <div class={["message", { bad: toast.bad }]} transition:pop>
       <p>{toast.text}</p>
@@ -17,10 +27,17 @@
   .toast {
     position: fixed;
     inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .toast:popover-open {
     display: grid;
     justify-items: center;
-    pointer-events: none;
-    z-index: 5;
   }
   .message {
     display: flex;
@@ -52,6 +69,11 @@
     color: inherit;
     cursor: pointer;
     pointer-events: auto;
+  }
+  /* An open dialog makes everything else unclickable; the message goes away by
+     itself. */
+  :global(html:has(dialog[open])) button {
+    display: none;
   }
   button:hover {
     background: rgb(0 0 0 / 0.25);
