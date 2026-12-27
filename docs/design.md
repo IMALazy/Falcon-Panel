@@ -1,0 +1,209 @@
+# Falcon Panel · Panduan desain
+
+Panduan untuk menambah atau memperbaiki UI pada [IMALazy/Falcon-Panel](https://github.com/IMALazy/Falcon-Panel). Acuan berupa kode frontend yang ditinjau pada 27 Desember 2026. Gunakan panduan ini bersama komponen Svelte yang sedang dikerjakan. Jika nilainya berbeda setelah pembaruan, ikuti sumber di repo dan perbarui catatan ini.
+
+## Batas perubahan
+
+Pertahankan identitas hitam-putih Falcon, siluet burung, potongan diagonal, tipografi Figtree, navigasi atas, serta susunan halaman yang sudah dikenal pengguna. Pengguna yang kembali setelah pembaruan harus tetap bisa menemukan server, membuka konsol, dan menghentikan proses di tempat yang sama.
+
+1. Mulai dari halaman serupa. Cari kelas global dan komponen yang sudah menyelesaikan kebutuhan tersebut.
+2. Tambahkan kontrol di dekat objek yang dipengaruhi. Tempatkan fungsi sesekali di balik tindakan teks atau detail yang bisa dibuka.
+3. Batasi CSS baru ke komponen terkait. Perubahan pada tema global, navigasi atau pola seluruh aplikasi perlu dibahas terpisah dari fitur.
+4. Jangan menambahkan sidebar permanen, warna merek baru, kartu statistik di atas daftar, font eksternal, pustaka ikon kedua, efek kaca, glow, atau bayangan dekoratif.
+5. Pertahankan ruang kosong saat data sedikit. Jangan mengisi halaman dengan statistik contoh atau tombol yang belum berfungsi.
+
+## Karakter
+
+Falcon adalah panel kerja untuk orang yang mengurus server game sendiri. Tampilannya tenang supaya keadaan server yang menonjol.
+
+**Dial: ENERGY 1 / RHYTHM 1 / MOTION 2.** Halaman boleh seragam karena pengguna mencari hal yang sama di tempat yang sama. Gerak hanya dipakai untuk menjelaskan perubahan.
+
+| Keputusan | Alasan |
+|---|---|
+| Hitam dan putih | Warna tinggal berarti satu hal, yaitu keadaan server. |
+| Potongan diagonal | Bentuk sayap falcon. Dipakai untuk menandai pilihan dan keadaan, jadi selalu membawa arti. |
+| Figtree | Jelas pada ukuran kecil dan punya angka dengan lebar tetap. |
+| Baris, tanpa kartu | Nama, keadaan dan aksi mudah dibandingkan dari atas ke bawah. |
+
+## Peta sumber
+
+Semua jalur di tabel relatif terhadap `web/src/`.
+
+| Sumber | Acuan saat mengembangkan |
+|---|---|
+| `main.ts`, `app.css` | Font lokal, tema, ukuran, kontrol, daftar dan dialog |
+| `App.svelte`, `ui/Falcon.svelte` | Identitas, navigasi global, status awal dan toast |
+| `views/Servers.svelte` | Daftar server, status, kontrol daya dan tampilan sempit |
+| `views/Server.svelte`, `ui/power.ts` | Tab, izin, pemetaan status dan tindakan daya |
+| `ui/Console.svelte`, `ui/Graph.svelte` | Log, perintah, riwayat dan grafik |
+| `views/Files.svelte`, `views/Backups.svelte` | Pemilihan banyak item, konflik edit, pemulihan |
+| `ui/Ask.svelte`, `lib/ask.svelte.ts` | Konfirmasi yang konsisten, dengan rincian (`facts`) dan pilihan kedua (`other`) bila perlu |
+| `ui/Conflict.svelte`, `ui/UpdatePlan.svelte` | Dialog tinjauan sebelum menyimpan atau memperbarui |
+| `ui/Field.svelte`, `lib/valid.ts` | Label, petunjuk dan pesan kesalahan untuk satu isian |
+| `ui/Select.svelte`, `Segments`, `Choices`, `Check`, `Switch` | Semua jenis pilihan |
+| `ui/NumberInput.svelte`, `TimeInput`, `Password`, `Search`, `Memory` | Semua jenis isian khusus |
+| `ui/Dialog.svelte`, `Tabs`, `Disclosure`, `Progress`, `Toast`, `Empty`, `Loading`, `Tone` | Kerangka dan umpan balik |
+| `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
+| `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts` | Logika murni yang diuji di `web/tests/` |
+| `lib/i18n.svelte.ts` | Terjemahan dan pemformatan angka, waktu serta ukuran |
+
+## Warna dan kontras
+
+Gunakan variabel CSS secara langsung. Nilai berikut mendokumentasikan `app.css` agar reviewer bisa membandingkan perubahan. Hindari menyalin nilai hex ke komponen. Pengecualiannya `ui/Console.svelte`: konsol selalu hitam di kedua tema, jadi warnanya sengaja ditulis langsung. Kontrol baru di dalam konsol mengikuti warna konsol itu.
+
+| Token | Terang | Gelap | Pemakaian |
+|---|---|---|---|
+| `--bg` | #fff | #000 | Kanvas dan input |
+| `--raised` | #f2f2f1 | #1b1b1b | Hover dan bidang sekunder |
+| `--line` | #d9d9d7 | #343434 | Pemisah baris |
+| `--field` | #8a8a87 | #777 | Batas input |
+| `--ink` | #000 | #fff | Teks, fokus dan tombol utama |
+| `--soft` | #5b5b58 | #ababab | Metadata dan petunjuk |
+| `--on-ink` | #fff | #000 | Isi tombol utama |
+| `--run` | #0b7a41 | #4cd18a | Berjalan |
+| `--busy` | #8f5b00 | #f2bb3c | Proses atau peringatan |
+| `--bad` | #c0221f | #ff7d75 | Gagal, error atau tindakan berbahaya |
+| `--run-fill` | #17a45b | #17a45b | Bidang indikator berjalan |
+| `--busy-fill` | #e5a100 | #e5a100 | Bidang indikator proses |
+| `--bad-fill` | #d9322e | #d9322e | Bidang indikator gagal |
+| `--off-fill` | #b9b9b6 | #585858 | Bidang indikator nonaktif |
+
+Tema sistem mengikuti `prefers-color-scheme`. Pilihan eksplisit `data-theme="light"` atau `data-theme="dark"` harus tetap menang. Uji pemuatan awal dengan tema sistem berlawanan. Gunakan warna tema pada kanvas sejak awal agar pergantian halaman tidak menimbulkan kilatan putih.
+
+**Monochrome di sini tetap mengizinkan warna semantik.** Status harus punya label yang terbaca dalam grayscale. Pertahankan warna log yang sudah bermakna. Tombol aktif, pilihan tab, tautan, dan grafik biasa tetap netral. Pakai token teks untuk tulisan dan token fill untuk bidang indikator. Perbedaan file memakai tanda + dan −, garis tepi serta coretan, tanpa hijau dan merah.
+
+| Nilai dari server | Tone yang sudah ada | Contoh label |
+|---|---|---|
+| `running` | run | Berjalan |
+| `installing`, `starting`, `stopping`, `restoring` | busy | Memasang, memulai, menghentikan, memulihkan |
+| `crashed`, `install_failed` | bad | Server berhenti karena error, instalasi gagal |
+| Lainnya | off | Ikuti status aktual dan terjemahannya |
+
+Panggil `tone()` dari `ui/power.ts`. Saat koneksi putus, jelaskan bahwa data terakhir mungkin sudah berubah. Jangan menyimpulkan proses Minecraft berhenti hanya karena browser kehilangan koneksi.
+
+## Tipografi dan ukuran
+
+| Elemen | Aturan saat ini |
+|---|---|
+| Teks dasar | Figtree Variable, 1rem, bobot 400, line-height 1.5 |
+| Judul halaman | 2rem, 800, 1.15, tracking −0.02em |
+| Judul bagian | 1.25rem, 700, 1.3 |
+| Label dan tombol | Bobot 650 |
+| Metadata | `.small` 0.875rem, `.soft` untuk penekanan rendah |
+| Alamat, perintah, path | `code` atau `.mono` memakai font monospace sistem |
+| Angka yang berubah | `.num` untuk digit dengan lebar tetap |
+
+Gunakan `.page` dengan lebar maksimum 76rem dan ruang horizontal 1rem di tiap sisi layar sempit. Pertahankan padding vertikal 2rem di atas dan 4rem di bawah. Formulir pendek dapat memakai `.narrow` hingga 34rem. Ruang scrollbar selalu disediakan (`scrollbar-gutter: stable` di `app.css`), jadi halaman pendek dan panjang tidak saling bergeser.
+
+Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.row` untuk grup kontrol dengan gap 0.6rem. Daftar berulang memakai `.rows` dengan garis 1px dan padding vertikal 0.9rem per baris. Jaga agar judul panjang bisa membungkus tanpa mendorong tombol keluar layar.
+
+## Komponen dan interaksi
+
+| Kebutuhan | Pola Falcon |
+|---|---|
+| Aksi utama | `.button.main`, isi kontras penuh. Pilih satu aksi dominan per kelompok tugas. |
+| Aksi sekunder | `.button`, tinggi minimum 44px, radius 6px, garis 2px. Hover memakai `--raised`. |
+| Aksi di baris padat | `.button.small-button`, tinggi minimum 36px, garis 1px. Pada layar sentuh dan lebar hingga 820px menjadi 44px. |
+| Aksi teks | `.link` dengan garis bawah. Gunakan tombol untuk aksi dan tautan untuk navigasi. |
+| Aksi berisiko | `.button.danger` dan konfirmasi lewat `ask()` jika tindakan sulit dibatalkan. |
+| Isian | Permukaan `--raised` dengan potongan diagonal di kanan dan garis 2px di bawah, tanpa kotak keliling. Saat dipakai, garis tergambar dari kiri dan garis tepi mengikuti potongan. `<input>` mendapatkannya otomatis, kontrol lain memakai kelas `.control`. |
+| Menu aksi | `Menu` terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
+| Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. |
+| Formulir | `Field` menghubungkan label, petunjuk dan kesalahan dengan satu isian. Tinggi input minimum 44px. Pesan bawaan browser diganti `lib/valid.ts`. |
+| Satu dari sedikit pilihan | `Segments` untuk 2 sampai 3 pilihan pendek. Tandanya lurus di sisi yang menempel pada bingkai dan miring di sisi yang bertemu pilihan lain: kiri miring di kanan, tengah menjadi jajar genjang, kanan miring di kiri. Pakai `Choices` bila tiap pilihan butuh penjelasan. |
+| Satu dari banyak pilihan | `Select`. Bisa dipakai dengan panah, Home, End, Enter, Escape dan dengan mengetik awal nama. |
+| Hidup atau mati | `Switch`. Pakai `Check` hanya untuk memilih baris dan menyetujui sesuatu. |
+| Belum ada isi | `Empty`: sebutkan apa yang kosong, lalu satu aksi untuk mengisinya. |
+| Peringatan menetap | `.note` atau `.note.bad` untuk masalah yang perlu ditindaklanjuti. |
+| Umpan balik singkat | Gunakan `notify()` yang ada untuk hasil seperti salin alamat. Jangan menyimpan satu-satunya penjelasan kegagalan di toast. |
+| Dialog | Pakai `ask()` atau `Dialog`. Pada pertanyaan berbahaya fokus awal ada di Batal. Pertahankan lebar maksimum 30rem, padding 1.5rem, radius 8px dan batas 2px. Hanya tinjauan perbedaan file yang boleh lebih lebar, hingga 56rem. Setelah tutup, kembalikan fokus ke pemicu. |
+
+Jangan memakai kontrol bawaan browser secara langsung di halaman. Bungkus elemen aslinya (`<input>`, `<dialog>`) dalam komponen agar keyboard dan pembaca layar tetap bekerja.
+
+Potongan diagonal tidak boleh menabrak bingkai lurus. Di dalam kotak, sisi yang menempel pada bingkai selalu lurus. Pilihan di daftar `Select` dan `Menu` karena itu berupa persegi penuh.
+
+Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog dan konsol. Pertahankan bentuk lokal di daftar, variabel `--cut` pada detail, serta arah potongan masing-masing. Jaga teks dan garis fokus tetap di luar area yang terpotong.
+
+## Gerak
+
+| Gerak | Arti | Lama |
+|---|---|---|
+| Garis tab dan `Segments` bergeser | Pilihan berpindah dari sana ke sini | 0,2 detik |
+| Warna keadaan menyapu miring (`Tone`) | Keadaan server baru saja berubah | 0,32 detik |
+| Dialog dan pesan masuk lalu keluar (`pop`) | Muncul di atas halaman, lalu selesai | 0,17 detik |
+| Baris pudar, baris lain merapat (`row`, `shift`) | Ada yang ditambah, dihapus atau disaring | 0,15 dan 0,2 detik |
+| Garis bawah isian tergambar | Isian ini yang sedang dipakai | 0,2 detik |
+| Isian bergeser sekali | Isian ini belum diterima | 0,28 detik |
+| Centang tergambar | Pilihan atau salinan berhasil | 0,2 detik |
+| Bagian lipat terbuka (`unfold`) | Isi ini milik judul di atasnya | 0,17 detik |
+
+Isi yang baru dimuat langsung tampil tanpa gerak. Baris konsol, angka dan garis grafik tidak pernah dianimasikan. Satu-satunya gerak berulang adalah `Progress` saat total pekerjaan belum diketahui. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
+
+## Bahasa
+
+Bahasa disimpan di perangkat, bukan di alamat halaman. Pilihan pertama mengikuti daftar bahasa perangkat, lalu Inggris bila tidak ada yang cocok. Atribut `lang` pada halaman ikut berubah. Alamat `/id/` dan `/en/` tidak dipakai karena panel berada di balik login dan tidak dicari lewat mesin pencari. Tautan yang dibagikan juga harus terbuka dalam bahasa penerimanya.
+
+## Susunan halaman
+
+### Daftar server
+
+Pertahankan judul dan aksi pembuatan di atas daftar. Satu baris mewakili satu server. Nama, status dan aksi daya menjadi titik orientasi. Biarkan informasi mesin berada di bagian yang sudah disediakan. Untuk pencarian tambahan, gunakan satu input di area judul ketika dibutuhkan. Input itu baru muncul mulai 8 server. Bedakan daftar yang benar-benar kosong dari hasil filter kosong.
+
+### Detail server
+
+Nama dan status mengikuti server yang dipilih. Pertahankan urutan tab berdasarkan kode saat ini, yaitu Console, Addons, Files, Backups, Schedules, Databases, Access, Settings. Ikuti izin dan jenis server. Addons disembunyikan untuk Vanilla dan Bedrock. Bila sebuah tab tidak tersedia, pertahankan fallback ke Console beserta pembatasan akses log.
+
+Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik CPU dan memori dengan skala tetap serta rentang 10 menit. Jangan mengisi bagian grafik yang belum memiliki sampel dengan angka nol.
+
+### Konsol
+
+Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah.
+
+### File dan backup
+
+Pertahankan path, nama file, status perubahan dan tombol simpan dalam satu konteks. Aksi massal mencantumkan jumlah pilihan. Ekstrak arsip menyebut file yang akan tertimpa dan menunggu jawaban sebelum mengubah apa pun. Jika ada konflik, tawarkan cara melihat perbedaan sebelum menimpa. Dialog pemulihan menyebut server, backup, dan dampak terhadap data. Gunakan waktu lengkap agar dua backup pada hari yang sama dapat dibedakan.
+
+## Responsif dan aksesibilitas
+
+| Kondisi | Perilaku yang perlu dijaga |
+|---|---|
+| Lebar hingga 900px | Detail server kembali ke satu kolom. |
+| Lebar hingga 820px | Daftar server memakai pola tiga kolom dengan penanda 34px, nama fleksibel dan aksi otomatis. |
+| Lebar hingga 640px | Ikuti aturan lokal Files. Pertahankan akses ke path, pilihan dan aksi file. |
+| 360px dan zoom 200% | Navigasi dan tombol dapat membungkus. Batasi scroll horizontal ke area teknis yang membutuhkannya. |
+
+- Pertahankan `:focus-visible` 3px memakai `--ink` dengan offset 2px. Tab aktif tetap jelas melalui garis bawah dan atribut aksesibilitas yang sesuai.
+- Pastikan tugas utama bisa dijalankan dengan keyboard. Jangan merebut shortcut browser atau input editor.
+- Gunakan pengumuman status singkat. Hindari membacakan setiap baris konsol atau setiap sampel grafik ke pembaca layar.
+- Hormati `prefers-reduced-motion`. Hindari animasi berulang pada metrik yang terus berubah.
+- Semua teks baru masuk ke sistem i18n Indonesia dan Inggris. Gunakan helper format yang ada untuk durasi, memori dan ukuran file.
+
+## Contoh penambahan kecil
+
+Pencarian log menempatkan tombol **Cari** di pojok konsol. Setelah dibuka, tampil input, tingkat log, jumlah hasil, Sebelumnya, Berikutnya dan Tutup. Gunakan garis bawah atau inversi monokrom untuk hasil terpilih. Escape menutup pencarian dan mengembalikan fokus. Saat ditutup, susunan awal konsol tetap sama.
+
+Cari teks yang sudah ada di `web/src/i18n/` sebelum menulis yang baru. Teks berikut adalah yang dipakai aplikasi.
+
+| Keadaan | Indonesia | English |
+|---|---|---|
+| Belum ada log (`console.empty`) | Keluaran server akan tampil di sini. | Server output appears here. |
+| Tidak cocok (`console.no_match`) | Tidak ada hasil di log yang dimuat. | No matches in the loaded log. |
+| Panel tidak terjangkau (`app.lost`) | Tidak terhubung ke Falcon. Mencoba lagi. | Not connected to Falcon. Trying again. |
+| Mesin tidak terjangkau (`app.lost_node`) | Mesin {name} tidak terhubung ke Falcon. Mencoba lagi. | The machine {name} is not connected to Falcon. Trying again. |
+| Konflik file (`files.changed_title`) | File ini sudah berubah di server | This file has changed on the server |
+
+## Pemeriksaan sebelum merge
+
+**Setiap perubahan UI**
+
+- [ ] Jalankan `npm run build` dari direktori `web`. Perintah ini sudah mencakup pemeriksaan Svelte dan tes.
+- [ ] Lihat hasilnya pada lebar 1440px dan 390px, tema terang dan gelap.
+- [ ] Lewati alurnya dengan keyboard saja.
+
+**Tambahan bila menyentuh tata letak bersama, izin, atau alur data**
+
+- [ ] Bandingkan screenshot sebelum dan sesudah pada 1440px dan 390px menggunakan data yang sama. Jelaskan setiap perubahan di luar fitur.
+- [ ] Uji kedua sisi breakpoint 900, 820 dan 640px, nama panjang, angka besar dan label terjemahan.
+- [ ] Periksa tema terang, gelap, sistem, fokus keyboard dan pengurangan animasi.
+- [ ] Coba admin dan sub-user dengan akses terbatas, proses berjalan, loading, kosong, error dan reconnect.
+- [ ] Pastikan penutupan fitur opsional mengembalikan susunan sebelumnya tanpa kehilangan input.
