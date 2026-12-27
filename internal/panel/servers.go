@@ -461,6 +461,7 @@ func (p *Panel) deleteServer(w http.ResponseWriter, r *http.Request, q *request)
 	if err := p.call(ctx, v.NodeID, "DELETE", "/servers/"+v.ID, nil, nil); err != nil && !(errors.As(err, &e) && e.Status == http.StatusNotFound) {
 		return err
 	}
+	p.dropServerDatabases(ctx, v)
 	if err := p.Store.DeleteServer(ctx, v.ID); err != nil {
 		return err
 	}

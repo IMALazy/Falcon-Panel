@@ -108,6 +108,10 @@ func (p *Panel) routes() []route {
 		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
 		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},
 
+		{"GET /api/dbhosts", member, "", "", p.listDBHosts},
+		{"POST /api/dbhosts", admin, "", "dbhost_create", p.saveDBHost},
+		{"PUT /api/dbhosts/{host}", admin, "", "dbhost_update", p.saveDBHost},
+		{"DELETE /api/dbhosts/{host}", admin, "", "dbhost_delete", p.deleteDBHost},
 		{"GET /api/nodes", admin, "", "", p.listNodes},
 		{"POST /api/nodes/join", admin, "", "node_code", p.joinNode},
 		{"PATCH /api/nodes/{node}", admin, "", "node_update", p.updateNode},
@@ -145,6 +149,11 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/addons/install", onServer, useAddons, "addon_install", p.installAddon},
 		{"POST /api/servers/{id}/addons/update", onServer, useAddons, "addon_update", p.updateAddons},
 		{"POST /api/servers/{id}/addons/change", onServer, useAddons, "addon_change", p.changeAddons},
+
+		{"GET /api/servers/{id}/databases", onServer, useDatabases, "", p.listDatabases},
+		{"POST /api/servers/{id}/databases", onServer, useDatabases, "database_create", p.createDatabase},
+		{"DELETE /api/servers/{id}/databases/{database}", onServer, useDatabases, "database_delete", p.deleteDatabase},
+		{"POST /api/servers/{id}/databases/{database}/password", onServer, useDatabases, "database_password", p.rotateDatabase},
 
 		{"GET /api/servers/{id}/node", onServer, seeServer, "", p.serverNode},
 		{"GET /api/servers/{id}/usage", onServer, seeServer, "", p.pass("usage")},

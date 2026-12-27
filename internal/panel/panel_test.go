@@ -162,7 +162,7 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 // paths fills in a route's pattern for a server and a user.
 func paths(r route, server, user string) (method, path string) {
 	method, path, _ = strings.Cut(r.pattern, " ")
-	return method, strings.NewReplacer("{id}", server, "{kind}", "paper", "{user}", user, "{schedule}", "1", "{backup}", "x").Replace(path)
+	return method, strings.NewReplacer("{id}", server, "{kind}", "paper", "{user}", user, "{schedule}", "1", "{backup}", "x", "{database}", "1", "{host}", "1", "{node}", "x").Replace(path)
 }
 
 // guest signs in as a new ordinary user.
