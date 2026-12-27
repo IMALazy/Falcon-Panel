@@ -3,10 +3,14 @@
 package panel
 
 import (
+	"context"
+	"errors"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -61,20 +65,14 @@ const (
 	onServer // needs the route's permission on the server in the path
 )
 
-type perm string
-
-const (
-	seeServer    perm = "view"
-	sendCommands perm = "console"
-	usePower     perm = "power"
-	editSettings perm = "settings"
-)
+type handler func(http.ResponseWriter, *http.Request, *request) error
 
 type route struct {
 	pattern string
 	access  access
-	perm    perm
-	handle  func(http.ResponseWriter, *http.Request, *request) error
+	perm    string
+	log     string // action to record in the activity log when it succeeds
+	handle  handler
 }
 
 // request carries what the checks have already looked up.
@@ -82,29 +80,39 @@ type request struct {
 	user   store.User
 	token  string
 	server store.Server
+	perms  []string // what the user may do on server
+	note   string   // detail for the activity log
 }
 
 func (p *Panel) routes() []route {
 	return []route{
-		{"GET /api/bootstrap", public, "", p.bootstrap},
-		{"POST /api/setup", public, "", p.setup},
-		{"POST /api/login", public, "", p.login},
-		{"POST /api/logout", member, "", p.logout},
-		{"POST /api/password", member, "", p.changePassword},
+		{"GET /api/bootstrap", public, "", "", p.bootstrap},
+		{"POST /api/setup", public, "", "setup", p.setup},
+		{"POST /api/login", public, "", "login", p.login},
+		{"POST /api/logout", member, "", "", p.logout},
+		{"POST /api/password", member, "", "password", p.changePassword},
 
-		{"GET /api/node", admin, "", p.nodeInfo},
-		{"GET /api/software", admin, "", p.kinds},
-		{"GET /api/software/{kind}/versions", admin, "", p.versions},
+		{"GET /api/users", admin, "", "", p.listUsers},
+		{"POST /api/users", admin, "", "user_create", p.createUser},
+		{"PATCH /api/users/{user}", admin, "", "user_update", p.updateUser},
+		{"DELETE /api/users/{user}", admin, "", "user_delete", p.deleteUser},
+		{"GET /api/activity", admin, "", "", p.activity},
 
-		{"GET /api/servers", member, "", p.listServers},
-		{"POST /api/servers", admin, "", p.createServer},
-		{"GET /api/servers/{id}", onServer, seeServer, p.getServer},
-		{"PATCH /api/servers/{id}", onServer, editSettings, p.updateServer},
-		{"DELETE /api/servers/{id}", admin, "", p.deleteServer},
-		{"POST /api/servers/{id}/install", onServer, editSettings, p.installServer},
-		{"POST /api/servers/{id}/power", onServer, usePower, p.toNode("power")},
-		{"POST /api/servers/{id}/command", onServer, sendCommands, p.toNode("command")},
-		{"GET /api/servers/{id}/ws", onServer, seeServer, p.watch},
+		{"GET /api/node", member, "", "", p.nodeInfo},
+		{"GET /api/software", member, "", "", p.kinds},
+		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
+
+		{"GET /api/servers", member, "", "", p.listServers},
+		{"POST /api/servers", admin, "", "server_create", p.createServer},
+		{"GET /api/servers/{id}", onServer, seeServer, "", p.getServer},
+		{"PATCH /api/servers/{id}", onServer, editSettings, "settings", p.updateServer},
+		{"DELETE /api/servers/{id}", onServer, adminOnly, "server_delete", p.deleteServer},
+		{"POST /api/servers/{id}/install", onServer, editSettings, "install", p.installServer},
+		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
+		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
+		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},
+		{"GET /api/servers/{id}/access", onServer, adminOnly, "", p.listAccess},
+		{"PUT /api/servers/{id}/access/{user}", onServer, adminOnly, "access", p.setAccess},
 	}
 }
 
@@ -124,37 +132,78 @@ func (p *Panel) Handler() http.Handler {
 func (p *Panel) guard(rt route) httpx.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		q := &request{}
-		if rt.access == public {
-			return rt.handle(w, r, q)
-		}
-		var err error
-		if q.user, q.token, err = p.session(w, r); err != nil {
+		if err := p.check(rt, w, r, q); err != nil {
 			return err
 		}
-		switch rt.access {
-		case member:
-		case admin:
-			if !q.user.Admin {
-				return httpx.Err(http.StatusForbidden, "forbidden")
-			}
-		case onServer:
-			q.server, err = p.Store.Server(r.Context(), r.PathValue("id"))
-			if err != nil && err != store.ErrNotFound {
-				return err
-			}
-			// The same answer either way, so ids cannot be probed.
-			if err != nil || !p.allowed(q.user, q.server, rt.perm) {
-				return httpx.Err(http.StatusNotFound, "not_found")
-			}
-		default:
-			return httpx.Err(http.StatusForbidden, "forbidden")
+		if rt.log == "" {
+			return rt.handle(w, r, q)
 		}
-		return rt.handle(w, r, q)
+		rec := &recorder{ResponseWriter: w}
+		if err := rt.handle(rec, r, q); err != nil {
+			return err
+		}
+		if rec.status < 400 {
+			p.record(r.Context(), q.user.Username, q.server, rt.log, q.note)
+		}
+		return nil
 	}
 }
 
-// allowed says whether the user has a permission on a server.
-func (p *Panel) allowed(u store.User, _ store.Server, _ perm) bool { return u.Admin }
+func (p *Panel) check(rt route, w http.ResponseWriter, r *http.Request, q *request) (err error) {
+	if rt.access == public {
+		return nil
+	}
+	if q.user, q.token, err = p.session(w, r); err != nil {
+		return err
+	}
+	switch rt.access {
+	case member:
+		return nil
+	case admin:
+		if q.user.Admin {
+			return nil
+		}
+	case onServer:
+		q.server, err = p.Store.Server(r.Context(), r.PathValue("id"))
+		if err == nil {
+			q.perms, err = p.permsOn(r.Context(), q.user, q.server.ID)
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		// The same answer either way, so ids cannot be probed.
+		if err != nil || len(q.perms) == 0 {
+			return httpx.Err(http.StatusNotFound, "not_found")
+		}
+		if rt.perm == seeServer || slices.Contains(q.perms, rt.perm) {
+			return nil
+		}
+	}
+	return httpx.Err(http.StatusForbidden, "forbidden")
+}
+
+// record writes to the activity log. A full disk must not undo what the user
+// just did, so a failure is only reported.
+func (p *Panel) record(ctx context.Context, user string, v store.Server, action, detail string) {
+	if len(detail) > 500 {
+		detail = strings.ToValidUTF8(detail[:500], "") + "..."
+	}
+	a := store.Activity{Username: user, ServerID: v.ID, ServerName: v.Name, Action: action, Detail: detail}
+	if err := p.Store.AddActivity(context.WithoutCancel(ctx), a); err != nil {
+		slog.Error("cannot write the activity log", "err", err)
+	}
+}
+
+// recorder remembers the status, because a forwarded request can fail without
+// returning an error here.
+type recorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *recorder) WriteHeader(s int) { r.status = s; r.ResponseWriter.WriteHeader(s) }
+
+func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
 func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

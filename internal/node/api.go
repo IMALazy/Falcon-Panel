@@ -36,6 +36,14 @@ type CreateRequest struct {
 	Start bool           `json:"start"`
 }
 
+type PowerRequest struct {
+	Action string `json:"action"`
+}
+
+type CommandRequest struct {
+	Command string `json:"command"`
+}
+
 type InstallRequest struct {
 	Build software.Build `json:"build"`
 }
@@ -115,9 +123,7 @@ func (m *Manager) Handler() http.Handler {
 		return httpx.NoContent(w)
 	})
 	one("POST /servers/{id}/power", func(w http.ResponseWriter, r *http.Request, i *instance) error {
-		var q struct {
-			Action string `json:"action"`
-		}
+		var q PowerRequest
 		if err := httpx.Read(w, r, &q); err != nil {
 			return err
 		}
@@ -140,9 +146,7 @@ func (m *Manager) Handler() http.Handler {
 		return httpx.NoContent(w)
 	})
 	one("POST /servers/{id}/command", func(w http.ResponseWriter, r *http.Request, i *instance) error {
-		var q struct {
-			Command string `json:"command"`
-		}
+		var q CommandRequest
 		if err := httpx.Read(w, r, &q); err != nil {
 			return err
 		}
@@ -171,7 +175,8 @@ func (m *Manager) info(w http.ResponseWriter, _ *http.Request) error {
 }
 
 // watchSocket sends the recent past, then everything new. It sends at most
-// ten messages a second, however fast the server logs.
+// ten messages a second, however fast the server logs. With lines=0 the
+// console output is left out, for users who may only see the server's state.
 func watchSocket(w http.ResponseWriter, r *http.Request, i *instance) error {
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
@@ -191,7 +196,11 @@ func watchSocket(w http.ResponseWriter, r *http.Request, i *instance) error {
 		i.mu.Unlock()
 	}()
 
+	quiet := r.FormValue("lines") == "0"
 	send := func(e Event) error {
+		if quiet {
+			e.Lines = nil
+		}
 		b, err := json.Marshal(e)
 		if err != nil {
 			return err

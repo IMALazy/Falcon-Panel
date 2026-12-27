@@ -137,7 +137,7 @@ func checkPassword(s string) error {
 	return nil
 }
 
-func (p *Panel) setup(w http.ResponseWriter, r *http.Request, _ *request) error {
+func (p *Panel) setup(w http.ResponseWriter, r *http.Request, rq *request) error {
 	var q credentials
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -169,10 +169,11 @@ func (p *Panel) setup(w http.ResponseWriter, r *http.Request, _ *request) error 
 	if err != nil {
 		return err
 	}
+	rq.user, rq.note = u, clientKey(r)
 	return p.signIn(w, r, u)
 }
 
-func (p *Panel) login(w http.ResponseWriter, r *http.Request, _ *request) error {
+func (p *Panel) login(w http.ResponseWriter, r *http.Request, rq *request) error {
 	var q credentials
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -191,9 +192,13 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, _ *request) error 
 		return err
 	}
 	if !auth.Verify(hash, q.Password) || err != nil {
+		// The name is recorded only if it exists: people sometimes type their
+		// password into the wrong box.
+		p.record(r.Context(), u.Username, store.Server{}, "login_failed", clientKey(r))
 		return httpx.Err(http.StatusUnauthorized, "wrong_login")
 	}
 	p.perAccount.Reset(clientKey(r) + "|" + strings.ToLower(q.Username))
+	rq.user, rq.note = u, clientKey(r)
 	return p.signIn(w, r, u)
 }
 
@@ -227,7 +232,7 @@ func (p *Panel) changePassword(w http.ResponseWriter, r *http.Request, q *reques
 	if err := p.Store.SetPassword(r.Context(), q.user.ID, auth.Hash(in.New)); err != nil {
 		return err
 	}
-	p.dropSockets(func(s *socket) bool { return s.user == q.user.ID })
+	p.dropUser(q.user.ID)
 	return p.signIn(w, r, q.user)
 }
 

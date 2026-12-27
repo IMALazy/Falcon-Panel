@@ -77,7 +77,7 @@ func (p *Panel) call(ctx context.Context, nodeID, method, path string, in, out a
 }
 
 // forward passes a request on to the server's node as it is.
-func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, action string) error {
+func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, action, query string) error {
 	tr, err := p.transport(v.NodeID)
 	if err != nil {
 		return err
@@ -86,7 +86,7 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 		Transport: tr,
 		Rewrite: func(q *httputil.ProxyRequest) {
 			q.Out.URL.Scheme, q.Out.URL.Host, q.Out.Host = "http", "node", "node"
-			q.Out.URL.Path, q.Out.URL.RawPath, q.Out.URL.RawQuery = "/servers/"+v.ID+"/"+action, "", ""
+			q.Out.URL.Path, q.Out.URL.RawPath, q.Out.URL.RawQuery = "/servers/"+v.ID+"/"+action, "", query
 			// Checked already, and none of the node's business.
 			q.Out.Header.Del("Cookie")
 			q.Out.Header.Del("Origin")
@@ -100,10 +100,28 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 	return nil
 }
 
-func (p *Panel) toNode(action string) func(http.ResponseWriter, *http.Request, *request) error {
-	return func(w http.ResponseWriter, r *http.Request, q *request) error {
-		return p.forward(w, r, q.server, action)
+func (p *Panel) power(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in node.PowerRequest
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
 	}
+	q.note = in.Action
+	if err := p.call(r.Context(), q.server.NodeID, "POST", "/servers/"+q.server.ID+"/power", in, nil); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func (p *Panel) command(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in node.CommandRequest
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
+	}
+	q.note = in.Command
+	if err := p.call(r.Context(), q.server.NodeID, "POST", "/servers/"+q.server.ID+"/command", in, nil); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
 }
 
 func (p *Panel) watch(w http.ResponseWriter, r *http.Request, q *request) error {
@@ -113,7 +131,11 @@ func (p *Panel) watch(w http.ResponseWriter, r *http.Request, q *request) error 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer p.addSocket(&socket{q.user.ID, q.token, cancel})()
-	return p.forward(w, r.WithContext(ctx), q.server, "ws")
+	query := "lines=0"
+	if slices.Contains(q.perms, viewConsole) {
+		query = "lines=1"
+	}
+	return p.forward(w, r.WithContext(ctx), q.server, "ws", query)
 }
 
 func (p *Panel) nodeInfo(w http.ResponseWriter, r *http.Request, _ *request) error {
@@ -121,7 +143,7 @@ func (p *Panel) nodeInfo(w http.ResponseWriter, r *http.Request, _ *request) err
 	if err := p.call(r.Context(), LocalNode, "GET", "/info", nil, &n); err != nil {
 		return err
 	}
-	return httpx.OK(w, n)
+	return httpx.OK(w, map[string]uint64{"mem_total": n.MemTotal, "mem_used": n.MemUsed, "disk_total": n.DiskTotal, "disk_free": n.DiskFree})
 }
 
 func (p *Panel) kinds(w http.ResponseWriter, _ *http.Request, _ *request) error {
@@ -156,11 +178,12 @@ type serverView struct {
 	Port        int          `json:"port"`
 	AutoStart   bool         `json:"auto_start"`
 	AutoRestart bool         `json:"auto_restart"`
+	Perms       []string     `json:"perms"`
 	Status      *node.Status `json:"status"` // null while the node is offline
 }
 
-func view(v store.Server, s *node.Status) serverView {
-	out := serverView{v.ID, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, s}
+func view(v store.Server, perms []string, s *node.Status) serverView {
+	out := serverView{v.ID, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, perms, s}
 	if s != nil && s.Installed {
 		// The node knows what is really installed, also after a failed update.
 		out.Kind, out.Version = s.Kind, s.Version
@@ -173,7 +196,11 @@ func (p *Panel) listServers(w http.ResponseWriter, r *http.Request, q *request) 
 	if err != nil {
 		return err
 	}
-	list = slices.DeleteFunc(list, func(v store.Server) bool { return !p.allowed(q.user, v, seeServer) })
+	perms, err := p.permsEverywhere(r.Context(), q.user)
+	if err != nil {
+		return err
+	}
+	list = slices.DeleteFunc(list, func(v store.Server) bool { return len(perms(v.ID)) == 0 })
 	status := map[string]*node.Status{}
 	asked := map[string]bool{}
 	for _, v := range list {
@@ -191,7 +218,7 @@ func (p *Panel) listServers(w http.ResponseWriter, r *http.Request, q *request) 
 	}
 	out := make([]serverView, 0, len(list))
 	for _, v := range list {
-		out = append(out, view(v, status[v.ID]))
+		out = append(out, view(v, perms(v.ID), status[v.ID]))
 	}
 	return httpx.OK(w, out)
 }
@@ -199,9 +226,9 @@ func (p *Panel) listServers(w http.ResponseWriter, r *http.Request, q *request) 
 func (p *Panel) getServer(w http.ResponseWriter, r *http.Request, q *request) error {
 	var s node.Status
 	if err := p.call(r.Context(), q.server.NodeID, "GET", "/servers/"+q.server.ID, nil, &s); err != nil {
-		return httpx.OK(w, view(q.server, nil))
+		return httpx.OK(w, view(q.server, q.perms, nil))
 	}
-	return httpx.OK(w, view(q.server, &s))
+	return httpx.OK(w, view(q.server, q.perms, &s))
 }
 
 func newID() string { return strings.ToLower(rand.Text()[:8]) }
@@ -230,7 +257,7 @@ func spec(v store.Server) node.Spec {
 	return node.Spec{Name: v.Name, MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart}
 }
 
-func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, _ *request) error {
+func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request) error {
 	var q struct {
 		Name       string `json:"name"`
 		Kind       string `json:"kind"`
@@ -277,7 +304,8 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, _ *request)
 		}
 		return err
 	}
-	return httpx.JSON(w, http.StatusCreated, view(v, nil))
+	rq.server, rq.note = v, v.Kind+" "+v.Version
+	return httpx.JSON(w, http.StatusCreated, view(v, allPerms, nil))
 }
 
 func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request) error {
@@ -344,20 +372,15 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 		return err
 	}
 	v.Kind, v.Version = in.Kind, in.Version
+	q.note = v.Kind + " " + v.Version
 	if err := p.Store.UpdateServer(r.Context(), v); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
 }
 
-func (p *Panel) deleteServer(w http.ResponseWriter, r *http.Request, _ *request) error {
-	v, err := p.Store.Server(r.Context(), r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
-		return httpx.Err(http.StatusNotFound, "not_found")
-	}
-	if err != nil {
-		return err
-	}
+func (p *Panel) deleteServer(w http.ResponseWriter, r *http.Request, q *request) error {
+	v := q.server
 	// Finish the job even if the browser goes away halfway.
 	ctx := context.WithoutCancel(r.Context())
 	var e *httpx.Error

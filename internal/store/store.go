@@ -50,6 +50,32 @@ var migrations = []string{
 		auto_start INTEGER NOT NULL DEFAULT 1,
 		auto_restart INTEGER NOT NULL DEFAULT 1,
 		created_at INTEGER NOT NULL);`,
+	`CREATE TABLE access (
+		server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		perms TEXT NOT NULL,
+		PRIMARY KEY (server_id, user_id)) WITHOUT ROWID;
+	 CREATE INDEX access_user ON access(user_id);
+	 CREATE TABLE activity (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		at INTEGER NOT NULL,
+		username TEXT NOT NULL,
+		server_id TEXT NOT NULL,
+		server_name TEXT NOT NULL,
+		action TEXT NOT NULL,
+		detail TEXT NOT NULL);
+	 CREATE INDEX activity_server ON activity(server_id, id);
+	 CREATE TABLE schedules (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		cron TEXT NOT NULL,
+		action TEXT NOT NULL,
+		command TEXT NOT NULL,
+		keep INTEGER NOT NULL,
+		enabled INTEGER NOT NULL,
+		last_run INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT NOT NULL DEFAULT '');`,
 }
 
 func Open(path string) (*Store, error) {

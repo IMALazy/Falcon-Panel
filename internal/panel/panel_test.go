@@ -9,6 +9,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -63,7 +65,7 @@ func setup(t *testing.T) *env {
 	n.HandleFunc("GET /servers", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `[]`) })
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {
-			ws.Write(r.Context(), websocket.MessageText, []byte("{}"))
+			ws.Write(r.Context(), websocket.MessageText, []byte(strconv.Quote(r.URL.RawQuery)))
 			<-ws.CloseRead(r.Context()).Done()
 		}
 	})
@@ -139,38 +141,164 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		if r.access == public {
 			continue
 		}
-		m, path, _ := strings.Cut(r.pattern, " ")
-		path = strings.NewReplacer("{id}", "abcd1234", "{kind}", "paper").Replace(path)
+		m, path := paths(r, "abcd1234", "1")
 		if got, _ := e.do(e.c, m, path, "{}"); got != 401 {
 			t.Errorf("%s: got %d without a session", r.pattern, got)
 		}
 	}
 }
 
+// paths fills in a route's pattern for a server and a user.
+func paths(r route, server, user string) (method, path string) {
+	method, path, _ = strings.Cut(r.pattern, " ")
+	return method, strings.NewReplacer("{id}", server, "{kind}", "paper", "{user}", user, "{schedule}", "1", "{backup}", "x").Replace(path)
+}
+
+// guest signs in as a new ordinary user.
+func (e *env) guest() (*http.Client, string) {
+	e.Helper()
+	u, err := e.p.Store.CreateUser(context.Background(), "tamu", auth.Hash("rahasia123"), false)
+	if err != nil {
+		e.Fatal(err)
+	}
+	c := e.browser()
+	if got, _ := e.do(c, "POST", "/api/login", `{"username":"tamu","password":"rahasia123"}`); got != 200 {
+		e.Fatalf("login: %d", got)
+	}
+	return c, fmt.Sprint(u.ID)
+}
+
+func (e *env) newServer() string {
+	e.Helper()
+	return e.want(201, "", "POST", "/api/servers", newServer)["id"].(string)
+}
+
 func TestOrdinaryUserCannotReachAnything(t *testing.T) {
 	e := setup(t)
 	e.admin()
-	e.want(201, "", "POST", "/api/servers", newServer)
-	list, _ := e.p.Store.Servers(context.Background())
-	e.p.Store.CreateUser(context.Background(), "tamu", auth.Hash("rahasia123"), false)
-	c := e.browser()
-	if got, _ := e.do(c, "POST", "/api/login", `{"username":"tamu","password":"rahasia123"}`); got != 200 {
-		t.Fatalf("login: %d", got)
-	}
+	id := e.newServer()
+	c, uid := e.guest()
 	e.calls = nil
 	for _, r := range e.p.routes() {
 		want := map[access]int{admin: 403, onServer: 404}[r.access]
 		if want == 0 {
 			continue
 		}
-		m, path, _ := strings.Cut(r.pattern, " ")
-		path = strings.NewReplacer("{id}", list[0].ID, "{kind}", "paper").Replace(path)
+		m, path := paths(r, id, uid)
 		if got, _ := e.do(c, m, path, "{}"); got != want {
 			t.Errorf("%s: got %d, want %d", r.pattern, got, want)
 		}
 	}
 	if len(e.calls) != 0 {
 		t.Errorf("requests reached the node: %v", e.calls)
+	}
+}
+
+// Every server route must open with exactly its own permission.
+func TestEachPermissionOpensOnlyItsRoutes(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	id := e.newServer()
+	c, uid := e.guest()
+	n, _ := strconv.ParseInt(uid, 10, 64)
+	for _, r := range e.p.routes() {
+		if r.access != onServer || r.perm == seeServer {
+			continue
+		}
+		m, path := paths(r, id, uid)
+		others := slices.DeleteFunc(slices.Clone(grantable), func(k string) bool { return k == r.perm })
+		e.p.Store.SetAccess(context.Background(), id, n, others)
+		if got, _ := e.do(c, m, path, "{}"); got != 403 {
+			t.Errorf("%s: got %d with every permission except %s", r.pattern, got, r.perm)
+		}
+		if r.perm == adminOnly {
+			continue
+		}
+		e.p.Store.SetAccess(context.Background(), id, n, []string{r.perm})
+		if got, out := e.do(c, m, path, "{}"); got == 401 || got == 403 || out["error"] == "not_found" {
+			t.Errorf("%s: got %d %v with %s", r.pattern, got, out, r.perm)
+		}
+	}
+}
+
+func TestAccessRules(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	id := e.newServer()
+	c, uid := e.guest()
+	path := "/api/servers/" + id + "/access/" + uid
+	e.want(400, "bad_request", "PUT", path, `{"perms":["power","admin"]}`)
+	e.want(204, "", "PUT", path, `{"perms":["files_write","console_send"]}`)
+	_, out := e.do(c, "GET", "/api/servers/"+id, "")
+	if got := fmt.Sprint(out["perms"]); got != "[console_send files_write files_read console_view]" {
+		t.Fatalf("perms %s", got)
+	}
+	e.want(204, "", "PUT", path, `{"perms":[]}`)
+	if got, _ := e.do(c, "GET", "/api/servers/"+id, ""); got != 404 {
+		t.Fatalf("still visible: %d", got)
+	}
+}
+
+func TestRevokingAccessClosesConsole(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	id := e.newServer()
+	c, uid := e.guest()
+	path := "/api/servers/" + id + "/access/" + uid
+	e.want(204, "", "PUT", path, `{"perms":["power"]}`)
+	e.c, c = c, e.c
+	ws, _, err := e.dial(id, e.srv.URL)
+	e.c = c
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, b, err := ws.Read(ctx); err != nil || string(b) != `"lines=0"` {
+		t.Fatalf("a user without console access got %s, %v", b, err)
+	}
+	e.want(204, "", "PUT", path, `{"perms":[]}`)
+	if _, _, err := ws.Read(ctx); err == nil || ctx.Err() != nil {
+		t.Fatal("console stayed open")
+	}
+}
+
+func TestUsers(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	e.want(409, "last_admin", "PATCH", "/api/users/1", `{"admin":false}`)
+	e.want(409, "delete_self", "DELETE", "/api/users/1", "")
+	e.want(409, "username_taken", "POST", "/api/users", `{"username":"Budi","password":"rahasia123"}`)
+	e.want(201, "", "POST", "/api/users", `{"username":"ani","password":"rahasia123"}`)
+	c := e.browser()
+	e.do(c, "POST", "/api/login", `{"username":"ani","password":"rahasia123"}`)
+	e.want(204, "", "PATCH", "/api/users/2", `{"password":"rahasia456"}`)
+	if got, _ := e.do(c, "GET", "/api/servers", ""); got != 401 {
+		t.Fatalf("still signed in after a password reset: %d", got)
+	}
+	e.want(204, "", "DELETE", "/api/users/2", "")
+	e.want(404, "no_such_user", "DELETE", "/api/users/2", "")
+}
+
+func TestActivityRecordsOnlySuccess(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	id := e.newServer()
+	e.want(204, "", "POST", "/api/servers/"+id+"/command", `{"command":"say hi"}`)
+	e.want(400, "bad_name", "PATCH", "/api/servers/"+id, `{"name":" "}`)
+	e.do(e.browser(), "POST", "/api/login", `{"username":"rahasia-salah-ketik","password":"x"}`)
+	list, err := e.p.Store.Activities(context.Background(), "", 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range list {
+		got = append(got, a.Username+" "+a.Action+" "+a.ServerName+" "+a.Detail)
+	}
+	want := []string{" login_failed  127.0.0.1", "budi command Survival say hi", "budi server_create Survival vanilla 26.4.1", "budi setup  127.0.0.1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
 	}
 }
 
