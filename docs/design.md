@@ -48,7 +48,9 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
 | `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, angka yang berganti |
 | `ui/Pager.svelte`, `ui/Address.svelte`, `ui/Cover.svelte` | Nomor halaman, alamat satu baris, dan gambar mod atau huruf depannya bila tidak ada gambar |
-| `ui/VersionDialog.svelte`, `lib/notes.ts` | Daftar versi satu mod, catatan perubahan, dan sakelar tahan versi |
+| `views/ModPage.svelte`, `ui/Gallery.svelte` | Halaman satu mod: deskripsi, galeri, dan versi |
+| `ui/Rich.svelte`, `lib/rich.ts`, `lib/links.ts` | Deskripsi dari situs mod yang sudah dibersihkan |
+| `ui/VersionDialog.svelte`, `ui/Notes.svelte`, `lib/notes.ts` | Daftar versi satu mod, catatan perubahan, dan sakelar tahan versi |
 | `ui/Players.svelte`, `lib/players.ts` | Pemain yang sedang bermain dan menu tindakannya, dipakai juga oleh nama di konsol |
 | `ui/Alerts.svelte` | Pemberitahuan webhook per server, mati sampai diisi |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
@@ -122,6 +124,9 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Popup | `Popup` untuk formulir yang dibuka sesekali. Judul dan tombol tutup tetap terlihat, isinya yang bergulir. Fokus awal ada di judul. Klik di luar tidak menutupnya supaya isian tidak hilang. |
 | Menu aksi | Panggil `openMenu()` atau `toggleMenu()`. Di daftar file, menu terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
 | Daftar versi | Baris pilihan setinggi 44 px. Baris terpilih memakai warna tinta penuh dengan potongan di sisi kanannya, tanpa bingkai atau tanda tambahan. Catatan perubahan tampil sebagai teks biasa, tidak pernah sebagai HTML. |
+| Halaman mod | Kepala halaman berupa satu bidang `--raised` dengan potongan falcon di kanan, berisi ikon, nama, dan satu aksi utama. `Segments` memilih Deskripsi, Galeri, atau Versi. Fakta dan tautan ada di kolom kanan, dan pindah ke bawah mulai lebar 900px. Kembali ke daftar mengembalikan pencarian dan posisi gulir. |
+| Tulisan orang luar | Tampilkan lewat `Rich`. Isinya dibangun ulang dari daftar elemen yang diizinkan, tanpa gaya, kelas, atau skrip bawaan. Jangan pernah memakai `{@html}`. Gambar dari situs lain lewat `/api/picture`. |
+| Galeri | Gambar 16:9 dalam kisi. Yang ditekan terbuka di `Dialog` `large` dengan latar hitam, dan panah kiri atau kanan berpindah gambar. |
 | Pilih banyak | Kotak centang hanya tampil saat tindakan bisa dijalankan. Tombol tindakan muncul di baris yang sama dengan *Pilih semua*. Kolom cari tampil bila isinya lebih dari delapan. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
 | Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |

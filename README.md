@@ -78,7 +78,7 @@ Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. 
 
 ## Mod, plugin, dan CurseForge
 
-Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Tombol **Versi** membuka semua versi beserta catatan perubahannya, dan bisa menahan satu mod supaya **Update semua** melewatinya. Sebagian pembuat mod melarang unduhan dari luar CurseForge; Falcon menampilkan tautannya supaya Anda bisa mengunduh sendiri.
+Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Nama mod membuka halamannya di dalam Falcon: deskripsi, galeri, dan versi yang cocok dengan server. Tombol **Versi** membuka semua versi beserta catatan perubahannya, dan bisa menahan satu mod supaya **Update semua** melewatinya. Sebagian pembuat mod melarang unduhan dari luar CurseForge; Falcon menampilkan tautannya supaya Anda bisa mengunduh sendiri.
 
 ## Bedrock
 
