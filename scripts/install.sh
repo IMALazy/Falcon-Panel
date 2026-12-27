@@ -29,7 +29,7 @@ main() {
 	fi
 	get "$FROM/$name" "$dir/falcon"
 	get "$FROM/checksums.txt" "$dir/checksums.txt"
-	want=$(awk -v n="$name" '$2 == n { print $1 }' "$dir/checksums.txt")
+	want=$(awk -v n="$name" '{ sub(/^[*]/, "", $2) } $2 == n { print $1 }' "$dir/checksums.txt")
 	have=$(sha256sum "$dir/falcon" | awk '{ print $1 }')
 	[ -n "$want" ] && [ "$want" = "$have" ] || fail "the download is damaged; try again"
 	chmod 755 "$dir/falcon"

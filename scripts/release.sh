@@ -21,4 +21,4 @@ build linux arm64 falcon-linux-arm64
 build windows amd64 falcon-windows-amd64.exe
 sed "s|@RELEASE@|$from|" scripts/install.sh > dist/install.sh
 sed "s|@RELEASE@|$from|" scripts/install.ps1 > dist/install.ps1
-(cd dist && sha256sum falcon-* > checksums.txt && cat checksums.txt)
+(cd dist && sha256sum falcon-* | tr -d "*" > checksums.txt && cat checksums.txt)

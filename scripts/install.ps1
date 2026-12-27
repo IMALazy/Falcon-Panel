@@ -16,7 +16,7 @@ $exe = Join-Path $dir "falcon.exe"
 Write-Host "Mengunduh Falcon / Downloading Falcon"
 Invoke-WebRequest -UseBasicParsing "$from/$name" -OutFile $exe
 Invoke-WebRequest -UseBasicParsing "$from/checksums.txt" -OutFile (Join-Path $dir "checksums.txt")
-$line = Get-Content (Join-Path $dir "checksums.txt") | Where-Object { ($_ -split '\s+')[1] -eq $name }
+$line = Get-Content (Join-Path $dir "checksums.txt") | Where-Object { ($_ -split '\s+')[1].TrimStart('*') -eq $name }
 $want = if ($line) { ($line -split '\s+')[0] } else { "" }
 if (-not $want -or (Get-FileHash $exe -Algorithm SHA256).Hash -ne $want) {
     Remove-Item -Recurse -Force $dir
