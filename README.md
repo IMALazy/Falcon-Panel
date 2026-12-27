@@ -1,135 +1,244 @@
-# Falcon Panel
+<p align="center">
+  <img src="docs/img/banner.png" alt="Falcon Panel" width="100%">
+</p>
 
-[English](README.en.md)
+<p align="center">
+  <b>Run Minecraft servers from your browser, without Docker or a web server to set up.</b><br>
+  One small program for Windows and Linux. It uses about 30 MB of RAM when idle.
+</p>
 
-Panel server Minecraft yang ringan untuk Windows dan Linux. Satu program, tanpa Docker atau web server terpisah, dengan pemakaian RAM sekitar 30 MB saat diam.
+<p align="center">
+  <a href="https://github.com/IMALazy/Falcon-Panel/releases/latest"><img src="https://img.shields.io/github/v/release/IMALazy/Falcon-Panel?style=flat-square&label=release&color=000000" alt="Latest release"></a>
+  <a href="https://github.com/IMALazy/Falcon-Panel/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/IMALazy/Falcon-Panel/test.yml?branch=main&style=flat-square&label=tests" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20Alpine-000000?style=flat-square" alt="Windows, Linux, Alpine">
+</p>
 
-- **Server:** Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock. Java diunduh otomatis.
-- **Mod, plugin, modpack** dari Modrinth dan CurseForge, lengkap dengan mod yang dibutuhkan dan pembaruannya.
-- **Harian:** konsol, file manager, backup, jadwal, SFTP, database MySQL.
-- **Tim:** sub-user dengan izin per server dan catatan aktivitas.
-- **Banyak mesin** dikelola dari satu panel.
-- Bahasa Indonesia dan Inggris.
+<p align="center">
+  <a href="#install">Install</a> &nbsp;&nbsp; <a href="#features">Features</a> &nbsp;&nbsp; <a href="#update">Update</a> &nbsp;&nbsp; <a href="#security">Security</a> &nbsp;&nbsp; <a href="#reference">Reference</a> &nbsp;&nbsp; <a href="README.id.md">Bahasa Indonesia</a>
+</p>
 
-## Memasang
+<p align="center">
+  <img src="site/img/console-en.webp" alt="The console of a running Paper server" width="92%">
+</p>
 
-**Windows** (64-bit): unduh `falcon-windows-amd64.exe` dari [halaman rilis](https://github.com/IMALazy/Falcon-Panel/releases/latest), klik dua kali, lalu setujui izin administrator. Browser terbuka sendiri untuk membuat akun admin.
+## Install
 
-Windows mungkin menampilkan peringatan SmartScreen karena programnya belum ditandatangani. Pilih *More info*, lalu *Run anyway*.
+### Windows
 
-**Linux** (dengan systemd: Ubuntu, Debian, Fedora, dan sejenisnya):
+Download [**falcon-windows-amd64.exe**](https://github.com/IMALazy/Falcon-Panel/releases/latest/download/falcon-windows-amd64.exe), double-click it, choose **Install Falcon**, and allow administrator rights. Your browser opens by itself.
 
-```
-curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
-```
+<details>
+<summary>Windows shows a warning</summary>
 
-**Alpine Linux** (dengan OpenRC), sebagai root:
+The program is not digitally signed yet, so SmartScreen may stop it. Choose *More info*, then *Run anyway*.
 
-```
-wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh
-```
+You can also install it from PowerShell:
 
-Di Alpine, Falcon berjalan sebagai service OpenRC:
-
-```
-rc-service falcon status      # juga: start, stop, restart
-rc-update del falcon          # jangan menyala otomatis; add untuk mengembalikan
-```
-
-Installer mencetak alamat panel dan kode setup. Cocok untuk prosesor x64 dan ARM64.
-
-Windows juga bisa lewat PowerShell: 
-
-```
+```powershell
 irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex
 ```
 
-**Memperbarui:** jalankan `falcon update` (di Linux dengan `sudo`). `falcon update --check` hanya mengecek apakah ada versi baru. Bisa juga jalankan installer versi baru dengan cara yang sama, lalu pilih **Perbarui** di menunya. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
+</details>
 
-**Menghapus:** pilih **Hapus Falcon** di menu yang sama, jalankan `falcon uninstall` (di Linux dengan `sudo`), atau lewat Pengaturan Windows. Dunia dan backup tetap disimpan kecuali Anda memintanya dihapus.
+### Ubuntu, Debian, Fedora
+
+```bash
+curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
+```
+
+### Alpine
+
+As root. It needs nothing but BusyBox and OpenRC.
+
+```bash
+wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh
+```
+
+The installer shows the panel's address and a setup code. Open the address, create your account, and make your first server.
+
+## Features
+
+Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English and Indonesian.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/img/icons/console.svg" width="28" alt=""><br><b>Live console</b><br>Commands are suggested as you type, mods and plugins included. Search and filter the output, and see players, CPU and RAM.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mods, plugins and modpacks</b><br>From Modrinth and CurseForge, already matched to your server's version, with everything they need.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>Files</b><br>Edit in the browser, upload in a queue, unpack zip and tar, open Minecraft's own data files, or connect over SFTP.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backups</b><br>The whole server, made while people play and restored with one button.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/img/icons/schedules.svg" width="28" alt=""><br><b>Schedules</b><br>Restart, back up or send a command at the time you choose.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/people.svg" width="28" alt=""><br><b>Friends and staff</b><br>An account for everyone, with permissions per server and a log of what was done.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/img/icons/machines.svg" width="28" alt=""><br><b>Several machines</b><br>Servers on other computers or a VPS, all in one panel.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/update.svg" width="28" alt=""><br><b>Easy upkeep</b><br>Java is downloaded for you, HTTPS sets itself up with your domain, and <code>falcon update</code> keeps Falcon current.</td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="50%"><img src="site/img/addons-en.webp" alt="Searching for plugins"></td>
+<td width="50%"><img src="site/img/files-en.webp" alt="The file manager"></td>
+</tr>
+<tr>
+<td align="center">Search for plugins and mods</td>
+<td align="center">Manage files</td>
+</tr>
+<tr>
+<td><img src="site/img/backups-en.webp" alt="The list of backups"></td>
+<td><img src="site/img/access-en.webp" alt="Permissions of one user"></td>
+</tr>
+<tr>
+<td align="center">Back up and restore</td>
+<td align="center">Decide what friends may do</td>
+</tr>
+</table>
+
+## Update
+
+| Command | What it does |
+|---|---|
+| `falcon update` | Installs the newest version, if there is one |
+| `falcon update --check` | Only says whether there is one |
+| `falcon reset-password USERNAME` | Gives a user a new password |
+| `falcon uninstall` | Removes Falcon. Your worlds stay unless you ask for them to be deleted |
+
+On Linux, put `sudo` in front. Worlds are saved before Falcon stops, and the panel's database is copied before it is changed. Versions before 1.3.1 do not know `falcon update` yet: run the installer once and choose **Update**.
+
+## Security
+
+> [!WARNING]
+> Mods and plugins are programs. Whoever may install them, change files or change settings can control Falcon's account on that machine, including the panel's data. Give those permissions only to people you trust. **Falcon is not suited for renting servers to strangers.**
+
+- Falcon runs under an account of its own, without administrator rights.
+- Without a domain, passwords travel unencrypted. Before you open the panel to the internet, enter a domain that points to the machine on the **Machines** page. Falcon then gets a certificate from Let's Encrypt and renews it.
+
+## Reference
+
+<details>
+<summary><b>Ports</b></summary>
+
+| Port | For |
+|---|---|
+| 8080 | The panel, and other machines that join |
+| 80, 443 | HTTPS, if you use a domain |
+| 2022 | SFTP |
+| 25565-25665 TCP | Java servers |
+| 19132-19232 TCP and UDP | Bedrock servers |
+
+If another program uses 8080 or 2022, the installer picks the next free port. It offers to open these in the computer's firewall. On a home network, forward the ports you use in the router; on a VPS, open them at your provider.
+
+</details>
+
+<details>
+<summary><b>Where things are</b></summary>
 
 | | Windows | Linux |
 |---|---|---|
 | Program | `C:\Program Files\Falcon` | `/usr/local/bin/falcon` |
-| Dunia, backup, akun | `C:\ProgramData\Falcon` | `/var/lib/falcon` |
-| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon`; Alpine: `/var/lib/falcon/falcon.log` |
+| Worlds, backups, accounts | `C:\ProgramData\Falcon` | `/var/lib/falcon` |
+| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon` |
 
-Lupa password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: terminal sebagai administrator).
+On Alpine the log is `/var/lib/falcon/falcon.log`.
 
-## Port
+</details>
 
-| Port | Untuk |
-|---|---|
-| 8080 | Panel, dan mesin lain yang bergabung |
-| 80, 443 | HTTPS, bila memakai domain |
-| 2022 | SFTP |
-| 25565-25665 TCP | Server Java |
-| 19132-19232 TCP dan UDP | Server Bedrock |
+<details>
+<summary><b>The service on Linux</b></summary>
 
-Kalau 8080 atau 2022 sudah dipakai program lain, installer memilih port berikutnya yang bebas. Installer juga menawarkan membuka semuanya di firewall komputer. Di jaringan rumah, port yang dipakai juga perlu diteruskan di router.
+| | systemd | Alpine (OpenRC) |
+|---|---|---|
+| State | `systemctl status falcon` | `rc-service falcon status` |
+| Restart | `systemctl restart falcon` | `rc-service falcon restart` |
+| Do not start with the machine | `systemctl disable falcon` | `rc-update del falcon` |
 
-## HTTPS
+</details>
 
-Di halaman **Mesin**, isi domain yang sudah mengarah ke mesin panel. Sertifikat dari Let's Encrypt dipasang dan diperbarui otomatis. Tanpa ini, password terkirim tanpa enkripsi, jadi jangan buka panel ke internet dulu.
+<details>
+<summary><b>Several machines</b></summary>
 
-## Banyak mesin
+On the **Machines** page, make a join code and run its command on the new machine. That machine contacts the panel over an encrypted connection, so no port has to be opened for the panel there. If the panel is off, servers on other machines keep running. Players connect straight to the machine their server is on.
 
-Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. Mesin itu yang menghubungi panel lewat sambungan terenkripsi, jadi tidak perlu membuka port untuk panel di sana. Kalau panel mati, server di mesin lain tetap berjalan. Pemain terhubung langsung ke mesin tempat server berjalan.
+</details>
 
-## Mod, plugin, dan CurseForge
+<details>
+<summary><b>Mods and plugins</b></summary>
 
-Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Nama mod membuka halamannya di dalam Falcon: deskripsi, galeri, dan versi yang cocok dengan server. Tombol **Versi** membuka semua versi beserta catatan perubahannya, dan bisa menahan satu mod supaya **Update semua** melewatinya. Sebagian pembuat mod melarang unduhan dari luar CurseForge; Falcon menampilkan tautannya supaya Anda bisa mengunduh sendiri.
+A mod's name opens its page inside Falcon: the description, pictures, and the versions that fit the server. **Other versions** lists every version with what changed in it, and can hold a mod so that **Update all** skips it.
 
-## Bedrock
+</details>
 
-Butuh prosesor Intel atau AMD; di Linux tidak jalan di Alpine. Bila server ada di balik router, isi **Alamat IP publik** di Pengaturan, dan teruskan portnya untuk TCP dan UDP.
+<details>
+<summary><b>CurseForge</b></summary>
 
-## Pemberitahuan
+Modrinth works right away. CurseForge needs a free API key from https://console.curseforge.com, which an admin enters in the Mods tab. Some authors do not allow downloads outside CurseForge; Falcon shows the links so you can download those yourself.
 
-Opsional dan mati sejak awal. Isi alamat webhook di Pengaturan server, lalu Falcon mengirim pesan ke sana saat server itu berhenti mendadak. Webhook Discord langsung bisa dipakai; layanan lain menerima JSON dengan kolom `event`, `server`, `text`, `reason`, `detail`, `restarting`, dan `at`. Alamatnya harus https dan berada di internet umum.
+</details>
 
-## Backup
+<details>
+<summary><b>Bedrock</b></summary>
 
-Backup berisi seluruh folder server dan bisa dibuat saat server berjalan. Letaknya di disk yang sama dengan server, jadi unduh sesekali ke tempat lain. Isi database MySQL tidak ikut. Menghapus server ikut menghapus backup dan database-nya.
+Needs an Intel or AMD processor, and does not run on Alpine. If the server is behind a router, fill in **Public IP address** in its settings, and forward its port for both TCP and UDP.
 
-## Keamanan
+</details>
 
-- Mod dan plugin adalah program. Izin "Pasang mod dan plugin", "Ubah file", dan "Ubah pengaturan" praktis memberi kendali atas akun service Falcon di mesin itu, termasuk data panel. Berikan hanya kepada orang yang Anda percaya. **Falcon tidak cocok untuk menyewakan server kepada orang asing.**
-- Service berjalan dengan akun khusus tanpa hak administrator.
+<details>
+<summary><b>Crash alerts</b></summary>
 
-## Menjalankan tanpa memasang
+Optional, and off until you fill in a webhook address in the server's settings. Falcon then sends a message there when that server stops unexpectedly. A Discord webhook works as it is; other services receive JSON with `event`, `server`, `text`, `reason`, `detail`, `restarting` and `at`. The address must use https and be on the public internet.
 
-```
-falcon                              # panel di port 8080, data di ./falcon-data
+</details>
+
+<details>
+<summary><b>Backups</b></summary>
+
+A backup holds the whole server folder. It is on the same disk as the server, so download one elsewhere now and then. MySQL databases are not included. Deleting a server deletes its backups and databases too.
+
+</details>
+
+<details>
+<summary><b>Running without installing</b></summary>
+
+```bash
+falcon                              # panel on port 8080, data in ./falcon-data
 falcon --data DIR --listen :9000
 falcon --sftp off
-falcon node join KODE               # jadikan mesin ini node, tanpa service
+falcon node join CODE               # make this machine part of another panel
 ```
 
-Hentikan dengan Ctrl+C. Semua dunia disimpan dulu.
+Stop it with Ctrl+C. All worlds are saved first.
 
-## Mengembangkan
+</details>
 
-Butuh Go 1.27+ dan Node.js 22+.
+## Development
 
-```
+Needs Go 1.27 and Node.js 22 or newer.
+
+```bash
 cd web && npm ci && npm run build && cd ..
 go test ./...
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/falcon
-sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel      # semua paket rilis ke dist/, tanpa mengunggah
+go build -o bin/ ./cmd/falcon
 ```
 
-| Folder | Isi |
+| Folder | What is in it |
 |---|---|
-| `cmd/falcon` | Program utama dan installer |
-| `internal/panel` | API, login, izin, jadwal, SFTP, database |
-| `internal/node` | Proses server, file, backup |
-| `internal/software`, `internal/addons` | Versi server; mod, plugin, modpack |
-| `internal/tunnel` | Sambungan panel ke mesin lain |
-| `internal/service`, `internal/https` | Service Windows, systemd, dan OpenRC; sertifikat |
-| `web` | Tampilan (Svelte) |
-| `site` | Web perkenalan, HTML biasa tanpa build |
+| `cmd/falcon` | The program, its installer and updater |
+| `internal/panel` | API, sign-in, permissions, schedules, SFTP, databases |
+| `internal/node` | Server processes, files, backups |
+| `internal/software`, `internal/addons` | Server versions; mods, plugins, modpacks |
+| `internal/tunnel` | The connection between the panel and other machines |
+| `internal/service`, `internal/https` | Windows, systemd and OpenRC services; certificates |
+| `web` | The interface, in Svelte. Its rules are in [docs/design.md](docs/design.md), in Indonesian |
+| `site` | The introduction website, plain HTML |
 
-Rancangan dan hasil uji tiap fase ada di [docs/superpowers](docs/superpowers).
+Found a bug or have an idea? [Open an issue](https://github.com/IMALazy/Falcon-Panel/issues). Pull requests are welcome.
 
-Falcon tidak berafiliasi dengan Mojang atau Microsoft. Membuat server berarti menyetujui [EULA Minecraft](https://aka.ms/MinecraftEULA).
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the people who make Falcon, and how to join them.
+
+---
+
+<sub>Falcon is not affiliated with Mojang or Microsoft. Creating a server means accepting the <a href="https://aka.ms/MinecraftEULA">Minecraft EULA</a>.</sub>
