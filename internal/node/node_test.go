@@ -112,6 +112,12 @@ func fakeServer() {
 	}
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
+		if text, ok := fakeHelp[in.Text()]; ok {
+			for _, l := range strings.Split(text, "\n") {
+				fmt.Println("[12:00:03] [Server thread/INFO]: " + l)
+			}
+			continue
+		}
 		fmt.Println("got " + in.Text())
 		switch {
 		case in.Text() == "save-all flush" && mode != "nosave":

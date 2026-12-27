@@ -122,6 +122,8 @@ type instance struct {
 	hashMu sync.Mutex
 	hashes map[string]described
 
+	help help
+
 	reap sync.Once
 }
 
@@ -596,6 +598,9 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 	p, err := proc.Start(program, args, i.dir, env, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
+		if i.hear(line) {
+			return
+		}
 		i.feed.line("", line)
 		for _, h := range hints {
 			if i.reason == "" && strings.Contains(line, h.text) {

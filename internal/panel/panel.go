@@ -139,6 +139,7 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/pack", onServer, useAddons, "pack", p.installPack},
 		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
 		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
+		{"GET /api/servers/{id}/commands", onServer, sendCommands, "", p.pass("commands")},
 		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},
 
 		{"GET /api/servers/{id}/files", onServer, readFiles, "", p.pass("files")},
