@@ -10,7 +10,12 @@ const texts: Record<Lang, Record<Key, string>> = { id, en };
 function initial(): Lang {
   const saved = localStorage.getItem("falcon.lang");
   if (saved === "id" || saved === "en") return saved;
-  return navigator.language.toLowerCase().startsWith("id") ? "id" : "en";
+  // The first language of this device that Falcon speaks.
+  for (const l of navigator.languages) {
+    const short = l.slice(0, 2).toLowerCase();
+    if (short === "id" || short === "en") return short;
+  }
+  return "en";
 }
 
 let current = $state<Lang>(initial());
@@ -49,4 +54,12 @@ export function duration(ms: number): string {
   if (m < 60) return unit(m, "minute");
   if (m < 1440) return `${unit(Math.floor(m / 60), "hour")} ${unit(m % 60, "minute")}`;
   return `${unit(Math.floor(m / 1440), "day")} ${unit(Math.floor(m / 60) % 24, "hour")}`;
+}
+
+export function ago(ms: number): string {
+  const f = new Intl.RelativeTimeFormat(current, { numeric: "always" });
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return f.format(-s, "second");
+  if (s < 3600) return f.format(-Math.floor(s / 60), "minute");
+  return f.format(-Math.floor(s / 3600), "hour");
 }

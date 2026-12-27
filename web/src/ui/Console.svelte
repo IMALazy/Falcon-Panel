@@ -4,8 +4,12 @@
   import { notify } from "../lib/app.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
   import type { Line } from "../lib/live.svelte";
+  import Search from "./Search.svelte";
+  import Select from "./Select.svelte";
+  import { found, level, passes, pieces, step, type Level } from "../lib/logs";
 
-  let { id, lines, running, starting, canSend }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean } = $props();
+  // full is the address of the whole log file, if the person may read files.
+  let { id, lines, running, starting, canSend, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; full: string } = $props();
 
   let box: HTMLDivElement;
   let follow = $state(true);
@@ -13,8 +17,57 @@
   const past: string[] = [];
   let at = 0;
 
+  // The search only looks at what is loaded, and is forgotten when closed.
+  let finding = $state(false);
+  let query = $state("");
+  let only = $state<Level>("all");
+  let current = $state<number | null>(null); // the chosen line
+  let field = $state.raw<HTMLInputElement>();
+  let opener = $state.raw<HTMLButtonElement>();
+
+  const shown = $derived(only === "all" ? lines : lines.filter((l) => passes(l, only)));
+  const hits = $derived(finding && query ? shown.filter((l) => found(show(l), query)).map((l) => l.n) : []);
+  const position = $derived(current === null ? 0 : hits.indexOf(current) + 1);
+
+  async function choose(n: number | null) {
+    current = n;
+    if (n === null) return;
+    follow = false;
+    await tick();
+    const el = box.querySelector<HTMLElement>(`[data-n="${n}"]`);
+    if (el) box.scrollTo(0, el.offsetTop - box.offsetTop - (box.clientHeight - el.offsetHeight) / 2);
+  }
+
+  async function find() {
+    finding = true;
+    await tick();
+    field?.focus();
+  }
+
+  async function close() {
+    finding = false;
+    query = "";
+    only = "all";
+    current = null;
+    await tick();
+    opener?.focus();
+  }
+
+  function keys(e: KeyboardEvent) {
+    if (e.key === "Escape") close();
+    else if (e.key === "Enter" && e.target === field) choose(step(hits, current, e.shiftKey ? -1 : 1));
+    else return;
+    e.preventDefault();
+  }
+
+  function latest() {
+    current = null;
+    follow = true;
+    box.scrollTo(0, box.scrollHeight);
+  }
+
   $effect(() => {
-    void lines;
+    void shown;
     if (follow) tick().then(() => box?.scrollTo(0, box.scrollHeight));
   });
 
@@ -23,7 +76,7 @@
   let size = "";
   const measure = () => `${box.clientWidth}x${box.clientHeight}`;
   function onscroll() {
-    if (measure() === size) follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    if (measure() === size && !position) follow = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   }
   onMount(() => {
     const watch = new ResizeObserver(() => {
@@ -33,12 +86,6 @@
     watch.observe(box);
     return () => watch.disconnect();
   });
-
-  function level(l: Line): string {
-    if (l.k) return l.k;
-    if (/[/ ](ERROR|FATAL|SEVERE)\]|^\s+at |^Caused by|Exception/.test(l.s)) return "error";
-    return /[/ ]WARN(ING)?\]/.test(l.s) ? "warn" : "";
-  }
 
   const show = (l: Line) => (l.k === "sys" && has("sys." + l.s) ? t(("sys." + l.s) as Key) : l.s);
 
@@ -51,6 +98,7 @@
       if (past.at(-1) !== command) past.push(command);
       at = past.length;
       text = "";
+      current = null;
       follow = true;
     } catch (e) {
       notify(explain(e), true);
@@ -66,16 +114,41 @@
 </script>
 
 <section class="console" aria-label={t("console.label")}>
+  {#if finding}
+    <!-- Not a form, so Enter here can never send a command. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div class="bar" role="search" onkeydown={keys}>
+      <div class="what"><Search bind:field label={t("console.find_label")} bind:value={query} oninput={() => choose(hits.at(-1) ?? null)} /></div>
+      <Select
+        label={t("console.level")}
+        bind:value={only}
+        options={[
+          { value: "all", label: t("console.level_all") },
+          { value: "warn", label: t("console.level_warn") },
+          { value: "error", label: t("console.level_error") },
+        ]}
+      />
+      <button class="tool" disabled={!hits.length} onclick={() => choose(step(hits, current, -1))}>{t("console.previous")}</button>
+      <button class="tool" disabled={!hits.length} onclick={() => choose(step(hits, current, 1))}>{t("console.next")}</button>
+      <button class="tool" onclick={close}>{t("app.close")}</button>
+      <p class="num">
+        {#if query}{hits.length ? t("console.position", { at: position || "–", total: hits.length }) : t("console.no_match")}{/if}
+        {#if full}<a href={full}>{t("console.full")}</a>{/if}
+      </p>
+    </div>
+  {:else}
+    <button class="tool find" bind:this={opener} onclick={find}>{t("console.find")}</button>
+  {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="out mono" bind:this={box} {onscroll} role="log" aria-live="off" tabindex="0">
-    {#each lines as l (l.n)}
-      <div class={level(l)}>{show(l)}</div>
+    {#each shown as l (l.n)}
+      <div class={[level(l), { now: position && l.n === current }]} data-n={l.n}>{#if finding && query}{#each pieces(show(l), query) as p, i (i)}{#if i % 2}<mark>{p}</mark>{:else}{p}{/if}{/each}{:else}{show(l)}{/if}</div>
     {:else}
-      <div class="none">{t("console.empty")}</div>
+      <div class="none">{t(lines.length ? "console.none_left" : "console.empty")}</div>
     {/each}
   </div>
   {#if !follow}
-    <button class="latest" onclick={() => ((follow = true), box.scrollTo(0, box.scrollHeight))}>{t("console.latest")}</button>
+    <button class="latest" onclick={latest}>{t("console.latest")}</button>
   {/if}
   {#if canSend}<form onsubmit={send}>
     <input
@@ -95,10 +168,19 @@
 </section>
 
 <style>
+  /* Black in both themes, and so is every control inside it. */
   .console {
+    --bg: #000;
+    --raised: #262626;
+    --line: #3a3a3a;
+    --field: #777;
+    --ink: #fff;
+    --soft: #a3a3a3;
+    --on-ink: #000;
+    color-scheme: dark;
     position: relative;
-    display: grid;
-    grid-template-rows: 1fr auto;
+    display: flex;
+    flex-direction: column;
     /* Leaves room for the header, so the command box stays on screen. */
     height: max(22rem, calc(100dvh - 19rem));
     background: #000;
@@ -108,13 +190,16 @@
     overflow: hidden;
   }
   .out {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
     padding: 0.9rem 1rem;
     font-size: 0.8125rem;
     line-height: 1.55;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    color-scheme: dark;
   }
   .out:focus-visible {
     outline: 2px solid #fff;
@@ -146,6 +231,72 @@
   .none {
     color: #a3a3a3;
   }
+  mark {
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .now {
+    background: #333;
+  }
+  .now mark {
+    background: #fff;
+    color: #000;
+    text-decoration: none;
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border-bottom: 1px solid #3a3a3a;
+    font-size: 0.875rem;
+  }
+  .what {
+    flex: 1 1 12rem;
+  }
+  .tool {
+    min-height: 44px;
+    padding: 0 0.8rem;
+    border: 1px solid #777;
+    border-radius: 6px;
+    background: #000;
+    color: #fff;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .tool:hover:not(:disabled) {
+    background: var(--raised);
+  }
+  .tool:active:not(:disabled) {
+    background: #fff;
+    color: #000;
+  }
+  .tool:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .bar p {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    padding: 0 0.25rem;
+  }
+  .bar a {
+    margin-left: auto;
+  }
+  .find {
+    position: absolute;
+    top: 0.5rem;
+    right: 1.25rem;
+  }
   form {
     display: flex;
     gap: 0;
@@ -162,9 +313,10 @@
     font-size: 0.9rem;
     padding: 0 1rem;
   }
-  form input:focus-visible {
+  form input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
     outline: 2px solid #fff;
     outline-offset: -3px;
+    filter: none;
   }
   form input::placeholder {
     color: #a3a3a3;

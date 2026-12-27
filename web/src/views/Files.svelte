@@ -3,7 +3,14 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import Check from "../ui/Check.svelte";
+  import Conflict from "../ui/Conflict.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
   import Editor from "../ui/Editor.svelte";
+  import Empty from "../ui/Empty.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Menu, { type Item } from "../ui/Menu.svelte";
+  import Progress from "../ui/Progress.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
 
@@ -34,7 +41,14 @@
   let over = $state(false);
   let chooser = $state.raw<HTMLInputElement>();
 
-  let doc = $state.raw<{ path: string; text: string; mtime: string } | null>(null);
+  interface Text {
+    text: string;
+    mtime: string;
+  }
+  let doc = $state.raw<(Text & { path: string }) | null>(null);
+  let opened = $state(0); // counts loads, as the editor only reads its text once
+  // The server's version, while someone decides between it and their own.
+  let conflict = $state.raw<(Text & { again: boolean }) | null>(null);
   let draft = $state("");
   const dirty = $derived(doc !== null && draft !== doc.text);
 
@@ -58,22 +72,33 @@
   $effect(() => {
     const path = file ? join(file) : "";
     doc = null;
+    conflict = null;
     if (path) openFile(path);
   });
 
+  async function read(path: string): Promise<Text> {
+    const res = await fetch(`/api${base}/file?${new URLSearchParams({ path })}`);
+    if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
+    if (Number(res.headers.get("Content-Length")) > MAX_EDIT) throw new Error("size");
+    const raw = new Uint8Array(await res.arrayBuffer());
+    if (raw.includes(0)) throw new Error("binary");
+    // Refuse rather than damage a file in another encoding.
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+    return { text, mtime: res.headers.get("X-Modified") ?? "" };
+  }
+
+  function use(path: string, now: Text) {
+    doc = { path, text: now.text, mtime: now.mtime };
+    draft = now.text;
+    opened++;
+  }
+
   async function openFile(path: string) {
     try {
-      const res = await fetch(`/api${base}/file?${new URLSearchParams({ path })}`);
-      if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error ?? "internal");
-      if (Number(res.headers.get("Content-Length")) > MAX_EDIT) throw new Error("size");
-      const raw = new Uint8Array(await res.arrayBuffer());
-      if (raw.includes(0)) throw new Error("binary");
-      // Refuse rather than damage a file in another encoding.
-      const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
-      if (path !== join(file)) return;
-      doc = { path, text, mtime: res.headers.get("X-Modified") ?? "" };
-      draft = text;
+      const now = await read(path);
+      if (path === join(file)) use(path, now);
     } catch (e) {
+      if (path !== join(file)) return;
       notify(e instanceof ApiError ? explain(e) : t("files.not_text"), true);
       go(link(dir));
     }
@@ -87,24 +112,54 @@
     return data as Entry;
   }
 
-  async function save(force = false) {
+  // save only ever replaces the version the person has seen: the one they
+  // opened, or the one they compared theirs with.
+  async function save(how?: Record<string, string>) {
     if (!doc || !canWrite || busy) return;
+    const { path } = doc;
     const text = draft;
+    const again = conflict !== null;
     busy = true;
     try {
-      const f = await put(doc.path, text, force ? { overwrite: "1" } : { mtime: doc.mtime });
-      doc = { ...doc, text, mtime: String(f.mtime) };
+      const f = await put(path, text, how ?? { mtime: doc.mtime });
+      if (doc?.path === path) doc = { path, text, mtime: String(f.mtime) };
+      conflict = null;
       notify(running ? `${t("files.saved")}. ${t("files.running_hint")}` : t("files.saved"));
       load(dir);
     } catch (e) {
-      if (e instanceof ApiError && e.code === "file_changed") {
-        busy = false;
-        if ((await ask({ title: t("files.changed_title"), body: t("files.changed_body"), action: t("files.save_anyway"), danger: true })) !== null) await save(true);
-        return;
-      }
-      notify(explain(e), true);
+      if (e instanceof ApiError && e.code === "file_changed") await review(path, text, again);
+      else notify(explain(e), true);
     }
     busy = false;
+  }
+
+  // review fetches what is on the server now and shows it beside the draft.
+  async function review(path: string, text: string, again: boolean) {
+    try {
+      const now = await read(path);
+      if (doc?.path !== path) return;
+      // Someone may have made the very same change.
+      if (now.text === text) {
+        doc = { path, ...now };
+        conflict = null;
+        notify(t("files.saved"));
+      } else conflict = { ...now, again };
+    } catch (e) {
+      if (doc?.path !== path) return;
+      conflict = null;
+      if (!(e instanceof ApiError)) notify(t("files.changed_unreadable"), true);
+      else if (e.code !== "file_not_found") notify(explain(e), true);
+      else if ((await ask({ title: t("files.gone_title"), body: t("files.gone_body"), action: t("files.gone_save") })) !== null) {
+        busy = false;
+        await save({}); // refused if the name is in use again
+      }
+    }
+  }
+
+  async function loadTheirs() {
+    if (!conflict || (await ask({ title: t("files.load_title"), body: t("files.load_body"), action: t("files.load_theirs"), danger: true })) === null) return;
+    if (doc && conflict) use(doc.path, conflict);
+    conflict = null;
   }
 
   $effect(() => {
@@ -125,6 +180,28 @@
     }
     busy = false;
     await load(dir);
+  }
+
+  // unzip asks before it replaces anything: the server lists what is in the
+  // way and changes nothing until told to go on.
+  async function unzip(name: string, overwrite = false) {
+    const folder = dir;
+    let taken: string[] | null = null;
+    busy = true;
+    try {
+      await api("POST", `${base}/files`, { op: "unzip", path: folder, names: [name], ...(overwrite && { overwrite }) });
+      notify(t("files.done"));
+      picked = [];
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "archive_overlaps") taken = e.detail.split("\n");
+      else notify(explain(e), true);
+    }
+    busy = false;
+    if (!taken) return load(dir);
+    const [count, ...names] = taken;
+    const rest = Number(count) - names.length;
+    const links = [...names, ...(rest > 0 ? [t("files.overlaps_more", { n: rest })] : [])].map((label) => ({ label, href: "" }));
+    if ((await ask({ title: t("files.overlaps_title", { n: count }), body: t("files.overlaps_body"), links, action: t("files.overlaps_yes"), danger: true })) !== null && folder === dir) await unzip(name, true);
   }
 
   async function newFolder() {
@@ -149,19 +226,19 @@
     if (to && to !== name) await change("rename", { path: join(name), to: to.trim() });
   }
 
-  async function move() {
+  async function move(names: string[]) {
     const to = await ask({ title: t("files.move"), action: t("files.move"), input: { label: t("files.move_to"), value: dir, hint: t("files.move_hint"), optional: true } });
-    if (to !== null) await change("move", { names: picked, to });
+    if (to !== null) await change("move", { names, to });
   }
 
-  async function zip() {
-    const to = await ask({ title: t("files.zip"), action: t("files.zip"), input: { label: t("files.zip_name"), value: `${picked.length === 1 ? picked[0] : crumbs.at(-1)?.name || server.name}.zip` } });
-    if (to) await change("zip", { names: picked, to: to.trim() });
+  async function zip(names: string[]) {
+    const to = await ask({ title: t("files.zip"), action: t("files.zip"), input: { label: t("files.zip_name"), value: `${names.length === 1 ? names[0] : crumbs.at(-1)?.name || server.name}.zip` } });
+    if (to) await change("zip", { names, to: to.trim() });
   }
 
-  async function remove() {
-    const title = picked.length === 1 ? t("files.delete_one", { name: picked[0] }) : t("files.delete_title", { n: picked.length });
-    if ((await ask({ title, body: t("files.delete_body"), action: t("files.delete"), danger: true })) !== null) await change("delete", { names: picked });
+  async function remove(names: string[]) {
+    const title = names.length === 1 ? t("files.delete_one", { name: names[0] }) : t("files.delete_title", { n: names.length });
+    if ((await ask({ title, body: t("files.delete_body"), action: t("files.delete"), danger: true })) !== null) await change("delete", { names });
   }
 
   // XMLHttpRequest, because fetch cannot report upload progress.
@@ -178,7 +255,7 @@
   }
 
   async function uploadAll(files: Iterable<File>) {
-    let n = 0;
+    const sent: string[] = [];
     for (const f of files) {
       upload = { name: f.name, done: 0, total: f.size };
       try {
@@ -188,15 +265,16 @@
         const node = await api<{ disk_free: number }>("GET", `${base}/node`);
         if (f.size > node.disk_free) throw new ApiError("disk_full");
         await send(f, exists ? { overwrite: "1" } : {});
-        n++;
+        sent.push(f.name);
       } catch (e) {
         notify(`${f.name}: ${explain(e)}`, true);
         break;
       }
     }
     upload = null;
-    if (n) notify(t("files.uploaded", { n }));
+    if (sent.length) notify(t("files.uploaded", { n: sent.length }));
     await load(dir);
+    if (sent.length === 1 && isArchive(sent[0]) && (await ask({ title: t("files.unzip_title", { name: sent[0] }), body: t("files.unzip_body"), action: t("files.unzip"), cancel: t("files.unzip_later") })) !== null) await unzip(sent[0]);
   }
 
   function drop(e: DragEvent) {
@@ -206,7 +284,42 @@
   }
 
   const one = $derived(picked.length === 1 ? list?.find((e) => e.name === picked[0]) : undefined);
-  const archive = $derived(!!one && !one.dir && /\.(zip|tar\.gz|tgz)$/i.test(one.name));
+  const isArchive = (name: string) => /\.(zip|tar|tar\.gz|tgz)$/i.test(name);
+  const archive = $derived(!!one && !one.dir && isArchive(one.name));
+
+  // The menu is about names: one row, or everything picked when that row is.
+  let menu = $state.raw<{ names: string[]; items: Item[]; x: number; y: number; above?: number; back?: HTMLElement } | null>(null);
+
+  function openMenu(e: Entry, x: number, y: number, back?: HTMLElement, above?: number) {
+    const names = picked.includes(e.name) ? [...picked] : [e.name];
+    const single = names.length === 1;
+    const items: Item[] = [];
+    if (single) items.push({ label: t("files.open"), run: () => go(e.dir ? link(join(e.name)) : link(dir, e.name)) }, { label: t("files.download"), href: href(e) });
+    if (canWrite && !busy) {
+      if (single) items.push({ label: t("files.rename"), run: () => rename(e.name) });
+      if (single && !e.dir && isArchive(e.name)) items.push({ label: t("files.unzip"), run: () => unzip(e.name) });
+      items.push({ label: t("files.move"), run: () => move(names) }, { label: t("files.zip"), run: () => zip(names) }, { label: t("files.delete"), run: () => remove(names), danger: true });
+    }
+    if (items.length) menu = { names, items, x, y, above, back };
+  }
+
+  // A right click, a long press or the menu key. With Shift the browser's own
+  // menu still opens.
+  function context(ev: MouseEvent) {
+    if (ev.shiftKey || !(ev.target instanceof Element)) return;
+    const line = ev.target.closest<HTMLElement>("tr[data-name]");
+    const e = line && list?.find((x) => x.name === line.dataset.name);
+    if (e) {
+      ev.preventDefault();
+      openMenu(e, ev.clientX, ev.clientY, line.querySelector<HTMLElement>(".more") ?? undefined);
+    } else if (canWrite && !ev.target.closest("a, button, thead")) {
+      ev.preventDefault();
+      const items: Item[] = [{ label: t("files.new_folder"), run: newFolder }, { label: t("files.new_file"), run: newFile }];
+      if (!upload) items.unshift({ label: t("files.upload"), run: () => chooser?.click() });
+      menu = { names: [], items, x: ev.clientX, y: ev.clientY };
+    }
+  }
+
   const href = (e: Entry) => `/api${base}/${e.dir ? "zip" : "file"}?${new URLSearchParams({ path: join(e.name) })}`;
 </script>
 
@@ -229,11 +342,14 @@
       <button class="button" onclick={() => go(link(dir))}>{t("files.back")}</button>
     </div>
     {#if doc}
-      {#key doc.path}<Editor name={file} text={doc.text} readonly={!canWrite} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
+      {#key opened}<Editor name={file} text={doc.text} readonly={!canWrite} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
     {:else}
-      <p role="status">{t("app.loading")}</p>
+      <Loading />
     {/if}
   </div>
+  {#if conflict}
+    <Conflict name={file} theirs={conflict.text} mine={draft} again={conflict.again} {busy} onsave={() => conflict && save({ mtime: conflict.mtime })} onload={loadTheirs} onclose={() => (conflict = null)} />
+  {/if}
 {:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -246,6 +362,7 @@
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false;
     }}
     ondrop={drop}
+    oncontextmenu={context}
   >
     <div class="tools row">
       {#if picked.length}
@@ -253,10 +370,10 @@
         {#if one}<a class="button small-button" href={href(one)} download>{t("files.download")}</a>{/if}
         {#if canWrite}
           {#if one}<button class="button small-button" disabled={busy} onclick={() => rename(one.name)}>{t("files.rename")}</button>{/if}
-          {#if archive}<button class="button small-button" disabled={busy} onclick={() => change("unzip", { names: picked })}>{t("files.unzip")}</button>{/if}
-          <button class="button small-button" disabled={busy} onclick={move}>{t("files.move")}</button>
-          <button class="button small-button" disabled={busy} onclick={zip}>{t("files.zip")}</button>
-          <button class="button small-button danger" disabled={busy} onclick={remove}>{t("files.delete")}</button>
+          {#if archive}<button class="button small-button" disabled={busy} onclick={() => unzip(picked[0])}>{t("files.unzip")}</button>{/if}
+          <button class="button small-button" disabled={busy} onclick={() => move(picked)}>{t("files.move")}</button>
+          <button class="button small-button" disabled={busy} onclick={() => zip(picked)}>{t("files.zip")}</button>
+          <button class="button small-button danger" disabled={busy} onclick={() => remove(picked)}>{t("files.delete")}</button>
         {/if}
       {:else if canWrite}
         <button class="button main small-button" disabled={!!upload} onclick={() => chooser?.click()}>{t("files.upload")}</button>
@@ -269,8 +386,7 @@
 
     {#if upload}
       <div class="note" role="status">
-        <progress max={upload.total || 1} value={upload.done}></progress>
-        <p class="small num">{t("files.uploading", { name: upload.name })} {bytes(upload.done)} / {bytes(upload.total)}</p>
+        <Progress value={upload} label={t("files.uploading", { name: upload.name })} />
       </div>
     {:else if over}
       <p class="note">{t("files.drop")}</p>
@@ -278,21 +394,22 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     {#if list?.length === 0}
-      <p class="soft">{t("files.empty")}</p>
+      <Empty title={t("files.empty")} about={canWrite ? t("files.empty_about") : ""} />
     {:else if list}
       <table>
         <thead>
           <tr>
-            <th><input type="checkbox" aria-label={t("files.select_all")} checked={picked.length === list.length} onchange={(e) => (picked = e.currentTarget.checked ? list!.map((x) => x.name) : [])} /></th>
+            <th><Check label={t("files.select_all")} checked={picked.length === list.length} some={picked.length > 0 && picked.length < list.length} onchange={(on) => (picked = on ? list!.map((x) => x.name) : [])} /></th>
             <th>{t("files.name")}</th>
             <th class="size">{t("files.size")}</th>
             <th class="date">{t("files.modified")}</th>
+            <td></td>
           </tr>
         </thead>
         <tbody>
           {#each list as e (e.name)}
-            <tr class={{ on: picked.includes(e.name) }}>
-              <td><input type="checkbox" value={e.name} bind:group={picked} aria-label={t("files.select", { name: e.name })} /></td>
+            <tr class={{ on: picked.includes(e.name) || menu?.names.includes(e.name) }} data-name={e.name}>
+              <td><Check label={t("files.select", { name: e.name })} checked={picked.includes(e.name)} onchange={(on) => (picked = on ? [...picked, e.name] : picked.filter((x) => x !== e.name))} /></td>
               <td class="name">
                 <svg viewBox="0 0 20 20" width="20" aria-hidden="true">
                   {#if e.dir}<path fill="currentColor" d="M1 4h6l2 2h10v11H1z" />{:else}<path fill="none" stroke="currentColor" stroke-width="1.5" d="M4 1.8h8l4 4v12.4H4z M12 1.8v4h4" />{/if}
@@ -301,17 +418,29 @@
               </td>
               <td class="size num">{e.dir ? "" : bytes(e.size)}</td>
               <td class="date num">{when(e.mtime)}</td>
+              <td class="act">
+                <button
+                  class="more"
+                  type="button"
+                  aria-label={t("files.actions", { name: e.name })}
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.names.includes(e.name) ?? false}
+                  onclick={(ev) => {
+                    const r = ev.currentTarget.getBoundingClientRect();
+                    openMenu(e, r.right - 200, r.bottom + 4, ev.currentTarget, r.top - 4);
+                  }}><svg viewBox="0 0 20 20" width="20" aria-hidden="true"><path fill="currentColor" d="M2.8 8h4l-1 4h-4zM8.8 8h4l-1 4h-4zM14.8 8h4l-1 4h-4z" /></svg></button>
+              </td>
             </tr>
           {/each}
         </tbody>
       </table>
     {:else if !error}
-      <p role="status">{t("app.loading")}</p>
+      <Loading />
     {/if}
   </div>
+  {#key menu}{#if menu}<Menu label={menu.names.length === 1 ? t("files.actions", { name: menu.names[0] }) : menu.names.length ? t("files.selected", { n: menu.names.length }) : t("files.menu")} items={menu.items} x={menu.x} y={menu.y} above={menu.above} back={menu.back} onclose={() => (menu = null)} />{/if}{/key}
   {#if session.sftp}
-    <details>
-      <summary>{t("sftp.title")}</summary>
+    <div class="sftp"><Disclosure title={t("sftp.title")}>
       <p class="soft">{t("sftp.lead")}</p>
       <dl>
         <dt>{t("sftp.host")}</dt>
@@ -321,17 +450,13 @@
         <dt>{t("field.username")}</dt>
         <dd class="mono">{session.user?.username}.{server.id}</dd>
       </dl>
-    </details>
+    </Disclosure></div>
   {/if}
 {/if}
 
 <style>
-  details {
+  .sftp {
     margin-top: 1.75rem;
-  }
-  summary {
-    font-weight: 650;
-    cursor: pointer;
   }
   dl {
     display: grid;
@@ -352,6 +477,14 @@
     margin-bottom: 1rem;
     overflow-wrap: anywhere;
   }
+  @media (pointer: coarse), (max-width: 820px) {
+    .crumbs {
+      margin: -0.6rem 0 0.4rem;
+    }
+    .crumbs > :global(*) {
+      padding: 0.6rem 0;
+    }
+  }
   .drop {
     display: grid;
     gap: 1rem;
@@ -364,10 +497,6 @@
   }
   .tools {
     min-height: 40px;
-  }
-  progress {
-    width: 100%;
-    accent-color: var(--busy-fill);
   }
   table {
     width: 100%;
@@ -387,11 +516,10 @@
   td:first-child {
     width: 34px;
   }
-  td input,
-  th input {
-    display: block;
-    margin: 0;
+  tr {
+    transition: background var(--quick);
   }
+  tbody tr:hover,
   tr.on {
     background: var(--raised);
   }
@@ -412,8 +540,25 @@
     white-space: nowrap;
     color: var(--soft);
   }
-  .date {
-    padding-right: 0;
+  .act {
+    width: 44px;
+    padding: 0;
+  }
+  .more {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--soft);
+    cursor: pointer;
+  }
+  .more:hover,
+  .more[aria-expanded="true"] {
+    background: var(--line);
+    color: var(--ink);
   }
   @media (max-width: 640px) {
     .date {

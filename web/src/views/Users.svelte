@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
   import { api, explain } from "../lib/api";
   import { notify, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Field from "../ui/Field.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Password from "../ui/Password.svelte";
+  import Switch from "../ui/Switch.svelte";
 
   interface User {
     id: number;
@@ -75,20 +81,13 @@
   {#if adding}
     <form class="narrow" onsubmit={add} autocomplete="off">
       <h2>{t("users.add")}</h2>
-      <div class="field">
-        <label for="u-name">{t("field.username")}</label>
+      <Field id="u-name" label={t("field.username")} hint={t("field.username_hint")}>
         <input id="u-name" bind:value={username} required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" />
-        <p class="hint">{t("field.username_hint")}</p>
-      </div>
-      <div class="field">
-        <label for="u-pass">{t("field.password")}</label>
-        <input id="u-pass" type="password" bind:value={password} required minlength="8" maxlength="256" autocomplete="new-password" />
-        <p class="hint">{t("field.password_hint")}</p>
-      </div>
-      <label class="check">
-        <input type="checkbox" bind:checked={admin} />
-        <span>{t("users.admin")}<br /><span class="soft small">{t("users.admin_hint")}</span></span>
-      </label>
+      </Field>
+      <Field id="u-pass" label={t("field.password")} hint={t("field.password_hint")}>
+        <Password id="u-pass" bind:value={password} required minlength={8} maxlength={256} autocomplete="new-password" />
+      </Field>
+      <Switch bind:checked={admin}>{t("users.admin")}<br /><span class="soft small">{t("users.admin_hint")}</span></Switch>
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
       <div class="row">
         <button class="button main">{t("users.add")}</button>
@@ -101,7 +100,7 @@
     <ul class="rows">
       {#each list as u (u.id)}
         {const me = $derived(u.username === session.user?.username)}
-        <li>
+        <li transition:row animate:flip={shift}>
           <div>
             <strong>{u.username}</strong>{#if me}&nbsp;<span class="soft">({t("users.you")})</span>{/if}
             <p class="small soft">{t(u.admin ? "users.admin" : "users.member")}</p>
@@ -116,5 +115,7 @@
         </li>
       {/each}
     </ul>
+  {:else if !error}
+    <Loading />
   {/if}
 </div>

@@ -28,6 +28,9 @@ export function go(path: string) {
 
 export const session = $state<{ user: User | null; setup: boolean; sftp: number }>({ user: null, setup: false, sftp: 0 });
 
+// The server whose page is open, for the title of the window.
+export const opened = $state({ name: "" });
+
 export const toast = $state({ text: "", bad: false });
 let timer = 0;
 export function notify(text: string, bad = false) {

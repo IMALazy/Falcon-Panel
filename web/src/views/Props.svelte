@@ -3,6 +3,11 @@
   import { api, explain, type Server } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
+  import Field from "../ui/Field.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import NumberInput from "../ui/NumberInput.svelte";
+  import Select from "../ui/Select.svelte";
+  import Switch from "../ui/Switch.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
 
@@ -74,27 +79,20 @@
   </div>
   {#each shown as f (f.key)}
     {#if f.type === "bool"}
-      <label class="check">
-        <input type="checkbox" checked={values[f.key] === "true"} onchange={(e) => (values[f.key] = String(e.currentTarget.checked))} />
-        <span>{t(`props.${f.key}`)}{#if hint(f.key)}<br /><span class="soft small">{hint(f.key)}</span>{/if}</span>
-      </label>
+      <Switch checked={values[f.key] === "true"} onchange={(on) => (values[f.key] = String(on))}>{t(`props.${f.key}`)}{#if hint(f.key)}<br /><span class="soft small">{hint(f.key)}</span>{/if}</Switch>
     {:else}
-      <div class="field">
-        <label for="p-{f.key}">{t(`props.${f.key}`)}</label>
+      <Field id="p-{f.key}" label={t(`props.${f.key}`)} hint={hint(f.key)}>
         {#if f.type === "select"}
-          <select id="p-{f.key}" bind:value={values[f.key]}>
-            {#if !(f.options as readonly string[]).includes(saved[f.key])}<option value={saved[f.key]}>{saved[f.key]}</option>{/if}
-            {#each f.options as o (o)}<option value={o}>{t(`props.${o}`)}</option>{/each}
-          </select>
+          <Select id="p-{f.key}" bind:value={values[f.key]} options={[...((f.options as readonly string[]).includes(saved[f.key]) ? [] : [{ value: saved[f.key], label: saved[f.key] }]), ...f.options.map((o) => ({ value: o as string, label: t(`props.${o}`) }))]} />
         {:else if f.type === "number"}
-          <input id="p-{f.key}" type="number" required min={f.min} max={f.max} bind:value={values[f.key]} />
+          <NumberInput id="p-{f.key}" required min={f.min} max={f.max} bind:value={() => values[f.key], (v) => (values[f.key] = v === null ? "" : String(v))} />
         {:else}
           <input id="p-{f.key}" bind:value={values[f.key]} />
         {/if}
-        {#if hint(f.key)}<p class="hint">{hint(f.key)}</p>{/if}
-      </div>
+      </Field>
     {/if}
   {/each}
+  {#if !ready && !error}<Loading />{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if shown.length}<button class="button" disabled={busy}>{t("props.save")}</button>{/if}
 </form>

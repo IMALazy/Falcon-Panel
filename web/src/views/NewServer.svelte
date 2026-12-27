@@ -4,9 +4,15 @@
   import { go } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { withPack } from "../lib/pack";
+  import Check from "../ui/Check.svelte";
+  import Choices from "../ui/Choices.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
+  import Field from "../ui/Field.svelte";
   import type { Project } from "../ui/Finder.svelte";
   import Memory from "../ui/Memory.svelte";
+  import NumberInput from "../ui/NumberInput.svelte";
   import PackPicker from "../ui/PackPicker.svelte";
+  import Select from "../ui/Select.svelte";
   import VersionPicker from "../ui/VersionPicker.svelte";
 
   let name = $state(t("new.name_default"));
@@ -38,8 +44,8 @@
   });
 
   // Modpacks are hungrier than plain servers.
-  function suggest() {
-    if (total) memory = Math.max(memory, Math.min(6144, Math.floor(total / 2 / 512) * 512));
+  function suggest(what: string) {
+    if (what === "pack" && total) memory = Math.max(memory, Math.min(6144, Math.floor(total / 2 / 512) * 512));
   }
   $effect(() => {
     if (project && !named) name = project.title.slice(0, 50);
@@ -68,70 +74,37 @@
 <div class="page">
   <form class="narrow" onsubmit={submit}>
     <h1>{t("new.title")}</h1>
-    <fieldset>
-      <legend class="label">{t("new.start")}</legend>
-      <label class="check"><input type="radio" name="from" value="empty" bind:group={from} /> <span>{t("new.empty")}<br /><span class="soft small">{t("new.empty_about")}</span></span></label>
-      <label class="check"><input type="radio" name="from" value="pack" bind:group={from} onchange={suggest} /> <span>{t("new.pack")}<br /><span class="soft small">{t("new.pack_about")}</span></span></label>
-    </fieldset>
+    <Choices
+      label={t("new.start")}
+      bind:value={from}
+      onchange={suggest}
+      options={[
+        { value: "empty", label: t("new.empty"), about: t("new.empty_about") },
+        { value: "pack", label: t("new.pack"), about: t("new.pack_about") },
+      ]}
+    />
     {#if from === "pack"}
       <PackPicker bind:project bind:file />
     {:else}
       <VersionPicker bind:kind bind:version />
     {/if}
-    <div class="field">
-      <label for="name">{t("new.name")}</label>
-      <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" aria-describedby="name-hint" />
-      <p class="hint" id="name-hint">{t("new.name_hint")}</p>
-    </div>
+    <Field id="name" label={t("new.name")} hint={t("new.name_hint")}>
+      <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" />
+    </Field>
     {#if machines.length > 1}
-      <div class="field">
-        <label for="machine">{t("new.machine")}</label>
-        <select id="machine" bind:value={machine}>
-          {#each machines as m (m.id)}<option value={m.id} disabled={!m.online}>{m.online ? m.name : t("new.machine_off", { name: m.name })}</option>{/each}
-        </select>
-      </div>
+      <Field id="machine" label={t("new.machine")}>
+        <Select id="machine" bind:value={machine} options={machines.map((m) => ({ value: m.id, label: m.online ? m.name : t("new.machine_off", { name: m.name }), disabled: !m.online }))} />
+      </Field>
     {/if}
     {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
     {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
-    <details>
-      <summary>{t("new.advanced")}</summary>
-      <div class="field">
-        <label for="port">{t("new.port")}</label>
-        <input id="port" type="number" min="1024" max="65535" bind:value={port} aria-describedby="port-hint" />
-        <p class="hint" id="port-hint">{t("new.port_hint")}</p>
-      </div>
-    </details>
-    <label class="check">
-      <input type="checkbox" bind:checked={eula} required />
-      <span>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</span>
-    </label>
+    <Disclosure title={t("new.advanced")}>
+      <Field id="port" label={t("new.port")} hint={t("new.port_hint")}>
+        <NumberInput id="port" min={1024} max={65535} bind:value={() => port, (v) => (port = v === null ? null : Number(v))} />
+      </Field>
+    </Disclosure>
+    <Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
   </form>
 </div>
-
-<style>
-  fieldset {
-    display: grid;
-    gap: 0.8rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend {
-    padding: 0 0 0.5rem;
-  }
-  input[type="radio"] {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    margin: 3px 0 0;
-  }
-  summary {
-    font-weight: 650;
-    cursor: pointer;
-  }
-  details .field {
-    margin-top: 1rem;
-  }
-</style>

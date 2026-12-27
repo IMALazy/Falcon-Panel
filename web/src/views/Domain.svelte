@@ -4,6 +4,8 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
+  import Check from "../ui/Check.svelte";
+  import Field from "../ui/Field.svelte";
 
   interface Status {
     domain: string;
@@ -61,14 +63,10 @@
         <li>{t("domain.need_dns")}</li>
         <li>{t("domain.need_ports")}</li>
       </ul>
-      <div class="field">
-        <label for="domain">{t("domain.name")}</label>
+      <Field id="domain" label={t("domain.name")}>
         <input id="domain" bind:value={domain} required placeholder="panel.example.com" autocapitalize="none" spellcheck="false" />
-      </div>
-      <label class="check">
-        <input type="checkbox" bind:checked={agree} required />
-        <span>{t("domain.agree_before")} <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{t("domain.agree_link")}</a>.</span>
-      </label>
+      </Field>
+      <Check bind:checked={agree} required>{t("domain.agree_before")} <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{t("domain.agree_link")}</a>.</Check>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row">
         <button class="button main">{t("domain.save")}</button>

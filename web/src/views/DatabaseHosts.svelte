@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
   import { api, explain, type DatabaseHost } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Field from "../ui/Field.svelte";
+  import Password from "../ui/Password.svelte";
 
   let list = $state.raw<DatabaseHost[] | null>(null);
   let form = $state<{ id: number; name: string; address: string; public_address: string; username: string; password: string } | null>(null);
@@ -55,30 +59,21 @@
   </div>
   {#if form}
     <form class="narrow" onsubmit={save}>
-      <div class="field">
-        <label for="h-name">{t("sched.name")}</label>
+      <Field id="h-name" label={t("sched.name")}>
         <input id="h-name" bind:value={form.name} required maxlength="50" />
-      </div>
-      <div class="field">
-        <label for="h-address">{t("dbhost.address")}</label>
+      </Field>
+      <Field id="h-address" label={t("dbhost.address")} hint={t("dbhost.address_hint")}>
         <input id="h-address" bind:value={form.address} required autocapitalize="none" spellcheck="false" />
-        <p class="hint">{t("dbhost.address_hint")}</p>
-      </div>
-      <div class="field">
-        <label for="h-public">{t("dbhost.public")}</label>
+      </Field>
+      <Field id="h-public" label={t("dbhost.public")} hint={t("dbhost.public_hint")}>
         <input id="h-public" bind:value={form.public_address} autocapitalize="none" spellcheck="false" />
-        <p class="hint">{t("dbhost.public_hint")}</p>
-      </div>
-      <div class="field">
-        <label for="h-user">{t("field.username")}</label>
+      </Field>
+      <Field id="h-user" label={t("field.username")} hint={t("dbhost.user_hint")}>
         <input id="h-user" bind:value={form.username} required autocomplete="off" autocapitalize="none" spellcheck="false" />
-        <p class="hint">{t("dbhost.user_hint")}</p>
-      </div>
-      <div class="field">
-        <label for="h-pass">{t("field.password")}</label>
-        <input id="h-pass" type="password" bind:value={form.password} autocomplete="new-password" />
-        {#if form.id}<p class="hint">{t("dbhost.password_keep")}</p>{/if}
-      </div>
+      </Field>
+      <Field id="h-pass" label={t("field.password")} hint={form.id ? t("dbhost.password_keep") : ""}>
+        <Password id="h-pass" bind:value={form.password} autocomplete="new-password" />
+      </Field>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row">
         <button class="button main" disabled={busy}>{t("dbhost.save")}</button>
@@ -89,7 +84,7 @@
     {#if list?.length}
       <ul class="rows">
         {#each list as h (h.id)}
-          <li>
+          <li transition:row animate:flip={shift}>
             <div>
               <strong>{h.name}</strong>
               <p class="small soft">{h.username}, {h.address}</p>

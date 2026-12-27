@@ -34,8 +34,8 @@
     align-items: center;
     gap: 1rem;
     padding: 1rem;
-    background: var(--raised);
-    border-left: 6px solid var(--ink);
+    padding-left: 3.4rem;
+    background: linear-gradient(105deg, var(--ink) 1.7rem, var(--raised) calc(1.7rem + 1px));
   }
   .chosen > div {
     flex: 1;

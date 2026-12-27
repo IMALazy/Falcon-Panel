@@ -1,10 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
   import { address, api, explain, kindName, type NodeInfo, type Server } from "../lib/api";
   import { session } from "../lib/app.svelte";
+  import { matches } from "../lib/filter";
   import { bytes, t } from "../lib/i18n.svelte";
   import { power, tone } from "../ui/power";
+  import Loading from "../ui/Loading.svelte";
   import Progress from "../ui/Progress.svelte";
+  import Search from "../ui/Search.svelte";
+  import Tone from "../ui/Tone.svelte";
 
   let servers = $state.raw<Server[] | null>(null);
   let node = $state.raw<NodeInfo | null>(null);
@@ -21,6 +27,11 @@
 
   const several = $derived(new Set(servers?.map((s) => s.node)).size > 1);
 
+  // A short list is quicker to read than to search.
+  const LONG = 8;
+  let query = $state("");
+  const shown = $derived(servers?.filter((s) => matches(query, s.name, several ? s.node_name : "")) ?? []);
+
   onMount(() => {
     refresh();
     const timer = setInterval(() => document.hidden || refresh(), 3000);
@@ -36,6 +47,7 @@
 <div class="page">
   <div class="top">
     <h1>{t("app.servers")}</h1>
+    {#if servers && (servers.length >= LONG || query)}<div class="find"><Search label={t("list.search")} bind:value={query} /></div>{/if}
     {#if session.user?.admin && servers?.length}<a class="button main" href="#/new">{t("list.create")}</a>{/if}
   </div>
 
@@ -48,10 +60,13 @@
       {#if session.user?.admin}<a class="button main" href="#/new">{t("list.create")}</a>{/if}
     </div>
   {:else if servers}
+    {#if !shown.length}
+      <p class="none" role="status">{t("list.no_match")} <button class="link" onclick={() => (query = "")}>{t("list.clear")}</button></p>
+    {/if}
     <ul>
-      {#each servers as s (s.id)}
-        <li data-tone={tone(s.status?.state)}>
-          <span class="feather" aria-hidden="true"></span>
+      {#each shown as s (s.id)}
+        <li data-tone={tone(s.status?.state)} transition:row animate:flip={shift}>
+          <span class="feather"><Tone tone={tone(s.status?.state)} /></span>
           <div class="who">
             <a href="#/server/{s.id}">{s.name}</a>
             <p class="soft small">{kindName(s.kind)} {s.version}</p>
@@ -82,7 +97,7 @@
       {/each}
     </ul>
   {:else if !error}
-    <p role="status">{t("app.loading")}</p>
+    <Loading />
   {/if}
 
   {#if node && servers?.length && !several}
@@ -103,6 +118,13 @@
     gap: 1rem;
     margin-bottom: 1.5rem;
   }
+  .top .find {
+    flex: 0 1 20rem;
+    margin-left: auto;
+  }
+  .none {
+    margin-bottom: 1rem;
+  }
   ul {
     display: grid;
     gap: 0.75rem;
@@ -111,7 +133,6 @@
     list-style: none;
   }
   li {
-    --tone: var(--off-fill);
     --word: var(--soft);
     position: relative;
     display: grid;
@@ -124,22 +145,18 @@
     border-radius: 0 6px 6px 0;
   }
   li[data-tone="run"] {
-    --tone: var(--run-fill);
     --word: var(--run);
   }
   li[data-tone="busy"] {
-    --tone: var(--busy-fill);
     --word: var(--busy);
   }
   li[data-tone="bad"] {
-    --tone: var(--bad-fill);
     --word: var(--bad);
   }
   .feather {
+    position: relative;
     align-self: stretch;
-    background: var(--tone);
     clip-path: polygon(0 0, 100% 0, 45% 100%, 0 100%);
-    transition: background 0.3s;
   }
   .who a {
     font-size: 1.25rem;
@@ -185,6 +202,10 @@
     margin-top: 1.5rem;
   }
   @media (max-width: 820px) {
+    .top .find {
+      flex: 1 0 100%;
+      order: 1;
+    }
     li {
       grid-template-columns: 34px minmax(0, 1fr) auto;
       padding: 0 1rem 0 0;

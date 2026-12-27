@@ -1,9 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, explain, type DatabaseHost, type Server } from "../lib/api";
-  import { copy, notify } from "../lib/app.svelte";
+  import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { flip } from "svelte/animate";
+  import { row, shift } from "../lib/motion";
+  import Copy from "../ui/Copy.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Select from "../ui/Select.svelte";
+  import Field from "../ui/Field.svelte";
 
   let { server }: { server: Server } = $props();
 
@@ -72,11 +78,12 @@
 
 <div class="stack">
   <p class="soft">{t("db.lead")}</p>
+  {#if !list && !error}<Loading />{/if}
   {#if list?.length}
     <ul class="rows">
       {#each list as d (d.id)}
         {const open = $derived(shown.includes(d.id))}
-        <li>
+        <li transition:row animate:flip={shift}>
           <dl>
             <dt>{t("db.host")}</dt>
             <dd class="mono">{d.host}</dd>
@@ -88,7 +95,7 @@
             <dd>
               <span class="mono">{open ? d.password : "••••••••••••"}</span>
               <button class="link small" onclick={() => (shown = open ? shown.filter((x) => x !== d.id) : [...shown, d.id])}>{t(open ? "db.hide" : "db.show")}</button>
-              <button class="link small" onclick={async () => (await copy(d.password)) && notify(t("app.copied_text"))}>{t("app.copy")}</button>
+              <Copy text={d.password} class="link small" />
             </dd>
           </dl>
           <div class="row">
@@ -107,16 +114,13 @@
     <form class="narrow" onsubmit={create}>
       <h2>{t("db.create")}</h2>
       {#if hosts.length > 1}
-        <div class="field">
-          <label for="d-host">{t("dbhost.title")}</label>
-          <select id="d-host" bind:value={host}>{#each hosts as h (h.id)}<option value={h.id}>{h.name}</option>{/each}</select>
-        </div>
+        <Field id="d-host" label={t("dbhost.title")}>
+          <Select id="d-host" bind:value={host} options={hosts.map((h) => ({ value: h.id, label: h.name }))} />
+        </Field>
       {/if}
-      <div class="field">
-        <label for="d-name">{t("db.name")}</label>
+      <Field id="d-name" label={t("db.name")} hint={t("db.name_hint")}>
         <input id="d-name" bind:value={name} required maxlength="24" autocapitalize="none" spellcheck="false" />
-        <p class="hint">{t("db.name_hint")}</p>
-      </div>
+      </Field>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <button class="button">{t("db.create")}</button>
     </form>
