@@ -223,7 +223,7 @@ go build -o bin/ ./cmd/falcon
 
 Menemukan masalah atau punya ide? [Buat issue](https://github.com/IMALazy/Falcon-Panel/issues). Pull request dipersilakan.
 
-Terima kasih kepada [@Zivalez](https://github.com/Zivalez) dan [semua kontributor](https://github.com/IMALazy/Falcon-Panel/graphs/contributors).
+Lihat [CONTRIBUTORS.md](CONTRIBUTORS.md) untuk orang-orang yang membuat Falcon dan cara ikut membantu (dalam bahasa Inggris).
 
 ---
 
