@@ -59,7 +59,9 @@ func copyProgram(to string) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp, to)
+		if err = os.Rename(tmp, to); err != nil && aside(to) == nil {
+			err = os.Rename(tmp, to)
+		}
 	}
 	if err != nil {
 		os.Remove(tmp)

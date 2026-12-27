@@ -77,6 +77,9 @@ func ready() error {
 // Elevated says whether this program may change the system.
 func Elevated() bool { return os.Geteuid() == 0 }
 
+// aside is for Windows; elsewhere a running program can be replaced.
+func aside(string) error { return ErrUnsupported }
+
 func Installed() bool { _, err := os.Stat(unitFile); return err == nil }
 
 func Install(o Options) error {
@@ -88,7 +91,8 @@ func Install(o Options) error {
 			return err
 		}
 	}
-	if Installed() {
+	old := Installed()
+	if old {
 		o.Say("stopping")
 		if err := run("systemctl", "stop", "falcon"); err != nil {
 			return err
@@ -96,6 +100,9 @@ func Install(o Options) error {
 	}
 	o.Say("copying")
 	if err := copyProgram(Program); err != nil {
+		if old {
+			run("systemctl", "start", "falcon") // better the old version than none
+		}
 		return err
 	}
 	if p, err := exec.LookPath("restorecon"); err == nil {

@@ -201,7 +201,8 @@ func install(o options) error {
 	if !node {
 		list = at.open()
 	}
-	if service.FirewallActive() && confirm(o, say("firewall")) {
+	// The answer was given when Falcon was installed.
+	if !o.updating && service.FirewallActive() && confirm(o, say("firewall")) {
 		console.step(say("opening"))
 		err := service.OpenPorts(list)
 		console.stop(err == nil)
@@ -243,7 +244,9 @@ func install(o options) error {
 	if code != "" {
 		fmt.Println("\n"+say("code"), code)
 	}
-	openBrowser(link("localhost"))
+	if !o.updating {
+		openBrowser(link("localhost"))
+	}
 	return nil
 }
 

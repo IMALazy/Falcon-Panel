@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/term"
@@ -22,6 +23,7 @@ type screen struct {
 
 	mu   sync.Mutex
 	text string        // the step going on, or ""
+	more atomic.Value  // what is added to it, such as how far it is
 	halt chan struct{} // ends its animation
 	idle chan struct{} // closed when it has ended
 }
@@ -159,11 +161,12 @@ func (s *screen) step(text string) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.more.Store("")
 	s.text, s.halt, s.idle = text, make(chan struct{}), make(chan struct{})
 	go func(halt, idle chan struct{}) {
 		defer close(idle)
 		for i := 0; ; i++ {
-			fmt.Printf("%s  %c %s", clear, `|/-\`[i%4], text)
+			fmt.Printf("%s  %c %s%s", clear, `|/-\`[i%4], text, s.more.Load())
 			select {
 			case <-halt:
 				return
@@ -172,6 +175,9 @@ func (s *screen) step(text string) {
 		}
 	}(s.halt, s.idle)
 }
+
+// note adds to the step going on.
+func (s *screen) note(text string) { s.more.Store(text) }
 
 // stop ends the step going on, if there is one.
 func (s *screen) stop(ok bool) {

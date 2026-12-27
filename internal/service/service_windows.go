@@ -112,6 +112,9 @@ func Install(o Options) error {
 	}
 	o.Say("copying")
 	if err := copyProgram(Program); err != nil {
+		if s != nil {
+			s.Start() // better the old version than none
+		}
 		return err
 	}
 	if s == nil {
@@ -260,14 +263,23 @@ func Uninstall(say func(string)) error {
 
 // removeProgram deletes the installed program, which may be the one running.
 // Windows does not allow that, but it can be moved and deleted later.
+// aside moves a program that is running out of the way: Windows allows that,
+// but not to delete or replace it. The next start of Windows deletes it.
+func aside(program string) error {
+	old := filepath.Join(os.TempDir(), "falcon-removed-"+strconv.Itoa(os.Getpid())+".exe")
+	if err := os.Rename(program, old); err != nil {
+		return err
+	}
+	if p, err := windows.UTF16PtrFromString(old); err == nil {
+		windows.MoveFileEx(p, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
+	}
+	return nil
+}
+
 func removeProgram() error {
 	if err := os.Remove(Program); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		old := filepath.Join(os.TempDir(), "falcon-removed-"+strconv.Itoa(os.Getpid())+".exe")
-		if err := os.Rename(Program, old); err != nil {
+		if err := aside(Program); err != nil {
 			return err
-		}
-		if p, err := windows.UTF16PtrFromString(old); err == nil {
-			windows.MoveFileEx(p, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT)
 		}
 	}
 	os.Remove(folder) // only if empty

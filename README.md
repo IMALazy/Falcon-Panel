@@ -31,7 +31,7 @@ Windows juga bisa lewat PowerShell:
 irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex
 ```
 
-**Memperbarui:** jalankan installer versi baru dengan cara yang sama, lalu pilih **Perbarui** di menunya. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
+**Memperbarui:** jalankan `falcon update` (di Linux dengan `sudo`). `falcon update --check` hanya mengecek apakah ada versi baru. Bisa juga jalankan installer versi baru dengan cara yang sama, lalu pilih **Perbarui** di menunya. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
 
 **Menghapus:** pilih **Hapus Falcon** di menu yang sama, jalankan `falcon uninstall` (di Linux dengan `sudo`), atau lewat Pengaturan Windows. Dunia dan backup tetap disimpan kecuali Anda memintanya dihapus.
 

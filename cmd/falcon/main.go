@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
@@ -43,6 +44,8 @@ const usage = `Falcon Panel
   falcon install                                install, update or remove the service, with a menu
   falcon install --yes                          install or update without questions
   falcon install --join CODE                    the same, as a machine of another panel
+  falcon update                                 install the newest version, if there is one
+  falcon update --check                         only say whether there is one
   falcon uninstall                              remove the service, keep the worlds
   falcon node join CODE [--data DIR]            add this machine to a panel
   falcon node [--data DIR]                      run a machine that has joined
@@ -55,6 +58,8 @@ type options struct {
 	join               string
 	yes, pause, purge  bool
 	chosen             bool // the person has picked from the menu already
+	check              bool // only look for a new version
+	updating           bool // "falcon update" runs this
 }
 
 func main() {
@@ -78,6 +83,8 @@ func main() {
 	fs.BoolVar(&o.pause, "pause", false, "")
 	fs.BoolVar(&o.purge, "delete-data", false, "")
 	fs.BoolVar(&o.chosen, "chosen", false, "")
+	fs.BoolVar(&o.check, "check", false, "")
+	fs.BoolVar(&o.updating, "updating", false, "")
 	// Flags may come before or after the other words.
 	var words []string
 	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
@@ -92,6 +99,8 @@ func main() {
 		err = running(o, func(ctx context.Context) error { return nodeCommand(ctx, o.folder(), words) })
 	case "install":
 		err = install(o)
+	case "update":
+		err = update(o)
 	case "uninstall":
 		err = uninstall(o)
 	case "reset-password":
@@ -112,7 +121,8 @@ func main() {
 	if errors.Is(err, errElsewhere) {
 		return
 	}
-	if err != nil {
+	var said *exec.ExitError // the other program has told what went wrong
+	if err != nil && !errors.As(err, &said) {
 		fmt.Fprintln(os.Stderr, "falcon:", err)
 	}
 	if o.pause {

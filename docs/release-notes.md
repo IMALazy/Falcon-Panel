@@ -1,16 +1,10 @@
-Sebagian besar rilis ini dibuat oleh [@Zivalez](https://github.com/Zivalez) di [#1](https://github.com/IMALazy/Falcon-Panel/pull/1). Terima kasih!
-
 **Yang baru**
 
-- Mengekstrak arsip bertanya dulu bila ada file yang akan ditimpa, dan menampilkan daftarnya. File `.tar` biasa juga bisa.
-- Bila file berubah di server saat Anda mengeditnya, perbedaannya ditampilkan per baris sebelum Anda memilih versi mana yang disimpan.
-- Memperbarui mod menampilkan rencananya dulu: versi yang berubah, yang ditambahkan, dan yang dilewati beserta alasannya.
-- Bisa membuat backup keadaan sekarang sebelum memulihkan backup lama.
-- Konsol bisa dicari dan disaring, dengan daftar aktivitas terbaru di sampingnya.
-- Daftar server bisa dicari bila ada 8 server atau lebih.
-- Pilihan, sakelar, dan isian memakai gaya hitam putih Falcon yang seragam.
+- `falcon update` memperbarui Falcon langsung dari terminal, tanpa mengunduh installer. Di Linux: `sudo falcon update`.
+- `falcon update --check` hanya mengecek apakah ada versi baru.
+- Bila pembaruan gagal saat menyalin program, versi lama menyala lagi.
 
-**Memperbarui:** jalankan installer versi ini dan pilih **Perbarui**. Dunia dan akun tetap ada.
+**Memperbarui ke versi ini** masih lewat installer: jalankan lalu pilih **Perbarui**. Setelah itu cukup `falcon update`. Dunia dan akun tetap ada.
 
 Windows: unduh `falcon-windows-amd64.exe` dan klik dua kali. Linux:
 
@@ -20,4 +14,4 @@ curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/inst
 
 ---
 
-**New,** mostly by @Zivalez: extracting asks before it replaces files, edit conflicts are shown line by line, mod updates show a plan first, a backup can be made before restoring another, the console can be searched and filtered, and all controls share one style.
+**New:** `falcon update` installs the newest version from a terminal, and `falcon update --check` only looks for one. To get this version, run the installer once and choose **Update**.

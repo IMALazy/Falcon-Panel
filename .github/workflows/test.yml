@@ -44,6 +44,21 @@ jobs:
           test "$(ps -o user= -C falcon | sort -u)" = falcon
           (sleep 2; printf '\r'; sleep 40) | sudo script -qec "./new install" /dev/null
           answers | grep '"version":"9.9.9"'
+          # From the program itself, with the newest release on a server of our own.
+          mkdir files && cp new files/falcon-linux-amd64 && (cd files && sha256sum falcon-* > checksums.txt)
+          go build -ldflags "-X main.version=0.0.2 -X main.release=http://127.0.0.1:8900/latest/download" -o middle ./cmd/falcon
+          python3 scripts/fake-release.py 8900 9.9.9 files & sleep 2
+          sudo ./middle install --yes
+          answers | grep '"version":"0.0.2"'
+          falcon update --check | grep 9.9.9
+          if falcon update --yes; then echo "updated without rights"; exit 1; fi
+          sed -i 's/^..../0000/' files/checksums.txt
+          if sudo falcon update --yes; then echo "a damaged download was accepted"; exit 1; fi
+          answers | grep '"version":"0.0.2"'
+          (cd files && sha256sum falcon-* > checksums.txt)
+          sudo falcon update --yes
+          answers | grep '"version":"9.9.9"'
+          test ! -e /usr/local/bin/falcon-update
           sudo falcon uninstall --yes
           sudo test -e /var/lib/falcon/falcon.db
           sudo ./new install --yes
@@ -72,6 +87,21 @@ jobs:
           Check 0.0.1
           ./new.exe install --yes
           Check 9.9.9
+          # From the program itself, with the newest release on a server of our own.
+          mkdir files | Out-Null
+          Copy-Item new.exe files/falcon-windows-amd64.exe
+          "$((Get-FileHash new.exe).Hash.ToLower())  falcon-windows-amd64.exe" | Set-Content files/checksums.txt
+          go build -ldflags "-X main.version=0.0.2 -X main.release=http://127.0.0.1:8900/latest/download" -o middle.exe ./cmd/falcon
+          Start-Process python "scripts/fake-release.py 8900 9.9.9 files"
+          Start-Sleep 3
+          ./middle.exe install --yes
+          Check 0.0.2
+          $falcon = "C:\Program Files\Falcon\falcon.exe"
+          & $falcon update --check
+          Check 0.0.2
+          & $falcon update --yes
+          Check 9.9.9
+          if (Test-Path "C:\Program Files\Falcon\falcon-update.exe") { throw "the download is still there" }
           if ((Get-CimInstance Win32_Service -Filter "Name='FalconPanel'").StartName -ne "NT SERVICE\FalconPanel") { throw "wrong account" }
           ./new.exe uninstall --yes --delete-data
           foreach ($p in "C:\ProgramData\Falcon", "C:\Program Files\Falcon") { if (Test-Path $p) { throw "$p is still there" } }
