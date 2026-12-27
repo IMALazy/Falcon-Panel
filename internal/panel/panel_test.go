@@ -39,6 +39,7 @@ type env struct {
 	state  string       // of every server
 	kind   string       // of every server
 	addons []node.Addon // on every server
+	crash  *node.Crash  // of every server
 }
 
 func setup(t *testing.T) *env {
@@ -65,13 +66,26 @@ func setup(t *testing.T) *env {
 	n := http.NewServeMux()
 	n.HandleFunc("GET /info", func(w http.ResponseWriter, _ *http.Request) { httpx.OK(w, node.Info{MemTotal: 8 << 30}) })
 	n.HandleFunc("GET /ports/suggest", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"port":25566}`) })
-	n.HandleFunc("GET /servers", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `[]`) })
+	n.HandleFunc("GET /servers", func(w http.ResponseWriter, _ *http.Request) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		out := []node.Status{}
+		list, _ := db.Servers(context.Background())
+		for _, v := range list {
+			out = append(out, node.Status{ID: v.ID, State: node.State(e.state), Crash: e.crash})
+		}
+		httpx.OK(w, out)
+	})
 	n.HandleFunc("GET /servers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		httpx.OK(w, node.Status{ID: r.PathValue("id"), State: node.State(e.state), Kind: e.kind, Version: "1.21.1"})
 	})
 	n.HandleFunc("GET /servers/{id}/addons", func(w http.ResponseWriter, _ *http.Request) { httpx.OK(w, e.addons) })
+	n.HandleFunc("GET /servers/{id}/addons/icon", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", r.FormValue("name"))
+		io.WriteString(w, r.FormValue("folder"))
+	})
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {
 			ws.Write(r.Context(), websocket.MessageText, []byte(strconv.Quote(r.URL.RawQuery)))

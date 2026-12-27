@@ -13,6 +13,7 @@
   import Graph from "../ui/Graph.svelte";
   import Icon from "../ui/Icon.svelte";
   import Loading from "../ui/Loading.svelte";
+  import Players from "../ui/Players.svelte";
   import Popup from "../ui/Popup.svelte";
   import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
@@ -153,7 +154,7 @@
     </div>
 
     {#if tab === "addons"}
-      <Addons {server} {status} />
+      <Addons {server} {status} canStop={can("power")} />
     {:else if tab === "files"}
       <Files {server} {running} />
     {:else if tab === "backups"}
@@ -167,7 +168,7 @@
     {:else if live}
       <div class="split">
         {#if can("console_view")}
-          <Console {id} lines={live.lines} {running} starting={status?.state === "starting"} canSend={can("console_send")} full={can("files_read") && (status?.kind ?? server.kind) !== "bedrock" ? `#/server/${id}/files?path=logs&file=latest.log` : ""} />
+          <Console {id} lines={live.lines} {running} starting={status?.state === "starting"} canSend={can("console_send")} bedrock={server.kind === "bedrock"} full={can("files_read") && (status?.kind ?? server.kind) !== "bedrock" ? `#/server/${id}/files?path=logs&file=latest.log` : ""} />
         {:else}
           <p class="soft">{t("console.hidden")}</p>
         {/if}
@@ -187,6 +188,7 @@
               <p class="num">{status?.started_at ? duration(Math.max(0, now - status.started_at)) : "–"}</p>
             </div>
           </div>
+          {#if running && can("console_view") && status?.players?.online}<Players {id} count={status.players.online} lines={live.lines} bedrock={server.kind === "bedrock"} canAct={can("console_send")} />{/if}
           <Graph label={t("stat.cpu")} points={live.stats.map((s) => ({ t: s.t, v: s.cpu }))} end={past.end} {mark} max={100} format={(v) => `${Math.round(v)}%`} />
           <Graph
             label={t("stat.memory")}

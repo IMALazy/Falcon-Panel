@@ -166,6 +166,13 @@ func (m *Manager) Handler() http.Handler {
 		}
 		return httpx.OK(w, list)
 	})
+	one("GET /servers/{id}/players", func(w http.ResponseWriter, r *http.Request, i *instance) error {
+		list, err := i.online(r.Context())
+		if err != nil {
+			return err
+		}
+		return httpx.OK(w, list)
+	})
 	one("GET /servers/{id}/ws", watchSocket)
 	one("GET /servers/{id}/files", listFiles)
 	one("POST /servers/{id}/files", changeFiles)
@@ -181,6 +188,7 @@ func (m *Manager) Handler() http.Handler {
 	one("DELETE /servers/{id}/backups/{backup}", deleteBackup)
 	one("POST /servers/{id}/backups/{backup}/restore", restoreBackup)
 	one("GET /servers/{id}/addons", listAddons)
+	one("GET /servers/{id}/addons/icon", addonIcon)
 	one("POST /servers/{id}/addons", installAddons)
 	one("POST /servers/{id}/addons/change", changeAddons)
 	one("GET /servers/{id}/props", getProps)

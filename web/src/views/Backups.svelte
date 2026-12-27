@@ -4,10 +4,10 @@
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
   import { flip } from "svelte/animate";
-  import { reveal, row, shift } from "../lib/motion";
+  import { row, shift } from "../lib/motion";
   import Submit from "../ui/Submit.svelte";
   import Empty from "../ui/Empty.svelte";
-  import Skeleton from "../ui/Skeleton.svelte";
+  import Loading from "../ui/Loading.svelte";
 
   let { server, status }: { server: Server; status: Status | null } = $props();
 
@@ -95,7 +95,7 @@
     <Empty title={t("backups.empty")} about={t("backups.empty_about")}>{@render make()}</Empty>
   {:else if list}
     {#if !idle && !making}<p class="soft">{t("backups.restore_off")}</p>{/if}
-    <ul class="rows" in:reveal>
+    <ul class="rows">
       {#each list as b (b.id)}
         <li transition:row animate:flip={shift}>
           <div>
@@ -112,7 +112,7 @@
       {/each}
     </ul>
   {:else if !error}
-    <Skeleton rows={4} />
+    <Loading />
   {/if}
   {#if usage}<p class="small soft num">{t("backups.usage", { files: bytes(usage.files), backups: bytes(usage.backups) })}</p>{/if}
 </div>

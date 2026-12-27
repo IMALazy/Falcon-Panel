@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
-  import { reveal, row, shift } from "../lib/motion";
+  import { row, shift } from "../lib/motion";
   import { address, api, explain, kindName, type NodeInfo, type Server } from "../lib/api";
   import { session } from "../lib/app.svelte";
   import { matches } from "../lib/filter";
@@ -13,7 +13,7 @@
   import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Search from "../ui/Search.svelte";
-  import Skeleton from "../ui/Skeleton.svelte";
+  import Loading from "../ui/Loading.svelte";
   import Tone from "../ui/Tone.svelte";
   import NewServer from "./NewServer.svelte";
 
@@ -64,7 +64,7 @@
     {#if !shown.length}
       <p class="none" role="status">{t("list.no_match")} <button class="link" onclick={() => (query = "")}>{t("list.clear")}</button></p>
     {/if}
-    <ul in:reveal>
+    <ul>
       {#each shown as s (s.id)}
         <li transition:row animate:flip={shift}>
           <span class="feather"><Tone tone={tone(s.status?.state)} /></span>
@@ -93,7 +93,7 @@
       {/each}
     </ul>
   {:else if !error}
-    <Skeleton rows={4} tall />
+    <Loading />
   {/if}
 
   {#if node && servers?.length && !several}

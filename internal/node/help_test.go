@@ -9,6 +9,7 @@ import (
 
 // What servers answer. The manager's test servers are of the kind Paper.
 var fakeHelp = map[string]string{
+	"minecraft:list uuids":       "There are 2 of a max of 20 players online: [Admin] Siti (069a79f4-44e9-4726-a5be-fca90e38aaf5), Budi (8667ba71-b85a-4004-af54-457a9734eed7)",
 	"minecraft:help":             "/ban <targets> [<reason>]\n/gamemode <gamemode> [<target>]\n/tp -> teleport\nSteve joined the game",
 	"bukkit:help":                "--------- Help: Index ---------------------------\nAliases: Lists command aliases\nEssentials: All commands for Essentials\n/ban: A Mojang provided command.\n/minecraft:ban: A Mojang provided command.\n/home: §6Go to your home",
 	"minecraft:help home":        "Unknown command or insufficient permissions",

@@ -3,13 +3,12 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
-  import { glide, pop, reveal } from "../lib/motion";
+  import { glide, pop } from "../lib/motion";
   import { asText, fromText, sorted, turn, type By, type Entry } from "../lib/sort";
   import { uploads } from "../lib/uploads.svelte";
   import { look, MOST, type Look } from "../lib/look";
   import { menu, openMenu, toggleMenu, type Item } from "../lib/menu.svelte";
   import Submit from "../ui/Submit.svelte";
-  import Skeleton from "../ui/Skeleton.svelte";
   import Check from "../ui/Check.svelte";
   import Conflict from "../ui/Conflict.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
@@ -481,7 +480,7 @@
           options={(["name", "name-down", "mtime-down", "mtime", "size-down", "size"] as const).map((value) => ({ value: value as string, label: t(`files.order_${value}`) }))}
         />
       </div>
-      <table class={{ dated: sort.by === "mtime" }} in:reveal>
+      <table class={{ dated: sort.by === "mtime" }}>
         <thead>
           <tr>
             <th><Check label={t("files.select_all")} checked={picked.length === list.length} some={picked.length > 0 && picked.length < list.length} onchange={(on) => (picked = on ? list!.map((x) => x.name) : [])} /></th>
@@ -511,7 +510,7 @@
         </tbody>
       </table>
     {:else if !error}
-      <Skeleton rows={6} />
+      <Loading />
     {/if}
   </div>
   {#if session.sftp}

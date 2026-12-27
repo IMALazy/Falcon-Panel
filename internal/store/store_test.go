@@ -127,3 +127,32 @@ func TestDatabaseIsCopiedBeforeAnUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHoldsAndAlertsGoWithTheServer(t *testing.T) {
+	s := open(t)
+	if err := s.EnsureNode(ctx, "n", "pc"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateServer(ctx, Server{ID: "a", NodeID: "n", Name: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.Hold(ctx, "a", "modrinth", "x", true), s.SetAlert(ctx, Alert{ServerID: "a", URL: "https://x", Lang: "id", Seen: -1})); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := s.Held(ctx, "a"); err != nil || !held["modrinth/x"] {
+		t.Fatal(held, err)
+	}
+	for _, want := range []bool{true, false} { // only one look may deal with a crash
+		if mine, err := s.AlertSeen(ctx, "a", -1, 4); err != nil || mine != want {
+			t.Fatal(mine, err)
+		}
+	}
+	if err := s.DeleteServer(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	held, err1 := s.Held(ctx, "a")
+	alerts, err2 := s.Alerts(ctx)
+	if err1 != nil || err2 != nil || len(held)+len(alerts) != 0 {
+		t.Fatal(held, alerts, err1, err2)
+	}
+}

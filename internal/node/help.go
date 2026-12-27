@@ -30,6 +30,7 @@ type help struct {
 
 	// The instance's lock guards these.
 	asking bool
+	take   func(text string) bool // whether a line is part of the answer; nil for help
 	lines  []string
 	heard  time.Time
 }
@@ -50,7 +51,11 @@ func (i *instance) hear(line string) bool {
 		return false
 	}
 	text := strings.TrimSpace(colours.ReplaceAllString(line[len(logHead.FindString(line)):], ""))
-	if !answer.MatchString(text) {
+	take := i.help.take
+	if take == nil {
+		take = answer.MatchString
+	}
+	if !take(text) {
 		return false
 	}
 	i.help.lines = append(i.help.lines, text)
@@ -60,13 +65,13 @@ func (i *instance) hear(line string) bool {
 
 // ask sends commands and collects the answer, which stays out of the console.
 // Nothing marks its end, so it is over once the server has gone quiet.
-func (i *instance) ask(ctx context.Context, p *proc.Process, commands ...string) ([]string, error) {
+func (i *instance) ask(ctx context.Context, p *proc.Process, take func(string) bool, commands ...string) ([]string, error) {
 	i.mu.Lock()
-	i.help.asking, i.help.lines, i.help.heard = true, nil, time.Time{}
+	i.help.asking, i.help.take, i.help.lines, i.help.heard = true, take, nil, time.Time{}
 	i.mu.Unlock()
 	defer func() {
 		i.mu.Lock()
-		i.help.asking, i.help.lines = false, nil
+		i.help.asking, i.help.take, i.help.lines = false, nil, nil
 		i.mu.Unlock()
 	}()
 	for _, c := range commands {
@@ -126,7 +131,7 @@ func (i *instance) commands(ctx context.Context, of string) ([]Command, error) {
 	for n := range question {
 		question[n] = strings.TrimSpace(question[n] + " " + of)
 	}
-	lines, err := i.ask(ctx, p, question...)
+	lines, err := i.ask(ctx, p, nil, question...)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +144,7 @@ func (i *instance) commands(ctx context.Context, of string) ([]Command, error) {
 					rest = append(rest, "help "+strconv.Itoa(n))
 				}
 				if len(rest) > 0 {
-					more, err := i.ask(ctx, p, rest...)
+					more, err := i.ask(ctx, p, nil, rest...)
 					if err != nil {
 						return nil, err
 					}

@@ -21,6 +21,7 @@
     "@lezer/highlight": "^1.2.5",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "codemirror": "^6.0.2",
+    "marked": "^18.4.4",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",

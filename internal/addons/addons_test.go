@@ -24,8 +24,11 @@ var (
 // site is a pretend mod site held in memory.
 type site map[string][]File
 
-func (s site) Search(context.Context, Target, string, int) (Results, error) { panic("unused") }
-func (s site) SearchPacks(context.Context, string, int) (Results, error)    { panic("unused") }
+func (s site) Search(context.Context, Target, Query) (Results, error)       { panic("unused") }
+func (s site) SearchPacks(context.Context, Query) (Results, error)          { panic("unused") }
+func (s site) Categories(context.Context, Target, bool) ([]Category, error) { panic("unused") }
+func (s site) Changelog(context.Context, string, string) (string, error)    { panic("unused") }
+func (s site) Detail(context.Context, string) (Detail, error)               { panic("unused") }
 func (s site) PackFiles(context.Context, string) ([]File, error)            { panic("unused") }
 func (s site) Identify(context.Context, []Installed) ([]*File, error)       { panic("unused") }
 func (s site) Updates(context.Context, Target, []*File, []Installed) ([]*File, error) {
@@ -211,11 +214,11 @@ func curse(t *testing.T) (*CurseForgeAPI, *string) {
 
 func TestCurseForge(t *testing.T) {
 	c, key := curse(t)
-	r, err := c.Search(ctx, fabric, "x", 0)
+	r, err := c.Search(ctx, fabric, Query{Text: "x"})
 	if err != nil || r.Projects[0].Title != "6 1.21.1 4" || r.Projects[0].Downloads != 1200000 || r.Projects[0].Author != "ani" {
 		t.Fatalf("%+v %v", r, err)
 	}
-	if r, err = c.Search(ctx, Target{software.Paper, "1.21.1"}, "x", 0); err != nil || r.Projects[0].Title != "5 1.21.1 " {
+	if r, err = c.Search(ctx, Target{software.Paper, "1.21.1"}, Query{Text: "x"}); err != nil || r.Projects[0].Title != "5 1.21.1 " {
 		t.Fatalf("%+v %v", r, err)
 	}
 	l, err := c.Files(ctx, "7", fabric)
@@ -246,7 +249,7 @@ func TestCurseForge(t *testing.T) {
 		t.Fatalf("%+v %+v %v", files, missing, err)
 	}
 	*key = ""
-	if _, err := c.Search(ctx, fabric, "x", 0); !errors.Is(err, ErrNoKey) {
+	if _, err := c.Search(ctx, fabric, Query{Text: "x"}); !errors.Is(err, ErrNoKey) {
 		t.Fatal(err)
 	}
 }
@@ -276,7 +279,7 @@ func TestModrinth(t *testing.T) {
 	})
 	m := NewModrinth(srv.Client())
 	m.URL = srv.URL
-	r, err := m.Search(ctx, Target{software.Purpur, "1.21.1"}, "", 0)
+	r, err := m.Search(ctx, Target{software.Purpur, "1.21.1"}, Query{})
 	if err != nil || r.Projects[0].Page != "https://modrinth.com/mod/p" || facets != `[["project_type:plugin"],["categories:purpur","categories:paper","categories:spigot","categories:bukkit"],["versions:1.21.1"],["server_side!=unsupported"]]` {
 		t.Fatalf("%+v %v %s", r, err, facets)
 	}

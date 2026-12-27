@@ -166,6 +166,13 @@ On the **Machines** page, make a join code and run its command on the new machin
 </details>
 
 <details>
+<summary><b>Mods and plugins</b></summary>
+
+A mod's name opens its page inside Falcon: the description, pictures, and the versions that fit the server. The **Version** button of an installed mod lists every version with what changed in it, and can hold that mod so that **Update all** skips it.
+
+</details>
+
+<details>
 <summary><b>CurseForge</b></summary>
 
 Modrinth works right away. CurseForge needs a free API key from https://console.curseforge.com, which an admin enters in the Mods tab. Some authors do not allow downloads outside CurseForge; Falcon shows the links so you can download those yourself.
@@ -176,6 +183,13 @@ Modrinth works right away. CurseForge needs a free API key from https://console.
 <summary><b>Bedrock</b></summary>
 
 Needs an Intel or AMD processor, and does not run on Alpine. If the server is behind a router, fill in **Public IP address** in its settings, and forward its port for both TCP and UDP.
+
+</details>
+
+<details>
+<summary><b>Crash alerts</b></summary>
+
+Optional, and off until you fill in a webhook address in the server's settings. Falcon then sends a message there when that server stops unexpectedly. A Discord webhook works as it is; other services receive JSON with `event`, `server`, `text`, `reason`, `detail`, `restarting` and `at`. The address must use https and be on the public internet.
 
 </details>
 

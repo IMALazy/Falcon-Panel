@@ -12,14 +12,15 @@
   import { pop } from "../lib/motion";
 
   // titled is the id of the heading inside. A sheet has a fixed head and a body
-  // that scrolls, and starts at its title.
-  let { titled, wide = false, sheet = false, danger = false, onclose, children }: { titled: string; wide?: boolean; sheet?: boolean; danger?: boolean; onclose: () => void; children: Snippet } = $props();
+  // that scrolls, and starts at its title. A large one is for looking at a
+  // picture: it starts at its title too, takes the whole window and leaves the space to what is inside.
+  let { titled, wide = false, sheet = false, large = false, danger = false, onclose, children }: { titled: string; wide?: boolean; sheet?: boolean; large?: boolean; danger?: boolean; onclose: () => void; children: Snippet } = $props();
 
   let gone = false;
   function show(el: HTMLDialogElement) {
     el.showModal();
     // Jumping into a field would open a phone's keyboard.
-    if (sheet) document.getElementById(titled)?.focus();
+    if (sheet || large) document.getElementById(titled)?.focus();
     return () => {
       gone = true;
       el.close(); // gives the focus back to where it was
@@ -32,7 +33,7 @@
 <dialog
   {@attach show}
   transition:pop|global
-  class={{ wide, sheet, danger }}
+  class={{ wide, sheet, large, danger }}
   aria-labelledby={titled}
   onclose={leave}
   oncancel={(e) => {
@@ -68,6 +69,15 @@
   }
   .sheet.wide {
     width: min(100% - 2rem, 42rem);
+  }
+  .large {
+    width: min(100% - 2rem, 80rem);
+    height: calc(100dvh - 2rem);
+    padding: 0;
+    overflow: hidden;
+  }
+  .large::before {
+    display: none;
   }
   /* The falcon's cut, red when the answer cannot be taken back. */
   dialog::before {

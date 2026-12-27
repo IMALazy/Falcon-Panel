@@ -84,6 +84,17 @@ type Status struct {
 	Memory      uint64    `json:"mem"`
 	// Settings were changed and take effect at the next start.
 	RestartNeeded bool `json:"restart_needed"`
+	// Crash is the last one since the machine started, also when the server is
+	// up again.
+	Crash *Crash `json:"crash,omitempty"`
+}
+
+type Crash struct {
+	At     int64  `json:"at"`
+	Reason string `json:"reason"`
+	Detail string `json:"detail"`
+	// Again says that Falcon starts the server again by itself.
+	Again bool `json:"again"`
 }
 
 type instance struct {
@@ -100,6 +111,7 @@ type instance struct {
 	started  time.Time
 	players  *Players
 	last     Sample
+	crash    *Crash
 	active   Spec // settings the running process was started with
 	feed     feed
 	proc     *proc.Process
@@ -152,6 +164,7 @@ func (i *instance) status() Status {
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
 		Pack: i.rec.Pack, Backup: i.backup, BackupError: i.backupError, Task: i.task,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
+		Crash:         i.crash,
 		RestartNeeded: i.proc != nil && (i.newAddons || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
 	if i.idle() {
@@ -495,7 +508,9 @@ func (i *instance) supervise(ctx context.Context) {
 		now := time.Now()
 		crashes = slices.DeleteFunc(append(crashes, now), func(t time.Time) bool { return now.Sub(t) > crashWindow })
 		// A server that never came up has a problem a retry will not fix.
-		if !i.rec.Spec.AutoRestart || !ranFully || len(crashes) > maxCrashes {
+		again := i.rec.Spec.AutoRestart && ranFully && len(crashes) <= maxCrashes
+		i.crash = &Crash{now.UnixMilli(), i.reason, i.detail, again}
+		if !again {
 			if len(crashes) > maxCrashes {
 				i.feed.line("sys", "gave_up")
 			}

@@ -24,6 +24,10 @@ type Addon struct {
 	Size        int64  `json:"size"`
 	SHA512      string `json:"sha512"`
 	Fingerprint uint32 `json:"fingerprint"`
+	// What the file says about itself.
+	Title   string `json:"title,omitempty"`
+	Version string `json:"version,omitempty"`
+	Icon    bool   `json:"icon,omitempty"`
 }
 
 type AddonFile struct {
@@ -59,6 +63,7 @@ type described struct {
 	size int64
 	at   time.Time
 	addons.Installed
+	label addons.Label
 }
 
 func (i *instance) listAddons(folder string) ([]Addon, error) {
@@ -98,7 +103,9 @@ func (i *instance) listAddons(folder string) ([]Addon, error) {
 		if !ok || k.size != info.Size() || !k.at.Equal(info.ModTime()) {
 			k = described{size: info.Size(), at: info.ModTime()}
 			if f, err := root.Open(key); err == nil {
-				k.Installed, err = addons.Describe(f)
+				if k.Installed, err = addons.Describe(f); err == nil {
+					k.label = addons.ReadLabel(f, info.Size())
+				}
 				f.Close()
 				if err != nil {
 					continue
@@ -106,7 +113,7 @@ func (i *instance) listAddons(folder string) ([]Addon, error) {
 			}
 		}
 		kept[key] = k
-		out = append(out, Addon{name, !off, k.size, k.SHA512, k.Fingerprint})
+		out = append(out, Addon{name, !off, k.size, k.SHA512, k.Fingerprint, k.label.Title, k.label.Version, k.label.Icon != ""})
 	}
 	for key, k := range i.hashes {
 		if !strings.HasPrefix(key, folder+"/") {
@@ -310,4 +317,45 @@ func listAddons(w http.ResponseWriter, r *http.Request, i *instance) error {
 		return err
 	}
 	return httpx.OK(w, l)
+}
+
+// addonIcon sends the picture inside a mod's own file.
+func addonIcon(w http.ResponseWriter, r *http.Request, i *instance) error {
+	q := r.URL.Query()
+	folder, err := addonFolder(q.Get("folder"))
+	if err != nil {
+		return err
+	}
+	name := q.Get("name")
+	if _, err := entries("", []string{name}); err != nil || !strings.HasSuffix(strings.ToLower(name), ".jar") {
+		return httpx.Bad("bad_path")
+	}
+	root, err := i.open(false)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.Open(path.Join(folder, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		f, err = root.Open(path.Join(folder, name+disabled))
+	}
+	if err != nil {
+		return fileError(err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return fileError(err)
+	}
+	if !info.Mode().IsRegular() {
+		return httpx.Bad("bad_path")
+	}
+	b, kind, err := addons.ReadIcon(f, info.Size(), addons.ReadLabel(f, info.Size()).Icon)
+	if err != nil {
+		return httpx.Err(http.StatusNotFound, "not_found")
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Write(b)
+	return nil
 }

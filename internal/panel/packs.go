@@ -3,7 +3,6 @@ package panel
 import (
 	"context"
 	"net/http"
-	"strconv"
 
 	"falcon-panel/internal/addons"
 	"falcon-panel/internal/httpx"
@@ -26,12 +25,23 @@ func (p *Panel) searchPacks(w http.ResponseWriter, r *http.Request, _ *request) 
 	if err != nil {
 		return err
 	}
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	res, err := pr.SearchPacks(r.Context(), r.URL.Query().Get("q"), max(0, offset))
+	res, err := pr.SearchPacks(r.Context(), searchQuery(r))
 	if err != nil {
 		return addonError(err)
 	}
 	return httpx.OK(w, res)
+}
+
+func (p *Panel) packCategories(w http.ResponseWriter, r *http.Request, _ *request) error {
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	list, err := pr.Categories(r.Context(), addons.Target{}, true)
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, list)
 }
 
 func (p *Panel) packVersions(w http.ResponseWriter, r *http.Request, _ *request) error {

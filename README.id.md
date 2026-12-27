@@ -166,6 +166,13 @@ Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. 
 </details>
 
 <details>
+<summary><b>Mod dan plugin</b></summary>
+
+Nama mod membuka halamannya di dalam Falcon: deskripsi, gambar, dan versi yang cocok dengan server. Tombol **Versi** pada mod yang terpasang menampilkan semua versi beserta catatan perubahannya, dan bisa menahan mod itu supaya **Update semua** melewatinya.
+
+</details>
+
+<details>
 <summary><b>CurseForge</b></summary>
 
 Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Sebagian pembuat mod melarang unduhan dari luar CurseForge; Falcon menampilkan tautannya supaya Anda bisa mengunduh sendiri.
@@ -176,6 +183,13 @@ Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://con
 <summary><b>Bedrock</b></summary>
 
 Butuh prosesor Intel atau AMD, dan tidak jalan di Alpine. Bila server ada di balik router, isi **Alamat IP publik** di pengaturannya, dan teruskan portnya untuk TCP dan UDP.
+
+</details>
+
+<details>
+<summary><b>Pemberitahuan crash</b></summary>
+
+Opsional dan mati sampai Anda mengisi alamat webhook di pengaturan server. Falcon lalu mengirim pesan ke sana saat server itu berhenti mendadak. Webhook Discord langsung bisa dipakai; layanan lain menerima JSON dengan kolom `event`, `server`, `text`, `reason`, `detail`, `restarting`, dan `at`. Alamatnya harus https dan berada di internet umum.
 
 </details>
 

@@ -5,6 +5,7 @@
   import { t } from "../lib/i18n.svelte";
   import { ask } from "../lib/ask.svelte";
   import Submit from "../ui/Submit.svelte";
+  import Alerts from "../ui/Alerts.svelte";
   import PackSection from "./PackSection.svelte";
   import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
@@ -103,6 +104,8 @@
   </section>
 
   {#if server.perms.includes("addons") && server.kind !== "bedrock"}<PackSection {server} {status} {idle} {onclose} />{/if}
+
+  <Alerts id={server.id} />
 
   {#if session.user?.admin}
     <section class="stack">

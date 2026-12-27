@@ -46,8 +46,13 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Popup.svelte`, `ui/Icon.svelte` | Popup berjudul untuk akun, pengaturan dan server baru, serta semua ikon |
 | `ui/Dialog.svelte`, `Tabs`, `Disclosure`, `Progress`, `Toast`, `Empty`, `Loading`, `Tone` | Kerangka dan umpan balik |
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
-| `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Skeleton.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, kerangka saat memuat, angka yang berganti |
-| `ui/Pager.svelte`, `ui/Address.svelte` | Nomor halaman dan alamat satu baris |
+| `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, angka yang berganti |
+| `ui/Pager.svelte`, `ui/Address.svelte`, `ui/Cover.svelte` | Nomor halaman, alamat satu baris, dan gambar mod atau huruf depannya bila tidak ada gambar |
+| `views/ModPage.svelte`, `ui/Gallery.svelte` | Halaman satu mod: deskripsi, galeri, dan versi |
+| `ui/Rich.svelte`, `lib/rich.ts`, `lib/links.ts` | Deskripsi dari situs mod yang sudah dibersihkan |
+| `ui/VersionDialog.svelte`, `ui/Notes.svelte`, `lib/notes.ts` | Daftar versi satu mod, catatan perubahan, dan sakelar tahan versi |
+| `ui/Players.svelte`, `lib/players.ts` | Pemain yang sedang bermain dan menu tindakannya, dipakai juga oleh nama di konsol |
+| `ui/Alerts.svelte` | Pemberitahuan webhook per server, mati sampai diisi |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |
@@ -118,6 +123,11 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Tombol ikon | `.icon` 44px dengan `aria-label`. `Tip` menampilkan nama itu saat ditunjuk atau difokus, jadi jangan menambah `title`. Tambahkan gambar baru di `Icon`, jangan memasang pustaka ikon. |
 | Popup | `Popup` untuk formulir yang dibuka sesekali. Judul dan tombol tutup tetap terlihat, isinya yang bergulir. Fokus awal ada di judul. Klik di luar tidak menutupnya supaya isian tidak hilang. |
 | Menu aksi | Panggil `openMenu()` atau `toggleMenu()`. Di daftar file, menu terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
+| Daftar versi | Baris pilihan setinggi 44 px. Baris terpilih memakai warna tinta penuh dengan potongan di sisi kanannya, tanpa bingkai atau tanda tambahan. Catatan perubahan tampil sebagai teks biasa, tidak pernah sebagai HTML. |
+| Halaman mod | Kepala halaman berupa satu bidang `--raised` dengan potongan falcon di kanan, berisi ikon, nama, dan satu aksi utama. `Segments` memilih Deskripsi, Galeri, atau Versi. Fakta dan tautan ada di kolom kanan, dan pindah ke bawah mulai lebar 900px. Kembali ke daftar mengembalikan pencarian dan posisi gulir. |
+| Tulisan orang luar | Tampilkan lewat `Rich`. Isinya dibangun ulang dari daftar elemen yang diizinkan, tanpa gaya, kelas, atau skrip bawaan. Jangan pernah memakai `{@html}`. Gambar dari situs lain lewat `/api/picture`. |
+| Galeri | Gambar 16:9 dalam kisi. Yang ditekan terbuka di `Dialog` `large` dengan latar hitam, dan panah kiri atau kanan berpindah gambar. |
+| Pilih banyak | Kotak centang hanya tampil saat tindakan bisa dijalankan. Tombol tindakan muncul di baris yang sama dengan *Pilih semua*. Kolom cari tampil bila isinya lebih dari delapan. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
 | Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |
 | Alamat | `Address` memotong nama yang panjang dengan … dan selalu menyisakan port. |
@@ -133,7 +143,7 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 
 Jangan memakai kontrol bawaan browser secara langsung di halaman. Bungkus elemen aslinya (`<input>`, `<dialog>`) dalam komponen agar keyboard dan pembaca layar tetap bekerja.
 
-Potongan diagonal tidak boleh menabrak bingkai lurus. Di dalam kotak, sisi yang menempel pada bingkai selalu lurus. Pilihan di daftar `Select` dan `Menu` karena itu berupa persegi penuh.
+Potongan diagonal tidak boleh menabrak bingkai lurus. Di dalam kotak, sisi yang menempel pada bingkai selalu lurus. Pilihan di daftar `Select` dan `Menu` karena itu berupa persegi penuh. Menu yang dibuka dengan penunjuk tidak menandai pilihan mana pun, dan dengan keyboard menandai yang pertama.
 
 Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog dan konsol. Pertahankan bentuk lokal di daftar, variabel `--cut` pada detail, serta arah potongan masing-masing. Jaga teks dan garis fokus tetap di luar area yang terpotong.
 
@@ -146,14 +156,13 @@ Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog da
 | Dialog dan pesan masuk lalu keluar (`pop`) | Muncul di atas halaman, lalu selesai | 0,17 detik |
 | Baris pudar, baris lain bergeser (`row`, `shift`, dan `glide` untuk tabel) | Ada yang ditambah, dihapus, disaring atau diurutkan | 0,15 dan 0,2 detik |
 | Garis bawah isian tergambar | Isian ini yang sedang dipakai | 0,2 detik |
-| Kerangka memudar menjadi isi (`waiting`, `reveal`) | Data yang ditunggu sudah datang | 0,3 detik |
 | Teks pencarian larut (`dissolve`) | Pencarian dikosongkan | 0,2 detik |
 | Jumlah pemain berganti (`Count`) | Ada yang masuk atau keluar | 0,2 detik |
 | Isian bergeser sekali | Isian ini belum diterima | 0,28 detik |
 | Centang tergambar | Pilihan atau salinan berhasil | 0,2 detik |
 | Bagian lipat terbuka (`unfold`) | Isi ini milik judul di atasnya | 0,17 detik |
 
-Kerangka (`Skeleton`) hanya dipakai untuk daftar server dan daftar file, dan baru terlihat bila memuat terasa lama. Isi lain langsung tampil tanpa gerak. Baris konsol, angka selain jumlah pemain, dan garis grafik tidak pernah dianimasikan. Gerak berulang hanya untuk menunggu: `Progress` saat total belum diketahui, `Skeleton`, dan `Submit` saat menyimpan. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
+Isi yang selesai dimuat langsung tampil tanpa gerak. `Loading` baru terlihat bila memuat terasa lama. Baris konsol, angka selain jumlah pemain, dan garis grafik tidak pernah dianimasikan. Gerak berulang hanya untuk menunggu: `Progress` saat total belum diketahui dan `Submit` saat menyimpan. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
 
 ## Bahasa
 
@@ -175,7 +184,11 @@ Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik
 
 Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah. Kotak perintah dan tombol Kirim terbaca sebagai satu bentuk: garis bawah dan permukaannya berlanjut sampai ke sisi miring tombol, tanpa kotak fokus.
 
+Log tetap teks polos dari server, bukan Markdown. `lib/logs.ts` memecah tiap baris menjadi waktu, thread, tingkat dan isi, lalu waktu sampai tingkat ditampilkan redup. Pada layar sempit nama thread disembunyikan. Rincian error Java dilipat, dengan pesan dan penyebab terakhirnya tetap terlihat. Baris yang sama berturut-turut dihitung (`×48`), tetapi baris tanpa waktu tidak, karena sering berupa gambar. Saat mencari, baris tampil utuh dan lipatan yang berisi hasil terbuka.
+
 Garis miring atau Tab membuka daftar perintah. Isinya jawaban server atas perintah `help`, jadi perintah mod dan plugin ikut tampil, dan jawaban itu tidak ditulis ke konsol. Jangan menulis daftar perintah sendiri di frontend. Pengecualiannya nama pemain, `@a` dan sejenisnya, serta mode permainan. Tab pada kotak kosong tetap memindahkan fokus.
+
+Nama pemain dicetak tebal dan membuka menu tindakan. Alamat web bisa dibuka di tab baru. Satu tombol salin berpindah ke baris yang sedang ditunjuk atau disentuh. Nama di konsol tidak masuk urutan Tab, karena daftar pemain di sampingnya punya menu yang sama.
 
 ### File dan backup
 

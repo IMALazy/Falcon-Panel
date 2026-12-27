@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -115,6 +116,12 @@ func (p *Panel) addonTarget(ctx context.Context, v store.Server) (addons.Target,
 	return t, nil
 }
 
+func searchQuery(r *http.Request) addons.Query {
+	q := r.URL.Query()
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	return addons.Query{Text: q.Get("q"), Offset: max(0, offset), Sort: q.Get("sort"), Category: q.Get("category")}
+}
+
 func (p *Panel) searchAddons(w http.ResponseWriter, r *http.Request, q *request) error {
 	t, err := p.addonTarget(r.Context(), q.server)
 	if err != nil {
@@ -124,8 +131,7 @@ func (p *Panel) searchAddons(w http.ResponseWriter, r *http.Request, q *request)
 	if err != nil {
 		return err
 	}
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	res, err := pr.Search(r.Context(), t, r.URL.Query().Get("q"), max(0, offset))
+	res, err := pr.Search(r.Context(), t, searchQuery(r))
 	if err != nil {
 		return addonError(err)
 	}
@@ -146,6 +152,95 @@ func (p *Panel) addonVersions(w http.ResponseWriter, r *http.Request, q *request
 		return addonError(err)
 	}
 	return httpx.OK(w, files)
+}
+
+func (p *Panel) addonCategories(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	list, err := pr.Categories(r.Context(), t, false)
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, list)
+}
+
+func (p *Panel) addonChangelog(w http.ResponseWriter, r *http.Request, _ *request) error {
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	text, err := pr.Changelog(r.Context(), r.URL.Query().Get("project"), r.URL.Query().Get("file"))
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, map[string]string{"text": text})
+}
+
+func (p *Panel) addonDetail(w http.ResponseWriter, r *http.Request, _ *request) error {
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	d, err := pr.Detail(r.Context(), r.URL.Query().Get("project"))
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, d)
+}
+
+// addonIcon passes on the picture inside a file, and only a picture.
+func (p *Panel) addonIcon(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	query := url.Values{"folder": {t.Folder()}, "name": {r.URL.Query().Get("name")}}.Encode()
+	return p.forward(w, r, q.server, "addons/icon", query, func(res *http.Response) error {
+		switch res.Header.Get("Content-Type") {
+		case "image/png", "image/jpeg", "image/gif", "image/webp":
+		default:
+			res.Header.Set("Content-Type", "application/json")
+		}
+		return nil
+	})
+}
+
+// holdAddon keeps a mod at its version when everything else is updated.
+func (p *Panel) holdAddon(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in struct {
+		Provider string `json:"provider"`
+		Project  string `json:"project"`
+		Held     bool   `json:"held"`
+	}
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
+	}
+	pr, err := p.provider(in.Provider)
+	if err != nil {
+		return err
+	}
+	if in.Project == "" || len(in.Project) > 100 {
+		return httpx.Bad("bad_request")
+	}
+	if err := p.Store.Hold(r.Context(), q.server.ID, in.Provider, in.Project, in.Held); err != nil {
+		return err
+	}
+	title := in.Project
+	if found, err := pr.Projects(r.Context(), []string{in.Project}); err == nil && found[in.Project].Title != "" {
+		title = found[in.Project].Title
+	}
+	action := "addon_release"
+	if in.Held {
+		action = "addon_hold"
+	}
+	p.record(r.Context(), q.user.Username, q.server, action, title)
+	return httpx.NoContent(w)
 }
 
 // known is an installed file and what the sites say about it.
@@ -260,6 +355,11 @@ type addonRow struct {
 	Size    int64           `json:"size"`
 	Version string          `json:"version,omitempty"`
 	Project *addons.Project `json:"project,omitempty"`
+	File    string          `json:"file,omitempty"` // the installed version's id
+	Held    bool            `json:"held,omitempty"`
+	// For files neither site knows: what they say about themselves.
+	Title string `json:"title,omitempty"`
+	Icon  bool   `json:"icon,omitempty"`
 }
 
 func (p *Panel) listAddons(w http.ResponseWriter, r *http.Request, q *request) error {
@@ -271,14 +371,24 @@ func (p *Panel) listAddons(w http.ResponseWriter, r *http.Request, q *request) e
 	if err != nil {
 		return err
 	}
+	held, err := p.Store.Held(r.Context(), q.server.ID)
+	if err != nil {
+		return err
+	}
 	projects := p.projects(r.Context(), list)
 	out := make([]addonRow, 0, len(list))
 	for _, k := range list {
 		row := addonRow{Name: k.Name, Enabled: k.Enabled, Size: k.Size}
 		if f := k.best(); f != nil {
-			row.Version = f.Name
+			row.Version, row.File, row.Held = f.Name, f.ID, held[f.Provider+"/"+f.Project]
 			if v, ok := projects[f.Provider+"/"+f.Project]; ok {
 				row.Project = &v
+			}
+		}
+		if row.Project == nil {
+			row.Title, row.Icon = k.Title, k.Icon
+			if row.Version == "" {
+				row.Version = k.Addon.Version
 			}
 		}
 		out = append(out, row)
@@ -452,13 +562,18 @@ func news(f, old addons.File, have []string) addons.File {
 }
 
 // planUpdates works out which files to replace, what the new versions need
-// besides, and which updates cannot be done. No names means all.
+// besides, and which updates cannot be done. No names means all but the ones
+// that are held.
 func (p *Panel) planUpdates(ctx context.Context, v store.Server, t addons.Target, only []string) (*updatePlan, error) {
 	list, err := p.installed(ctx, v, t)
 	if err != nil {
 		return nil, err
 	}
 	found, err := p.updates(ctx, t, list)
+	if err != nil {
+		return nil, err
+	}
+	held, err := p.Store.Held(ctx, v.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -485,6 +600,9 @@ func (p *Panel) planUpdates(ctx context.Context, v store.Server, t addons.Target
 			continue
 		}
 		old := k.best()
+		if len(only) == 0 && held[old.Provider+"/"+old.Project] {
+			continue
+		}
 		row := updateRow{Name: k.Name, Title: k.Name, From: old.Name, To: f.Name}
 		if x, ok := projects[old.Provider+"/"+old.Project]; ok {
 			row.Title, row.Page = x.Title, x.Page

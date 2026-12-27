@@ -52,6 +52,12 @@ type Panel struct {
 	CurseForge *addons.CurseForgeAPI
 	HTTPS      *https.Manager
 	identified map[string]identified // installed files, by SHA-512
+
+	alerts     *http.Client
+	alertRetry time.Duration // the pause after the first try; it grows
+
+	pictures *http.Client
+	fetching chan struct{} // holds one for each picture being fetched
 }
 
 func New(c Config) *Panel {
@@ -63,6 +69,10 @@ func New(c Config) *Panel {
 		sockets:    map[*socket]struct{}{},
 		Modrinth:   addons.NewModrinth(c.HTTP),
 		identified: map[string]identified{},
+		alerts:     alertClient(),
+		alertRetry: 2 * time.Second,
+		pictures:   pictureClient(),
+		fetching:   make(chan struct{}, picturesNow),
 	}
 	p.CurseForge = addons.NewCurseForge(c.HTTP, p.Key)
 	return p
@@ -128,6 +138,8 @@ func (p *Panel) routes() []route {
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
 
 		{"GET /api/packs", member, "", "", p.searchPacks},
+		{"GET /api/picture", member, "", "", p.picture},
+		{"GET /api/packs/categories", member, "", "", p.packCategories},
 		{"GET /api/packs/versions", member, "", "", p.packVersions},
 
 		{"GET /api/servers", member, "", "", p.listServers},
@@ -140,6 +152,9 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
 		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
 		{"GET /api/servers/{id}/commands", onServer, sendCommands, "", p.pass("commands")},
+		{"GET /api/servers/{id}/players", onServer, viewConsole, "", p.pass("players")},
+		{"GET /api/servers/{id}/alert", onServer, editSettings, "", p.alertStatus},
+		{"PUT /api/servers/{id}/alert", onServer, editSettings, "alert", p.setAlert},
 		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},
 
 		{"GET /api/servers/{id}/files", onServer, readFiles, "", p.pass("files")},
@@ -152,6 +167,11 @@ func (p *Panel) routes() []route {
 
 		{"GET /api/servers/{id}/addons", onServer, useAddons, "", p.listAddons},
 		{"GET /api/servers/{id}/addons/search", onServer, useAddons, "", p.searchAddons},
+		{"GET /api/servers/{id}/addons/categories", onServer, useAddons, "", p.addonCategories},
+		{"GET /api/servers/{id}/addons/project", onServer, useAddons, "", p.addonDetail},
+		{"GET /api/servers/{id}/addons/icon", onServer, useAddons, "", p.addonIcon},
+		{"GET /api/servers/{id}/addons/changelog", onServer, useAddons, "", p.addonChangelog},
+		{"PUT /api/servers/{id}/addons/hold", onServer, useAddons, "", p.holdAddon},
 		{"GET /api/servers/{id}/addons/versions", onServer, useAddons, "", p.addonVersions},
 		{"GET /api/servers/{id}/addons/updates", onServer, useAddons, "", p.addonUpdates},
 		{"GET /api/servers/{id}/addons/plan", onServer, useAddons, "", p.addonPlan},

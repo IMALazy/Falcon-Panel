@@ -4,6 +4,7 @@
     name: string;
     channel: string;
     versions: string[];
+    published?: string;
   }
 </script>
 

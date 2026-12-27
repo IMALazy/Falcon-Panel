@@ -46,6 +46,8 @@ export function gb(mb: number): string {
 
 export const when = (ms: number) => new Intl.DateTimeFormat(current, { dateStyle: "medium", timeStyle: "short" }).format(ms);
 
+export const date = (ms: number) => new Intl.DateTimeFormat(current, { dateStyle: "medium" }).format(ms);
+
 export const bytes = (n: number) => gb(n / 2 ** 20);
 
 export function duration(ms: number): string {

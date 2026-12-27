@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"falcon-panel/internal/fetch"
@@ -21,6 +22,9 @@ import (
 type ModrinthAPI struct {
 	HTTP *http.Client
 	URL  string
+
+	mu         sync.Mutex
+	categories map[string]keptCategories // by project type
 }
 
 func NewModrinth(c *http.Client) *ModrinthAPI {
@@ -79,22 +83,28 @@ func (t Target) loaders() []string {
 	return []string{t.Kind}
 }
 
-func (m *ModrinthAPI) search(ctx context.Context, facets [][]string, query string, offset int) (Results, error) {
-	q := url.Values{"query": {query}, "facets": {js(facets)}, "limit": {strconv.Itoa(PageSize)}, "offset": {strconv.Itoa(offset)}}
-	if query == "" {
+func (m *ModrinthAPI) search(ctx context.Context, facets [][]string, s Query) (Results, error) {
+	if s.Category != "" {
+		facets = append(facets, []string{"categories:" + s.Category})
+	}
+	q := url.Values{"query": {s.Text}, "facets": {js(facets)}, "limit": {strconv.Itoa(PageSize)}, "offset": {strconv.Itoa(s.Offset)}}
+	if o, ok := sorts[s.Sort]; ok {
+		q.Set("index", o.modrinth)
+	} else if s.Text == "" {
 		q.Set("index", "downloads")
 	}
 	var r struct {
 		Total int `json:"total_hits"`
 		Hits  []struct {
-			ID          string `json:"project_id"`
-			Slug        string `json:"slug"`
-			Type        string `json:"project_type"`
-			Title       string `json:"title"`
-			Description string `json:"description"`
-			Author      string `json:"author"`
-			Icon        string `json:"icon_url"`
-			Downloads   int64  `json:"downloads"`
+			ID          string    `json:"project_id"`
+			Slug        string    `json:"slug"`
+			Type        string    `json:"project_type"`
+			Title       string    `json:"title"`
+			Description string    `json:"description"`
+			Author      string    `json:"author"`
+			Icon        string    `json:"icon_url"`
+			Downloads   int64     `json:"downloads"`
+			Modified    time.Time `json:"date_modified"`
 		} `json:"hits"`
 	}
 	if err := call(ctx, m.HTTP, "GET", m.URL+"/search?"+q.Encode(), "", nil, &r); err != nil {
@@ -102,7 +112,7 @@ func (m *ModrinthAPI) search(ctx context.Context, facets [][]string, query strin
 	}
 	out := Results{Projects: []Project{}, Total: r.Total}
 	for _, h := range r.Hits {
-		out.Projects = append(out.Projects, Project{Modrinth, h.ID, h.Title, h.Description, h.Author, h.Icon, "https://modrinth.com/" + h.Type + "/" + h.Slug, h.Downloads})
+		out.Projects = append(out.Projects, Project{Modrinth, h.ID, h.Title, h.Description, h.Author, h.Icon, "https://modrinth.com/" + h.Type + "/" + h.Slug, h.Downloads, h.Modified})
 	}
 	return out, nil
 }
@@ -115,16 +125,16 @@ func facet(key string, values []string) []string {
 	return out
 }
 
-func (m *ModrinthAPI) Search(ctx context.Context, t Target, query string, offset int) (Results, error) {
+func (m *ModrinthAPI) Search(ctx context.Context, t Target, q Query) (Results, error) {
 	kind := "mod"
 	if t.Plugins() {
 		kind = "plugin"
 	}
-	return m.search(ctx, [][]string{{"project_type:" + kind}, facet("categories", t.loaders()), {"versions:" + t.Version}, {"server_side!=unsupported"}}, query, offset)
+	return m.search(ctx, [][]string{{"project_type:" + kind}, facet("categories", t.loaders()), {"versions:" + t.Version}, {"server_side!=unsupported"}}, q)
 }
 
-func (m *ModrinthAPI) SearchPacks(ctx context.Context, query string, offset int) (Results, error) {
-	return m.search(ctx, [][]string{{"project_type:modpack"}, facet("categories", []string{software.Fabric, software.Forge, software.NeoForge}), {"server_side!=unsupported"}}, query, offset)
+func (m *ModrinthAPI) SearchPacks(ctx context.Context, q Query) (Results, error) {
+	return m.search(ctx, [][]string{{"project_type:modpack"}, facet("categories", []string{software.Fabric, software.Forge, software.NeoForge}), {"server_side!=unsupported"}}, q)
 }
 
 func (m *ModrinthAPI) Projects(ctx context.Context, ids []string) (map[string]Project, error) {

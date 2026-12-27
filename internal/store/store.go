@@ -105,6 +105,16 @@ var migrations = []string{
 		username TEXT NOT NULL,
 		password TEXT NOT NULL,
 		UNIQUE (host_id, name));`,
+	`CREATE TABLE holds (
+		server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+		provider TEXT NOT NULL,
+		project TEXT NOT NULL,
+		PRIMARY KEY (server_id, provider, project));
+	 CREATE TABLE alerts (
+		server_id TEXT PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE,
+		url TEXT NOT NULL,
+		lang TEXT NOT NULL,
+		seen INTEGER NOT NULL);`,
 }
 
 func Open(path string) (*Store, error) {

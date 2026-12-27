@@ -4,15 +4,18 @@
   import { notify } from "../lib/app.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
   import type { Line } from "../lib/live.svelte";
+  import Copy from "./Copy.svelte";
   import Search from "./Search.svelte";
   import Select from "./Select.svelte";
   import Suggest from "./Suggest.svelte";
   import { online } from "../lib/commands";
-  import { found, level, passes, pieces, step, type Level } from "../lib/logs";
+  import { bits, entries, found, level, linesOf, parts, passes, pieces, step, type Level } from "../lib/logs";
+  import { openMenu } from "../lib/menu.svelte";
+  import { playerItems } from "../lib/players";
   import { remember } from "../lib/recall";
 
   // full is the address of the whole log file, if the person may read files.
-  let { id, lines, running, starting, canSend, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; full: string } = $props();
+  let { id, lines, running, starting, canSend, bedrock, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; bedrock: boolean; full: string } = $props();
 
   let box: HTMLDivElement;
   let follow = $state(true);
@@ -44,17 +47,35 @@
   let field = $state.raw<HTMLInputElement>();
   let opener = $state.raw<HTMLButtonElement>();
 
-  const shown = $derived(only === "all" ? lines : lines.filter((l) => passes(l, only)));
-  const hits = $derived(finding && query ? shown.filter((l) => found(show(l), query)).map((l) => l.n) : []);
+  const all = $derived(entries(lines));
+  const shown = $derived(only === "all" ? all : all.filter((e) => linesOf(e).some((l) => passes(l, only))));
+  const sought = $derived(finding ? query : "");
+  const hits = $derived(sought ? shown.filter((e) => linesOf(e).some((l) => found(show(l), sought))).map((e) => e.n) : []);
   const position = $derived(current === null ? 0 : hits.indexOf(current) + 1);
+
+  // Stack traces are folded until asked for, or until the search is in them.
+  let opened = $state<number[]>([]);
+  function unfold(n: number) {
+    follow = false; // whoever opens one wants to read it
+    opened = opened.includes(n) ? opened.filter((x) => x !== n) : [...opened, n];
+  }
+
+  // What the pointer or a finger is on can be copied. One button moves along
+  // instead of every line having its own.
+  let over = $state<number | null>(null);
+  function touch(e: PointerEvent) {
+    const n = (e.target as Element).closest<HTMLElement>("[data-n]")?.dataset.n;
+    if (n !== undefined) over = Number(n);
+  }
 
   async function choose(n: number | null) {
     current = n;
     if (n === null) return;
     follow = false;
     await tick();
-    const el = box.querySelector<HTMLElement>(`[data-n="${n}"]`);
-    if (el) box.scrollTo(0, el.offsetTop - box.offsetTop - (box.clientHeight - el.offsetHeight) / 2);
+    const el = box.querySelector(`[data-n="${n}"]`);
+    const spot = (el?.querySelector("mark") ?? el)?.getBoundingClientRect();
+    if (spot) box.scrollBy(0, spot.top - box.getBoundingClientRect().top - (box.clientHeight - spot.height) / 2);
   }
 
   async function find() {
@@ -154,6 +175,16 @@
   }
 </script>
 
+<!-- .say keeps every space it is given, so what is in it stays on one line. -->
+{#snippet said(text: string)}
+  {#each bits(text) as b, i (i)}{const items = $derived(b.player && canSend && running ? playerItems(id, b.player, bedrock) : [])}{#if b.href}<a href={b.href} target="_blank" rel="noreferrer">{b.text}</a>{:else if items.length}<!-- The list of players beside the console has the same menu for the keyboard. --><button type="button" class="player" tabindex="-1" aria-haspopup="menu" onclick={(e) => openMenu(b.text, items, e.currentTarget)}>{b.text}</button>{:else}{b.text}{/if}{/each}
+{/snippet}
+{#snippet words(l: Line)}
+  {const s = $derived(show(l))}
+  {const p = $derived(sought || l.k ? null : parts(s))}
+  <span class="say">{#if sought}{#each pieces(s, sought) as w, i (i)}{#if i % 2}<mark>{w}</mark>{:else}{w}{/if}{/each}{:else if p}<span class="head">{p.time}{#if p.tag}{" ["}<span class="thread">{p.thread}</span>{p.tag}{/if}</span>{" "}{@render said(p.text)}{:else}{@render said(s)}{/if}</span>
+{/snippet}
+
 <section class="console" aria-label={t("console.label")}>
   {#if finding}
     <!-- Not a form, so Enter here can never send a command. -->
@@ -167,6 +198,9 @@
           { value: "all", label: t("console.level_all") },
           { value: "warn", label: t("console.level_warn") },
           { value: "error", label: t("console.level_error") },
+          { value: "chat", label: t("console.only_chat") },
+          { value: "players", label: t("console.only_players") },
+          { value: "commands", label: t("console.only_commands") },
         ]}
       />
       <button class="tool" disabled={!hits.length} onclick={() => choose(step(hits, current, -1))}>{t("console.previous")}</button>
@@ -181,9 +215,21 @@
     <button class="tool find" bind:this={opener} onclick={find}>{t("console.find")}</button>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="out mono" bind:this={box} {onscroll} role="log" aria-live="off" tabindex="0">
-    {#each shown as l (l.n)}
-      <div class={[level(l), { now: position && l.n === current }]} data-n={l.n}>{#if finding && query}{#each pieces(show(l), query) as p, i (i)}{#if i % 2}<mark>{p}</mark>{:else}{p}{/if}{/each}{:else}{show(l)}{/if}</div>
+  <div class="out mono" bind:this={box} {onscroll} onpointerover={touch} onpointerleave={() => (over = null)} role="log" aria-live="off" tabindex="0">
+    {#each shown as e (e.n)}
+      {const hit = $derived(!!sought && e.rest.some((l) => found(l.s, sought)))}
+      {const open = $derived(hit || opened.includes(e.n))}
+      <div class={{ now: position && e.n === current }} data-n={e.n}>
+        <div class={level(e.line)}>{@render words(e.line)}{#if e.times > 1}<span class="times"><span aria-hidden="true">×{e.times}</span><span class="unseen">{t("console.times", { n: e.times })}</span></span>{/if}</div>
+        {#each e.more as l (l.n)}<div class={level(l)}>{@render words(l)}</div>{/each}
+        {#if over === e.n}<span class="grab">{#key e.n}<Copy picture text={linesOf(e).map(show).join("\n")} />{/key}</span>{/if}
+        {#if e.rest.length}
+          {#if open}
+            {#each e.rest as l (l.n)}<div class={/^\s*Caused by/.test(l.s) ? "error" : "trace"}>{@render words(l)}</div>{/each}
+          {:else if e.cause}<div class="error">{@render words(e.cause)}</div>{/if}
+          {#if !hit}<button class="fold" aria-expanded={open} onclick={() => unfold(e.n)}>{open ? t("console.fold") : t("console.unfold", { n: e.rest.length })}</button>{/if}
+        {/if}
+      </div>
     {:else}
       <div class="none">{t(lines.length ? "console.none_left" : "console.empty")}</div>
     {/each}
@@ -251,8 +297,57 @@
     padding: 0.9rem 1rem;
     font-size: 0.8125rem;
     line-height: 1.55;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .say {
+    white-space: pre-wrap;
+  }
+  .player {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .player:hover,
+  .player:active {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  [data-n] {
+    position: relative;
+  }
+  .grab {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    background: #262626;
+    border-radius: 6px;
+  }
+  .grab :global(.icon) {
+    width: 28px;
+    height: 26px;
+  }
+  @media (pointer: coarse) {
+    .grab {
+      top: -12px;
+    }
+    .grab :global(.icon) {
+      width: 44px;
+      height: 44px;
+    }
+  }
+  /* An empty line of the server stays a line. */
+  .out [data-n] > div {
+    min-height: 1lh;
+  }
+  /* On a narrow screen the thread would take half of every line. */
+  @media (max-width: 600px) {
+    .thread {
+      display: none;
+    }
   }
   .out:focus-visible {
     outline: 2px solid #fff;
@@ -264,6 +359,36 @@
   .error {
     color: #ff8a82;
     font-weight: inherit;
+  }
+  /* When and from where, a step behind what was said. */
+  .head,
+  .trace {
+    color: #a3a3a3;
+  }
+  .times {
+    display: inline-block;
+    margin-left: 0.6rem;
+    padding: 0 0.75rem;
+    background: #333;
+    color: #fff;
+    font-weight: 700;
+    clip-path: polygon(0.4rem 0, 100% 0, calc(100% - 0.4rem) 100%, 0 100%);
+  }
+  .fold {
+    padding: 0.15rem 0;
+    border: 0;
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  @media (pointer: coarse) {
+    .fold {
+      min-height: 44px;
+    }
   }
   .cmd {
     color: #fff;
