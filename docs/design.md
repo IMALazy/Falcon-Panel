@@ -41,6 +41,7 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Conflict.svelte`, `ui/UpdatePlan.svelte` | Dialog tinjauan sebelum menyimpan atau memperbarui |
 | `ui/Field.svelte`, `lib/valid.ts` | Label, petunjuk dan pesan kesalahan untuk satu isian |
 | `ui/Select.svelte`, `Segments`, `Choices`, `Check`, `Switch` | Semua jenis pilihan |
+| `ui/Language.svelte` | Pilihan bahasa di halaman Akun dan halaman masuk |
 | `ui/NumberInput.svelte`, `TimeInput`, `Password`, `Search`, `Memory` | Semua jenis isian khusus |
 | `ui/PowerButton.svelte`, `ui/Menu.svelte`, `lib/menu.svelte.ts` | Tombol keadaan dan satu menu aksi untuk seluruh aplikasi |
 | `ui/Popup.svelte`, `ui/Icon.svelte` | Popup berjudul untuk akun, pengaturan dan server baru, serta semua ikon |
@@ -216,7 +217,7 @@ File dikenali dari isinya, bukan hanya dari namanya. Teks dibuka di editor, data
 - Pastikan tugas utama bisa dijalankan dengan keyboard. Jangan merebut shortcut browser atau input editor.
 - Gunakan pengumuman status singkat. Hindari membacakan setiap baris konsol atau setiap sampel grafik ke pembaca layar.
 - Hormati `prefers-reduced-motion`. Hindari animasi berulang pada metrik yang terus berubah.
-- Semua teks baru masuk ke sistem i18n Indonesia dan Inggris. Gunakan helper format yang ada untuk durasi, memori dan ukuran file.
+- Semua teks baru masuk ke setiap file di `web/src/i18n`: Indonesia, Inggris, Spanyol, Prancis, Jepang dan Mandarin sederhana. Beri ruang untuk teks Prancis dan Spanyol yang lebih panjang. Gunakan helper format yang ada untuk durasi, memori dan ukuran file.
 
 ## Contoh penambahan kecil
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { known, next, online, typed } from "../src/lib/commands.ts";
 import { diff, type Row } from "../src/lib/diff.ts";
@@ -312,4 +313,19 @@ test("addresses are hidden before a log is shared", () => {
   const big = ready(("é".repeat(1000) + "\n").repeat(6000) + "end");
   assert.ok(big.cut && new TextEncoder().encode(big.text).length <= 10 * 2 ** 20 && big.text.endsWith("\nend") && !big.text.includes("\ufffd"));
   assert.equal(ready("\n").lines, 0);
+});
+
+test("every language has every text, with the same blanks", () => {
+  const dir = new URL("../src/i18n/", import.meta.url);
+  const read = (f: string): Record<string, string> => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+  const blanks = (s: string) => [...new Set(s.match(/\{\w+\}/g))].sort().join();
+  const en = read("en.json");
+  for (const f of readdirSync(dir)) {
+    const texts = read(f);
+    assert.deepEqual(Object.keys(texts), Object.keys(en), f);
+    for (const [k, s] of Object.entries(texts)) {
+      assert.ok(s.trim(), `${f} ${k} is empty`);
+      assert.equal(blanks(s), blanks(en[k]), `${f} ${k}`);
+    }
+  }
 });

@@ -146,6 +146,42 @@ var alertText = map[string]alertWords{
 			"files_missing": "The server's files could not be opened.", "start_failed": "The server program could not be started.",
 		},
 	},
+	"es": {
+		"Las alertas del servidor %s están activadas. Falcon escribe aquí cuando el servidor se detiene de forma inesperada.",
+		"El servidor %s se detuvo de forma inesperada.", "Falcon lo está iniciando de nuevo.", "Seguirá apagado hasta que alguien lo inicie.",
+		map[string]string{
+			"port_in_use": "Otro programa ya usa el puerto.", "out_of_memory": "No hay suficiente RAM.", "wrong_java": "Un plugin o el servidor necesita otra versión de Java.",
+			"eula": "No se ha aceptado el EULA.", "world_locked": "Otro servidor está usando el mundo.", "java_failed": "No se pudo descargar Java.",
+			"files_missing": "No se pudieron abrir los archivos del servidor.", "start_failed": "No se pudo iniciar el programa del servidor.",
+		},
+	},
+	"fr": {
+		"Les alertes du serveur %s sont activées. Falcon écrit ici quand le serveur s’arrête de façon inattendue.",
+		"Le serveur %s s’est arrêté de façon inattendue.", "Falcon le redémarre.", "Il reste éteint jusqu’à ce que quelqu’un le démarre.",
+		map[string]string{
+			"port_in_use": "Un autre programme utilise déjà le port.", "out_of_memory": "Il n’y a pas assez de RAM.", "wrong_java": "Un plugin ou le serveur a besoin d’une autre version de Java.",
+			"eula": "Le CLUF n’a pas été accepté.", "world_locked": "Un autre serveur utilise le monde.", "java_failed": "Java n’a pas pu être téléchargé.",
+			"files_missing": "Les fichiers du serveur n’ont pas pu être ouverts.", "start_failed": "Le programme du serveur n’a pas pu démarrer.",
+		},
+	},
+	"ja": {
+		"サーバー %s の通知がオンになりました。サーバーが予期せず停止すると、Falcon がここにお知らせします。",
+		"サーバー %s が予期せず停止しました。", "Falcon がもう一度起動しています。", "誰かが起動するまで停止したままです。",
+		map[string]string{
+			"port_in_use": "別のプログラムがポートを使っています。", "out_of_memory": "メモリが足りません。", "wrong_java": "プラグインまたはサーバーに別のバージョンの Java が必要です。",
+			"eula": "EULA に同意していません。", "world_locked": "別のサーバーがワールドを使っています。", "java_failed": "Java をダウンロードできませんでした。",
+			"files_missing": "サーバーのファイルを開けませんでした。", "start_failed": "サーバープログラムを起動できませんでした。",
+		},
+	},
+	"zh": {
+		"服务器 %s 的通知已开启。服务器意外停止时，Falcon 会在这里发送消息。",
+		"服务器 %s 意外停止。", "Falcon 正在重新启动它。", "在有人启动之前，它会保持关闭。",
+		map[string]string{
+			"port_in_use": "端口已被其他程序占用。", "out_of_memory": "内存不足。", "wrong_java": "某个插件或服务器需要其他版本的 Java。",
+			"eula": "尚未接受 EULA。", "world_locked": "另一个服务器正在使用这个世界。", "java_failed": "无法下载 Java。",
+			"files_missing": "无法打开服务器文件。", "start_failed": "服务器程序无法启动。",
+		},
+	},
 }
 
 func crashMessage(lang, name string, c node.Crash) alertMessage {

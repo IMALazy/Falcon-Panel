@@ -38,7 +38,7 @@ To change the code:
 1. Fork the repository and make a branch. For something big, open an issue first, so nobody works in vain.
 2. Set it up as described under [Development](README.md#development).
 3. Make the change. A few things to keep in mind:
-   - Every text people see goes into both `web/src/i18n/en.json` and `web/src/i18n/id.json`.
+   - Every text people see goes into every file in `web/src/i18n`, in the same order. The build fails when one is missing. A new language is one more file there, a line in `web/src/lib/i18n.svelte.ts`, and its alert texts in `internal/panel/alerts.go`.
    - The interface follows [docs/design.md](docs/design.md), which is in Indonesian.
    - Add a test for what you fix or build.
 4. Check it:

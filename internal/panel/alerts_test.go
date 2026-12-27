@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -182,6 +183,25 @@ func TestIconIsOnlyAPicture(t *testing.T) {
 		res.Body.Close()
 		if got := res.Header.Get("Content-Type"); got != want || string(b) != "plugins" {
 			t.Errorf("%s: %s %s", name, got, b)
+		}
+	}
+}
+
+func TestAlertLanguages(t *testing.T) {
+	files, err := filepath.Glob("../../web/src/i18n/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no languages found", err)
+	}
+	for _, f := range files {
+		lang := strings.TrimSuffix(filepath.Base(f), ".json")
+		w := alertText[lang]
+		if strings.Count(w.test, "%s") != 1 || strings.Count(w.crash, "%s") != 1 || w.again == "" || w.off == "" {
+			t.Errorf("%s: a text is missing", lang)
+		}
+		for reason := range alertText["en"].reasons {
+			if w.reasons[reason] == "" {
+				t.Errorf("%s: no text for %s", lang, reason)
+			}
 		}
 	}
 }

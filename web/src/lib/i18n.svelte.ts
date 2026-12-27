@@ -1,47 +1,79 @@
 import en from "../i18n/en.json";
-import id from "../i18n/id.json";
 
 export type Key = keyof typeof en;
-export type Lang = "id" | "en";
+type Texts = Record<Key, string>;
 
-// The type makes a key that is missing from either file a build error.
-const texts: Record<Lang, Record<Key, string>> = { id, en };
+// Every language, by its own name. Only the chosen one is downloaded; English is
+// always there for when that fails. The type makes a missing key a build error.
+const load = {
+  id: (): Promise<{ default: Texts }> => import("../i18n/id.json"),
+  en: async (): Promise<{ default: Texts }> => ({ default: en }),
+  es: (): Promise<{ default: Texts }> => import("../i18n/es.json"),
+  fr: (): Promise<{ default: Texts }> => import("../i18n/fr.json"),
+  ja: (): Promise<{ default: Texts }> => import("../i18n/ja.json"),
+  zh: (): Promise<{ default: Texts }> => import("../i18n/zh.json"),
+};
+export type Lang = keyof typeof load;
+export const languages: { value: Lang; label: string }[] = [
+  { value: "id", label: "Bahasa Indonesia" },
+  { value: "en", label: "English" },
+  { value: "es", label: "Español" },
+  { value: "fr", label: "Français" },
+  { value: "ja", label: "日本語" },
+  { value: "zh", label: "简体中文" },
+];
+const known = (l: string | null): l is Lang => !!l && Object.hasOwn(load, l);
 
 function initial(): Lang {
   const saved = localStorage.getItem("falcon.lang");
-  if (saved === "id" || saved === "en") return saved;
+  if (known(saved)) return saved;
   // The first language of this device that Falcon speaks.
-  for (const l of navigator.languages) {
-    const short = l.slice(0, 2).toLowerCase();
-    if (short === "id" || short === "en") return short;
-  }
-  return "en";
+  return navigator.languages.map((l) => l.slice(0, 2).toLowerCase()).find(known) ?? "en";
 }
 
-let current = $state<Lang>(initial());
-document.documentElement.lang = initial();
+let texts: Texts = en;
+let current = $state<Lang>("en");
+let wanted: Lang = "en";
+
+// Chinese and Japanese share characters that are drawn differently, so the
+// browser has to know which of the two it is showing.
+async function use(v: Lang) {
+  wanted = v;
+  const got = (await load[v]()).default;
+  if (wanted !== v) return; // another one was chosen meanwhile
+  texts = got;
+  current = v;
+  document.documentElement.lang = v === "zh" ? "zh-Hans" : v;
+}
+
+// The page waits for this, so nobody sees it change language while it opens.
+export const ready = use(initial()).catch(() => {
+  document.documentElement.lang = "en";
+});
 
 export const lang = {
   get value() {
     return current;
   },
-  set value(v: Lang) {
-    current = v;
-    localStorage.setItem("falcon.lang", v);
-    document.documentElement.lang = v;
-  },
 };
 
+export async function speak(v: Lang) {
+  await use(v);
+  if (current === v) localStorage.setItem("falcon.lang", v);
+}
+
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return texts[current][key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
+  void current; // the texts follow it
+  return texts[key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
 }
 
 export const has = (key: string): key is Key => key in en;
 
 export function gb(mb: number): string {
   const f = new Intl.NumberFormat(current, { maximumFractionDigits: 1 });
-  if (mb > 0 && mb < 1) return `${Math.max(1, Math.round(mb * 1024))} KB`;
-  return mb < 1024 ? `${Math.round(mb)} MB` : `${f.format(mb / 1024)} GB`;
+  const b = current === "fr" ? "o" : "B"; // French counts in octets
+  if (mb > 0 && mb < 1) return `${Math.max(1, Math.round(mb * 1024))} K${b}`;
+  return mb < 1024 ? `${Math.round(mb)} M${b}` : `${f.format(mb / 1024)} G${b}`;
 }
 
 export const when = (ms: number) => new Intl.DateTimeFormat(current, { dateStyle: "medium", timeStyle: "short" }).format(ms);

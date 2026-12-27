@@ -1,9 +1,10 @@
 <script lang="ts">
   import { api, ApiError, explain } from "../lib/api";
   import { notify, session, theme } from "../lib/app.svelte";
-  import { lang, t } from "../lib/i18n.svelte";
+  import { t } from "../lib/i18n.svelte";
   import Submit from "../ui/Submit.svelte";
   import Field from "../ui/Field.svelte";
+  import Language from "../ui/Language.svelte";
   import Password from "../ui/Password.svelte";
   import Segments from "../ui/Segments.svelte";
 
@@ -35,15 +36,8 @@
   <section class="stack">
     <h2>{t("account.look")}</h2>
     <div class="field">
-      <span class="label">{t("account.language")}</span>
-      <Segments
-        label={t("account.language")}
-        bind:value={lang.value}
-        options={[
-          { value: "id", label: "Indonesia" },
-          { value: "en", label: "English" },
-        ]}
-      />
+      <label for="language">{t("account.language")}</label>
+      <Language id="language" />
     </div>
     <div class="field">
       <span class="label">{t("account.theme")}</span>

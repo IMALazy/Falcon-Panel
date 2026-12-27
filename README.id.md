@@ -58,7 +58,7 @@ Installer menampilkan alamat panel dan kode setup. Buka alamatnya, buat akun, la
 
 ## Fitur
 
-Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, dalam bahasa Indonesia dan Inggris.
+Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, dalam bahasa Indonesia, Inggris, Spanyol, Prancis, Jepang, dan Mandarin sederhana.
 
 <table>
 <tr>
@@ -66,7 +66,7 @@ Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, dalam bahas
 <td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mod, plugin, dan modpack</b><br>Dari Modrinth dan CurseForge, sudah disaring sesuai versi server, lengkap dengan mod yang dibutuhkan.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>File</b><br>Edit di browser, unggah dalam antrean, ekstrak zip dan tar, buka file data Minecraft, atau sambungkan lewat SFTP.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>File</b><br>Cari menurut nama atau isi, edit di browser, unggah dalam antrean, ekstrak zip dan tar, buka file data Minecraft, atau sambungkan lewat SFTP.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backup</b><br>Seluruh server, dibuat saat pemain masih di dalam dan dipulihkan dengan satu tombol.</td>
 </tr>
 <tr>

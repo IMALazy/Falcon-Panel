@@ -58,7 +58,7 @@ The installer shows the panel's address and a setup code. Open the address, crea
 
 ## Features
 
-Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English and Indonesian.
+Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English, Indonesian, Spanish, French, Japanese and Simplified Chinese.
 
 <table>
 <tr>
