@@ -5,7 +5,7 @@
   import { has, t, type Key } from "../lib/i18n.svelte";
   import type { Line } from "../lib/live.svelte";
 
-  let { id, lines, running }: { id: string; lines: Line[]; running: boolean } = $props();
+  let { id, lines, running, starting, canSend }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean } = $props();
 
   let box: HTMLDivElement;
   let follow = $state(true);
@@ -77,11 +77,11 @@
   {#if !follow}
     <button class="latest" onclick={() => ((follow = true), box.scrollTo(0, box.scrollHeight))}>{t("console.latest")}</button>
   {/if}
-  <form onsubmit={send}>
+  {#if canSend}<form onsubmit={send}>
     <input
       class="mono"
       aria-label={t("console.placeholder")}
-      placeholder={t(running ? "console.placeholder" : "console.placeholder_off")}
+      placeholder={t(running ? "console.placeholder" : starting ? "console.starting" : "console.placeholder_off")}
       bind:value={text}
       onkeydown={recall}
       disabled={!running}
@@ -91,7 +91,7 @@
       maxlength="1000"
     />
     <button disabled={!running}>{t("console.send")}</button>
-  </form>
+  </form>{/if}
 </section>
 
 <style>

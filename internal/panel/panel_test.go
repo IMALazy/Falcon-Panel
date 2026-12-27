@@ -291,6 +291,20 @@ func TestServerFilesNeverRunInThePanel(t *testing.T) {
 	}
 }
 
+func TestUploadArrivesWhole(t *testing.T) {
+	e := setup(t)
+	e.admin()
+	path := "/api/servers/" + e.newServer() + "/file?path=a"
+	e.calls = nil
+	req, _ := http.NewRequest("PUT", e.srv.URL+path, strings.NewReader("a=1&b=2"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	e.refuse = nil
+	res, err := e.c.Do(req)
+	if err != nil || res.StatusCode != 204 || !strings.HasSuffix(e.calls[0], "/file a=1&b=2") {
+		t.Fatalf("%v %v %q", res, err, e.calls)
+	}
+}
+
 func TestUsers(t *testing.T) {
 	e := setup(t)
 	e.admin()

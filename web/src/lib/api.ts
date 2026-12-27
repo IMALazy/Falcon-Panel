@@ -1,6 +1,12 @@
 import { has, t, type Key } from "./i18n.svelte";
 
-export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed";
+export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring";
+
+export interface Progress {
+  step: "java" | "server" | "save" | "backup" | "restore";
+  done: number;
+  total: number;
+}
 
 export interface Status {
   id: string;
@@ -11,7 +17,9 @@ export interface Status {
   installed: boolean;
   reason?: string;
   detail?: string;
-  progress?: { step: "java" | "server"; done: number; total: number };
+  progress?: Progress;
+  backup?: Progress;
+  backup_error?: string;
   started_at?: number;
   players?: { online: number; max: number };
   cpu: number;
@@ -28,8 +36,12 @@ export interface Server {
   port: number;
   auto_start: boolean;
   auto_restart: boolean;
+  perms: Perm[];
   status: Status | null;
 }
+
+export const perms = ["console_view", "console_send", "power", "files_read", "files_write", "backups", "schedules", "settings"] as const;
+export type Perm = (typeof perms)[number] | "admin";
 
 export interface Version {
   id: string;
@@ -75,6 +87,9 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   }
   return data as T;
 }
+
+// why turns an error code into a sentence.
+export const why = (code: string) => explain(new ApiError(code));
 
 export function explain(e: unknown): string {
   if (!(e instanceof ApiError)) return t("err.internal");

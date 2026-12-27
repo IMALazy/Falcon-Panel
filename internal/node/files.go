@@ -124,7 +124,7 @@ func (i *instance) open(change bool) (*os.Root, error) {
 }
 
 func listFiles(w http.ResponseWriter, r *http.Request, i *instance) error {
-	dir, err := rel(r.FormValue("path"))
+	dir, err := rel(r.URL.Query().Get("path"))
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func listFiles(w http.ResponseWriter, r *http.Request, i *instance) error {
 }
 
 func readFile(w http.ResponseWriter, r *http.Request, i *instance) error {
-	name, err := entry(r.FormValue("path"))
+	name, err := entry(r.URL.Query().Get("path"))
 	if err != nil {
 		return err
 	}
@@ -196,8 +196,14 @@ const tempPrefix = ".falcon-tmp-"
 // writeFile replaces a file in one step, so a broken upload never leaves half
 // of one. With mtime it saves only if the file has not changed since then;
 // without overwrite=1 it never replaces an existing file.
-func writeFile(w http.ResponseWriter, r *http.Request, i *instance) error {
-	name, err := entry(r.FormValue("path"))
+func writeFile(w http.ResponseWriter, r *http.Request, i *instance) (err error) {
+	defer func() {
+		if err != nil {
+			// A refusal only arrives if the sender could finish sending.
+			io.Copy(io.Discard, r.Body)
+		}
+	}()
+	name, err := entry(r.URL.Query().Get("path"))
 	if err != nil {
 		return err
 	}
@@ -214,7 +220,7 @@ func writeFile(w http.ResponseWriter, r *http.Request, i *instance) error {
 	same := func() error {
 		s, err := root.Stat(name)
 		if errors.Is(err, fs.ErrNotExist) {
-			if r.FormValue("mtime") != "" {
+			if r.URL.Query().Get("mtime") != "" {
 				return httpx.Err(http.StatusConflict, "file_changed")
 			}
 			return nil
@@ -226,11 +232,11 @@ func writeFile(w http.ResponseWriter, r *http.Request, i *instance) error {
 			return httpx.Err(http.StatusConflict, "file_exists")
 		}
 		mode = s.Mode().Perm()
-		if t := r.FormValue("mtime"); t != "" {
+		if t := r.URL.Query().Get("mtime"); t != "" {
 			if t != strconv.FormatInt(s.ModTime().UnixMilli(), 10) {
 				return httpx.Err(http.StatusConflict, "file_changed")
 			}
-		} else if r.FormValue("overwrite") != "1" {
+		} else if r.URL.Query().Get("overwrite") != "1" {
 			return httpx.Err(http.StatusConflict, "file_exists")
 		}
 		return nil
@@ -422,7 +428,7 @@ func isScratch(name string) bool {
 
 // zipFolder sends a folder as a zip file while it is being made.
 func zipFolder(w http.ResponseWriter, r *http.Request, i *instance) error {
-	dir, err := rel(r.FormValue("path"))
+	dir, err := rel(r.URL.Query().Get("path"))
 	if err != nil {
 		return err
 	}

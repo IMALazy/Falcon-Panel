@@ -1,23 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { address, api, explain, kindName, type Server, type Status } from "../lib/api";
+  import { address, api, explain, kindName, why, type Perm, type Server, type Status } from "../lib/api";
   import { copy, notify } from "../lib/app.svelte";
   import { bytes, duration, gb, has, t, type Key } from "../lib/i18n.svelte";
   import { Live } from "../lib/live.svelte";
-  import Confirm from "../ui/Confirm.svelte";
+  import { ask } from "../lib/ask.svelte";
   import Console from "../ui/Console.svelte";
   import Graph from "../ui/Graph.svelte";
   import { power, tone } from "../ui/power";
   import Progress from "../ui/Progress.svelte";
+  import Access from "./Access.svelte";
+  import Backups from "./Backups.svelte";
+  import Files from "./Files.svelte";
+  import Schedules from "./Schedules.svelte";
   import ServerSettings from "./ServerSettings.svelte";
 
-  let { id, tab }: { id: string; tab: string } = $props();
+  let { id, tab: wanted }: { id: string; tab: string } = $props();
 
   let server = $state.raw<Server | null>(null);
   let error = $state("");
   let live = $state.raw<Live | null>(null);
   let now = $state(Date.now());
-  let confirmKill = $state.raw<Confirm>();
 
   onMount(() => {
     let gone = false;
@@ -39,6 +42,31 @@
   const status = $derived<Status | null>(live?.status ?? server?.status ?? null);
   const running = $derived(status?.state === "running");
   const reason = $derived(status?.reason && has("reason." + status.reason) ? status.reason : null);
+
+  const can = (p: Perm) => server?.perms.includes(p) ?? false;
+  const tabs = $derived(
+    (
+      [
+        ["console", true],
+        ["files", can("files_read")],
+        ["backups", can("backups")],
+        ["schedules", can("schedules")],
+        ["access", can("admin")],
+        ["settings", can("settings")],
+      ] as const
+    )
+      .filter(([, ok]) => ok)
+      .map(([name]) => name),
+  );
+  const tab = $derived(tabs.find((x) => x === wanted) ?? "console");
+
+  async function kill() {
+    if (server && (await ask({ title: t("power.kill_title", { name: server.name }), body: t("power.kill_body"), action: t("power.kill"), danger: true })) !== null) power(id, "kill");
+  }
+
+  async function cancelBackup() {
+    await api("POST", `/servers/${id}/backups/cancel`).catch((e) => notify(explain(e), true));
+  }
 
   async function copyAddress() {
     if (server && (await copy(address(server.port)))) notify(t("app.copied"));
@@ -67,14 +95,14 @@
         </p>
       </div>
       <div class="power">
-        {#if status?.state === "offline" || status?.state === "crashed"}
+        {#if !can("power")}{:else if status?.state === "offline" || status?.state === "crashed"}
           <button class="button main" onclick={() => power(id, "start")}>{t("power.start")}</button>
         {:else if status?.state === "running" || status?.state === "starting"}
           {#if running}<button class="button" onclick={() => power(id, "restart")}>{t("power.restart")}</button>{/if}
           <button class="button main" onclick={() => power(id, "stop")}>{t("power.stop")}</button>
         {/if}
-        {#if status?.state === "stopping" || status?.state === "starting"}
-          <button class="button danger" onclick={() => confirmKill?.open()}>{t("power.kill")}</button>
+        {#if can("power") && (status?.state === "stopping" || status?.state === "starting")}
+          <button class="button danger" onclick={kill}>{t("power.kill")}</button>
         {/if}
       </div>
     </div>
@@ -86,7 +114,7 @@
         <h2>{t(("reason." + reason) as Key)}</h2>
         <p>{t(`reason.${reason}_fix` as Key)}</p>
         {#if status?.detail}<p class="small mono">{status.detail}</p>{/if}
-        {#if reason === "install_failed" || reason === "interrupted"}
+        {#if can("settings") && (reason === "install_failed" || reason === "interrupted")}
           <button class="button" onclick={reinstall}>{t("reason.retry")}</button>
         {/if}
       </div>
@@ -94,16 +122,38 @@
       <div class="notice"><p>{t("restart_needed")}</p></div>
     {/if}
 
+    {#if status?.backup}
+      <div class="notice">
+        <Progress value={status.backup} />
+        {#if can("backups")}<button class="link" onclick={cancelBackup}>{t("app.cancel")}</button>{/if}
+      </div>
+    {:else if status?.backup_error && status.backup_error !== "cancelled" && can("backups")}
+      <div class="notice bad"><p><strong>{t("backups.failed")}.</strong> {why(status.backup_error)}</p></div>
+    {/if}
+
     <nav aria-label={server.name}>
-      <a href="#/server/{id}" aria-current={tab === "console" ? "page" : undefined}>{t("tab.console")}</a>
-      <a href="#/server/{id}/settings" aria-current={tab === "settings" ? "page" : undefined}>{t("tab.settings")}</a>
+      {#each tabs as name (name)}
+        <a href="#/server/{id}/{name}" aria-current={tab === name ? "page" : undefined}>{t(`tab.${name}`)}</a>
+      {/each}
     </nav>
 
-    {#if tab === "settings"}
+    {#if tab === "files"}
+      <Files {server} {running} />
+    {:else if tab === "backups"}
+      <Backups {server} {status} />
+    {:else if tab === "schedules"}
+      <Schedules {server} />
+    {:else if tab === "access"}
+      <Access {server} />
+    {:else if tab === "settings"}
       <ServerSettings {server} {status} onchange={(s) => (server = s)} />
     {:else if live}
       <div class="split">
-        <Console {id} lines={live.lines} {running} />
+        {#if can("console_view")}
+          <Console {id} lines={live.lines} {running} starting={status?.state === "starting"} canSend={can("console_send")} />
+        {:else}
+          <p class="soft">{t("console.hidden")}</p>
+        {/if}
         <aside>
           <div>
             <p class="soft">{t("stat.address")}</p>
@@ -134,7 +184,6 @@
         </aside>
       </div>
     {/if}
-    <Confirm bind:this={confirmKill} title={t("power.kill_title", { name: server.name })} body={t("power.kill_body")} action={t("power.kill")} onconfirm={() => power(id, "kill")} />
   {:else}
     <p role="status">{t("app.loading")}</p>
   {/if}
@@ -201,13 +250,18 @@
   .mono {
     overflow-wrap: anywhere;
   }
+  .notice .link {
+    justify-self: start;
+  }
   nav {
     display: flex;
+    overflow-x: auto;
     gap: 1.6rem;
     margin: 1.75rem 0 1.25rem;
     border-bottom: 1px solid var(--line);
   }
   nav a {
+    flex: none;
     padding: 0.6rem 0;
     text-decoration: none;
     color: var(--soft);

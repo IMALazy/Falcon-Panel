@@ -6,7 +6,21 @@ export const route = $state({ path: read() });
 function read() {
   return location.hash.replace(/^#/, "") || "/";
 }
-addEventListener("hashchange", () => (route.path = read()));
+
+// A page with unsaved work sets this. It says whether leaving is fine.
+export const leaving: { check: null | (() => Promise<boolean>) } = { check: null };
+
+addEventListener("hashchange", async () => {
+  const to = read();
+  if (to === route.path) return;
+  if (leaving.check) {
+    history.replaceState(null, "", "#" + route.path);
+    if (!(await leaving.check())) return;
+    leaving.check = null;
+    history.replaceState(null, "", "#" + to);
+  }
+  route.path = to;
+});
 
 export function go(path: string) {
   location.hash = path;

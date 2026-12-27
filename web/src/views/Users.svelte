@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api, explain } from "../lib/api";
+  import { notify, session } from "../lib/app.svelte";
+  import { ask } from "../lib/ask.svelte";
+  import { t } from "../lib/i18n.svelte";
+
+  interface User {
+    id: number;
+    username: string;
+    admin: boolean;
+  }
+  let list = $state.raw<User[] | null>(null);
+  let error = $state("");
+  let adding = $state(false);
+  let username = $state("");
+  let password = $state("");
+  let admin = $state(false);
+  let formError = $state("");
+
+  async function load() {
+    try {
+      list = await api<User[]>("GET", "/users");
+    } catch (e) {
+      error = explain(e);
+    }
+  }
+  onMount(load);
+
+  async function add(e: SubmitEvent) {
+    e.preventDefault();
+    try {
+      await api("POST", "/users", { username, password, admin });
+      notify(t("users.created", { name: username }));
+      adding = false;
+      username = password = formError = "";
+      admin = false;
+      await load();
+    } catch (e) {
+      formError = explain(e);
+    }
+  }
+
+  async function change(job: Promise<unknown>, done: string) {
+    try {
+      await job;
+      notify(done);
+    } catch (e) {
+      notify(explain(e), true);
+    }
+    await load();
+  }
+
+  async function setPassword(u: User) {
+    const p = await ask({ title: t("users.reset_title", { name: u.username }), action: t("users.reset"), input: { label: t("field.password"), type: "password", hint: t("field.password_hint"), minlength: 8 } });
+    if (p !== null) await change(api("PATCH", `/users/${u.id}`, { password: p }), t("users.changed", { name: u.username }));
+  }
+
+  async function setAdmin(u: User) {
+    if (!u.admin && (await ask({ title: t("users.make_admin_title", { name: u.username }), body: t("users.make_admin_body"), action: t("users.make_admin") })) === null) return;
+    await change(api("PATCH", `/users/${u.id}`, { admin: !u.admin }), t("users.changed", { name: u.username }));
+  }
+
+  async function remove(u: User) {
+    if ((await ask({ title: t("users.delete_title", { name: u.username }), body: t("users.delete_body"), action: t("app.delete"), danger: true })) !== null) await change(api("DELETE", `/users/${u.id}`), t("users.deleted", { name: u.username }));
+  }
+</script>
+
+<div class="page stack">
+  <div class="top">
+    <h1>{t("app.users")}</h1>
+    {#if !adding}<button class="button main" onclick={() => (adding = true)}>{t("users.add")}</button>{/if}
+  </div>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if adding}
+    <form class="narrow" onsubmit={add} autocomplete="off">
+      <h2>{t("users.add")}</h2>
+      <div class="field">
+        <label for="u-name">{t("field.username")}</label>
+        <input id="u-name" bind:value={username} required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" />
+        <p class="hint">{t("field.username_hint")}</p>
+      </div>
+      <div class="field">
+        <label for="u-pass">{t("field.password")}</label>
+        <input id="u-pass" type="password" bind:value={password} required minlength="8" maxlength="256" autocomplete="new-password" />
+        <p class="hint">{t("field.password_hint")}</p>
+      </div>
+      <label class="check">
+        <input type="checkbox" bind:checked={admin} />
+        <span>{t("users.admin")}<br /><span class="soft small">{t("users.admin_hint")}</span></span>
+      </label>
+      {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+      <div class="row">
+        <button class="button main">{t("users.add")}</button>
+        <button class="button" type="button" onclick={() => (adding = false)}>{t("app.cancel")}</button>
+      </div>
+    </form>
+  {/if}
+  <p class="soft">{t("users.lead")}</p>
+  {#if list}
+    <ul class="rows">
+      {#each list as u (u.id)}
+        {const me = $derived(u.username === session.user?.username)}
+        <li>
+          <div>
+            <strong>{u.username}</strong>{#if me}&nbsp;<span class="soft">({t("users.you")})</span>{/if}
+            <p class="small soft">{t(u.admin ? "users.admin" : "users.member")}</p>
+          </div>
+          {#if !me}
+            <div class="row">
+              <button class="button small-button" onclick={() => setPassword(u)}>{t("users.reset")}</button>
+              <button class="button small-button" onclick={() => setAdmin(u)}>{t(u.admin ? "users.remove_admin" : "users.make_admin")}</button>
+              <button class="button small-button danger" onclick={() => remove(u)}>{t("app.delete")}</button>
+            </div>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>

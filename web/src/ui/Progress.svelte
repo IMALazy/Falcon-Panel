@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Status } from "../lib/api";
+  import type { Progress } from "../lib/api";
   import { bytes, t } from "../lib/i18n.svelte";
-  let { value }: { value: NonNullable<Status["progress"]> } = $props();
-  const label = $derived(t(value.step === "java" ? "progress.java" : "progress.server"));
+  let { value }: { value: Progress } = $props();
+  const label = $derived(t(`progress.${value.step}`));
 </script>
 
 <div>

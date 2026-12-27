@@ -34,6 +34,7 @@ func site(t *testing.T) *web {
 func (w *web) do(method, path, body string) (int, string) {
 	w.Helper()
 	r := httptest.NewRequest(method, "/servers/"+id+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded") // must not matter
 	rec := httptest.NewRecorder()
 	w.h.ServeHTTP(rec, r)
 	b, _ := io.ReadAll(rec.Body)

@@ -1,0 +1,100 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api, explain, type Server } from "../lib/api";
+  import { notify } from "../lib/app.svelte";
+  import { has, t, type Key } from "../lib/i18n.svelte";
+
+  let { server, running }: { server: Server; running: boolean } = $props();
+
+  // Only settings the server itself has written are shown: Minecraft drops
+  // and adds some between versions.
+  const fields = [
+    { key: "motd", type: "text" },
+    { key: "gamemode", type: "select", options: ["survival", "creative", "adventure", "spectator"] },
+    { key: "difficulty", type: "select", options: ["peaceful", "easy", "normal", "hard"] },
+    { key: "max-players", type: "number", min: 1, max: 1000 },
+    { key: "view-distance", type: "number", min: 2, max: 32 },
+    { key: "spawn-protection", type: "number", min: 0, max: 1000 },
+    { key: "level-seed", type: "text" },
+    { key: "online-mode", type: "bool" },
+    { key: "white-list", type: "bool" },
+    { key: "pvp", type: "bool" },
+    { key: "hardcore", type: "bool" },
+    { key: "allow-flight", type: "bool" },
+    { key: "enable-command-block", type: "bool" },
+  ] as const;
+
+  let saved = $state.raw<Record<string, string>>({});
+  let values = $state<Record<string, string>>({});
+  let ready = $state(false);
+  let error = $state("");
+  let busy = $state(false);
+
+  const shown = $derived(fields.filter((f) => f.key in saved));
+  const hint = (key: string) => (has(`props.${key}_hint`) ? t(`props.${key}_hint` as Key) : "");
+
+  async function load() {
+    try {
+      saved = await api("GET", `/servers/${server.id}/props`);
+      values = { ...saved };
+      ready = true;
+    } catch (e) {
+      error = explain(e);
+    }
+  }
+  onMount(load);
+
+  async function save(e: SubmitEvent) {
+    e.preventDefault();
+    const changed = Object.fromEntries(shown.filter((f) => String(values[f.key]) !== saved[f.key]).map((f) => [f.key, String(values[f.key])]));
+    busy = true;
+    error = "";
+    try {
+      await api("PATCH", `/servers/${server.id}/props`, changed);
+      notify(running ? `${t("app.saved")}. ${t("props.lead")}` : t("app.saved"));
+      await load();
+    } catch (e) {
+      error = explain(e);
+    }
+    busy = false;
+  }
+</script>
+
+<form onsubmit={save}>
+  <div>
+    <h2>{t("props.title")}</h2>
+    <p class="soft">{t(ready && shown.length < 3 ? "props.first" : "props.lead")}</p>
+  </div>
+  {#each shown as f (f.key)}
+    {#if f.type === "bool"}
+      <label class="check">
+        <input type="checkbox" checked={values[f.key] === "true"} onchange={(e) => (values[f.key] = String(e.currentTarget.checked))} />
+        <span>{t(`props.${f.key}`)}{#if hint(f.key)}<br /><span class="soft small">{hint(f.key)}</span>{/if}</span>
+      </label>
+    {:else}
+      <div class="field">
+        <label for="p-{f.key}">{t(`props.${f.key}`)}</label>
+        {#if f.type === "select"}
+          <select id="p-{f.key}" bind:value={values[f.key]}>
+            {#if !(f.options as readonly string[]).includes(saved[f.key])}<option value={saved[f.key]}>{saved[f.key]}</option>{/if}
+            {#each f.options as o (o)}<option value={o}>{t(`props.${o}`)}</option>{/each}
+          </select>
+        {:else if f.type === "number"}
+          <input id="p-{f.key}" type="number" required min={f.min} max={f.max} bind:value={values[f.key]} />
+        {:else}
+          <input id="p-{f.key}" bind:value={values[f.key]} />
+        {/if}
+        {#if hint(f.key)}<p class="hint">{hint(f.key)}</p>{/if}
+      </div>
+    {/if}
+  {/each}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if shown.length}<button class="button" disabled={busy}>{t("props.save")}</button>{/if}
+</form>
+
+<style>
+  form {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--line);
+  }
+</style>

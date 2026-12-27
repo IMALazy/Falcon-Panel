@@ -3,7 +3,8 @@
   import { api, explain, kindName, type NodeInfo, type Server, type Status } from "../lib/api";
   import { go, notify, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
-  import Confirm from "../ui/Confirm.svelte";
+  import { ask } from "../lib/ask.svelte";
+  import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
   import VersionPicker from "../ui/VersionPicker.svelte";
 
@@ -21,13 +22,12 @@
   let total = $state(0);
   let error = $state("");
   let busy = $state(false);
-  let confirmDelete: Confirm;
 
   const idle = $derived(status?.state === "offline" || status?.state === "crashed" || status?.state === "install_failed");
   const installed = $derived({ kind: status?.kind ?? server.kind, version: status?.version ?? server.version });
 
   onMount(async () => {
-    if (session.user?.admin) total = await api<NodeInfo>("GET", "/node").then((n) => Math.floor(n.mem_total / 2 ** 20), () => 0);
+    total = await api<NodeInfo>("GET", "/node").then((n) => Math.floor(n.mem_total / 2 ** 20), () => 0);
   });
 
   async function save(e: SubmitEvent) {
@@ -54,6 +54,7 @@
   }
 
   async function remove() {
+    if ((await ask({ title: t("settings.delete_title", { name: server.name }), body: t("settings.delete_body"), action: t("settings.delete"), danger: true, mustType: server.name })) === null) return;
     try {
       await api("DELETE", `/servers/${server.id}`);
       notify(t("settings.deleted"));
@@ -88,6 +89,8 @@
     <button class="button main" disabled={busy}>{t("app.save")}</button>
   </form>
 
+  <Props {server} running={status?.state === "running"} />
+
   <section class="stack">
     <div>
       <h2>{t("settings.version")}</h2>
@@ -108,11 +111,10 @@
         <h2>{t("settings.delete")}</h2>
         <p>{t(idle ? "settings.delete_body" : "settings.delete_offline")}</p>
       </div>
-      <button class="button danger" disabled={!idle} onclick={() => confirmDelete.open()}>{t("settings.delete")}</button>
+      <button class="button danger" disabled={!idle} onclick={remove}>{t("settings.delete")}</button>
     </section>
   {/if}
 </div>
-<Confirm bind:this={confirmDelete} title={t("settings.delete_title", { name: server.name })} body={t("settings.delete_body")} action={t("settings.delete")} mustType={server.name} onconfirm={remove} />
 
 <style>
   .stack {

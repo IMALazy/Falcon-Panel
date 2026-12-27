@@ -208,6 +208,54 @@ form > .button {
   max-width: 34rem;
 }
 
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.small-button {
+  min-height: 36px;
+  padding: 0 0.8rem;
+  border-width: 1px;
+  font-size: 0.9rem;
+}
+/* Rows of things: files, backups, schedules, people. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  padding: 0.9rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.rows > li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.note {
+  padding: 0.9rem 1.1rem;
+  border-left: 6px solid var(--busy-fill);
+  background: var(--raised);
+}
+.note.bad {
+  border-color: var(--bad-fill);
+}
+
 dialog {
   width: min(100% - 2rem, 30rem);
   padding: 1.5rem;

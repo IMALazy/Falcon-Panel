@@ -1,0 +1,26 @@
+export interface Question {
+  title: string;
+  body?: string;
+  action: string;
+  danger?: boolean;
+  // Asks for a line of text and returns it.
+  input?: { label: string; value?: string; hint?: string; type?: "text" | "password"; optional?: boolean; minlength?: number };
+  // The button unlocks once this text has been typed.
+  mustType?: string;
+}
+
+export const dialog = $state<{ q: Question | null; done: (v: string | null) => void }>({ q: null, done: () => {} });
+
+// ask resolves to null when the person cancels, and otherwise to what they
+// typed ("" for a plain yes).
+export function ask(q: Question): Promise<string | null> {
+  dialog.done(null);
+  return new Promise((resolve) => {
+    dialog.done = (v) => {
+      dialog.done = () => {};
+      dialog.q = null;
+      resolve(v);
+    };
+    dialog.q = q;
+  });
+}

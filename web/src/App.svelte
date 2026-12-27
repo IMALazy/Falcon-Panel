@@ -3,13 +3,16 @@
   import { api, explain, whenSignedOut, type User } from "./lib/api";
   import { go, notify, route, session, toast } from "./lib/app.svelte";
   import { t } from "./lib/i18n.svelte";
+  import Ask from "./ui/Ask.svelte";
   import Falcon from "./ui/Falcon.svelte";
   import Account from "./views/Account.svelte";
+  import Activity from "./views/Activity.svelte";
   import Login from "./views/Login.svelte";
   import NewServer from "./views/NewServer.svelte";
   import Server from "./views/Server.svelte";
   import Servers from "./views/Servers.svelte";
   import Setup from "./views/Setup.svelte";
+  import Users from "./views/Users.svelte";
 
   let ready = $state(false);
   let failed = $state("");
@@ -52,7 +55,11 @@
   <header>
     <a class="home" href="#/"><Falcon /> <span>Falcon</span></a>
     <nav>
-      <a href="#/" aria-current={parts[0] !== "account" ? "page" : undefined}>{t("app.servers")}</a>
+      <a href="#/" aria-current={!["account", "users", "activity"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
+      {#if session.user.admin}
+        <a href="#/users" aria-current={parts[0] === "users" ? "page" : undefined}>{t("app.users")}</a>
+        <a href="#/activity" aria-current={parts[0] === "activity" ? "page" : undefined}>{t("app.activity")}</a>
+      {/if}
       <a href="#/account" aria-current={parts[0] === "account" ? "page" : undefined}>{t("app.account")}</a>
       <button class="link" onclick={logout}>{t("app.logout")}</button>
     </nav>
@@ -60,16 +67,21 @@
   <main>
     {#if parts[0] === "account"}
       <Account />
+    {:else if parts[0] === "users" && session.user.admin}
+      <Users />
+    {:else if parts[0] === "activity" && session.user.admin}
+      <Activity />
     {:else if parts[0] === "new"}
       <NewServer />
     {:else if parts[0] === "server" && parts[1]}
-      {#key parts[1]}<Server id={parts[1]} tab={parts[2] ?? "console"} />{/key}
+      {#key parts[1]}<Server id={parts[1]} tab={parts[2] ?? ""} />{/key}
     {:else}
       <Servers />
     {/if}
   </main>
 {/if}
 
+<Ask />
 <div class="toast" role="status" aria-live="polite">
   {#if toast.text}<p class={{ bad: toast.bad }}>{toast.text}</p>{/if}
 </div>
@@ -95,7 +107,8 @@
   }
   nav {
     display: flex;
-    gap: 1.4rem;
+    flex-wrap: wrap;
+    gap: 0 1.4rem;
     align-items: center;
   }
   nav a,

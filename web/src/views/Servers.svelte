@@ -12,7 +12,7 @@
 
   async function refresh() {
     try {
-      [servers, node] = await Promise.all([api<Server[]>("GET", "/servers"), session.user?.admin ? api<NodeInfo>("GET", "/node").catch(() => null) : null]);
+      [servers, node] = await Promise.all([api<Server[]>("GET", "/servers"), api<NodeInfo>("GET", "/node").catch(() => null)]);
       error = "";
     } catch (e) {
       error = explain(e);
@@ -56,8 +56,8 @@
           </div>
           <div class="state">
             <strong>{t(s.status ? `state.${s.status.state}` : "state.unreachable")}</strong>
-            {#if s.status?.progress}
-              <Progress value={s.status.progress} />
+            {#if s.status?.progress ?? s.status?.backup}
+              <Progress value={(s.status?.progress ?? s.status?.backup)!} />
             {:else if s.status?.players}
               <p class="soft small num">{t("list.players", s.status.players)}</p>
             {/if}
@@ -69,7 +69,7 @@
             {/if}
           </div>
           <div class="act">
-            {#if s.status?.state === "offline" || s.status?.state === "crashed"}
+            {#if !s.perms.includes("power")}{:else if s.status?.state === "offline" || s.status?.state === "crashed"}
               <button class="button" aria-label="{t('power.start')} {s.name}" onclick={() => act(s.id, "start")}>{t("power.start")}</button>
             {:else if s.status?.state === "running" || s.status?.state === "starting"}
               <button class="button" aria-label="{t('power.stop')} {s.name}" onclick={() => act(s.id, "stop")}>{t("power.stop")}</button>

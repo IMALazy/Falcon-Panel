@@ -64,7 +64,7 @@ func (m *Manager) Handler() http.Handler {
 	}
 	h("GET /info", m.info)
 	h("GET /ports/suggest", func(w http.ResponseWriter, r *http.Request) error {
-		from, _ := strconv.Atoi(r.FormValue("from"))
+		from, _ := strconv.Atoi(r.URL.Query().Get("from"))
 		p, err := m.SuggestPort(from)
 		if err != nil {
 			return err
@@ -210,7 +210,7 @@ func watchSocket(w http.ResponseWriter, r *http.Request, i *instance) error {
 		i.mu.Unlock()
 	}()
 
-	quiet := r.FormValue("lines") == "0"
+	quiet := r.URL.Query().Get("lines") == "0"
 	send := func(e Event) error {
 		if quiet {
 			e.Lines = nil

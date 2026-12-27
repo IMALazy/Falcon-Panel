@@ -96,6 +96,7 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if r.Context().Err() == nil {
+				slog.Warn("node did not answer", "node", v.NodeID, "path", action, "err", err)
 				httpx.JSON(w, errNodeOffline.Status, errNodeOffline)
 			}
 		},

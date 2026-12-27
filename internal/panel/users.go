@@ -247,8 +247,8 @@ type activityRow struct {
 }
 
 func (p *Panel) activity(w http.ResponseWriter, r *http.Request, _ *request) error {
-	before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
-	list, err := p.Store.Activities(r.Context(), r.FormValue("server"), before, 100)
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	list, err := p.Store.Activities(r.Context(), r.URL.Query().Get("server"), before, 100)
 	if err != nil {
 		return err
 	}

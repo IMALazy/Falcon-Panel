@@ -41,11 +41,11 @@ func download(name string) func(*http.Response) error {
 }
 
 func (p *Panel) downloadFile(w http.ResponseWriter, r *http.Request, q *request) error {
-	return p.sendFile(w, r, q, "file", path.Base(path.Clean("/"+r.FormValue("path"))))
+	return p.sendFile(w, r, q, "file", path.Base(path.Clean("/"+r.URL.Query().Get("path"))))
 }
 
 func (p *Panel) downloadFolder(w http.ResponseWriter, r *http.Request, q *request) error {
-	name := path.Base(path.Clean("/" + r.FormValue("path")))
+	name := path.Base(path.Clean("/" + r.URL.Query().Get("path")))
 	if name == "/" {
 		name = q.server.Name
 	}
@@ -61,7 +61,7 @@ func (p *Panel) sendFile(w http.ResponseWriter, r *http.Request, q *request, act
 }
 
 func (p *Panel) uploadFile(w http.ResponseWriter, r *http.Request, q *request) error {
-	q.note = r.FormValue("path")
+	q.note = r.URL.Query().Get("path")
 	return p.forward(w, r, q.server, "file", r.URL.RawQuery)
 }
 

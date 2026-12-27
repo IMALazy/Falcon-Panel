@@ -10,6 +10,7 @@ export function tone(s: State | undefined): Tone {
     case "installing":
     case "starting":
     case "stopping":
+    case "restoring":
       return "busy";
     case "crashed":
     case "install_failed":

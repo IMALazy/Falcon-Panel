@@ -35,8 +35,11 @@ export const has = (key: string): key is Key => key in en;
 
 export function gb(mb: number): string {
   const f = new Intl.NumberFormat(current, { maximumFractionDigits: 1 });
+  if (mb > 0 && mb < 1) return `${Math.max(1, Math.round(mb * 1024))} KB`;
   return mb < 1024 ? `${Math.round(mb)} MB` : `${f.format(mb / 1024)} GB`;
 }
+
+export const when = (ms: number) => new Intl.DateTimeFormat(current, { dateStyle: "medium", timeStyle: "short" }).format(ms);
 
 export const bytes = (n: number) => gb(n / 2 ** 20);
 
