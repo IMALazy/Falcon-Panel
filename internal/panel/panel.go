@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"falcon-panel/internal/addons"
 	"falcon-panel/internal/auth"
 	"falcon-panel/internal/httpx"
 	"falcon-panel/internal/software"
@@ -28,6 +29,7 @@ type Config struct {
 	UI        fs.FS
 	Version   string
 	SetupCode string // needed to create the first admin
+	HTTP      *http.Client
 }
 
 type Panel struct {
@@ -38,16 +40,24 @@ type Panel struct {
 	mu      sync.Mutex
 	nodes   map[string]*tunnel.Client
 	sockets map[*socket]struct{}
+
+	Modrinth   *addons.ModrinthAPI
+	CurseForge *addons.CurseForgeAPI
+	identified map[string]identified // installed files, by SHA-512
 }
 
 func New(c Config) *Panel {
-	return &Panel{
+	p := &Panel{
 		Config:     c,
 		perAccount: auth.NewLimiter(5, time.Minute),
 		perAddress: auth.NewLimiter(30, time.Minute),
 		nodes:      map[string]*tunnel.Client{},
 		sockets:    map[*socket]struct{}{},
+		Modrinth:   addons.NewModrinth(c.HTTP),
+		identified: map[string]identified{},
 	}
+	p.CurseForge = addons.NewCurseForge(c.HTTP, p.Key)
+	return p
 }
 
 func (p *Panel) AttachNode(id string, c *tunnel.Client) {
@@ -98,6 +108,9 @@ func (p *Panel) routes() []route {
 		{"DELETE /api/users/{user}", admin, "", "user_delete", p.deleteUser},
 		{"GET /api/activity", admin, "", "", p.activity},
 
+		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
+		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},
+
 		{"GET /api/node", member, "", "", p.nodeInfo},
 		{"GET /api/software", member, "", "", p.kinds},
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
@@ -119,6 +132,14 @@ func (p *Panel) routes() []route {
 		{"GET /api/servers/{id}/zip", onServer, readFiles, "", p.downloadFolder},
 		{"GET /api/servers/{id}/props", onServer, editSettings, "", p.pass("props")},
 		{"PATCH /api/servers/{id}/props", onServer, editSettings, "props", p.pass("props")},
+
+		{"GET /api/servers/{id}/addons", onServer, useAddons, "", p.listAddons},
+		{"GET /api/servers/{id}/addons/search", onServer, useAddons, "", p.searchAddons},
+		{"GET /api/servers/{id}/addons/versions", onServer, useAddons, "", p.addonVersions},
+		{"GET /api/servers/{id}/addons/updates", onServer, useAddons, "", p.addonUpdates},
+		{"POST /api/servers/{id}/addons/install", onServer, useAddons, "addon_install", p.installAddon},
+		{"POST /api/servers/{id}/addons/update", onServer, useAddons, "addon_update", p.updateAddons},
+		{"POST /api/servers/{id}/addons/change", onServer, useAddons, "addon_change", p.changeAddons},
 
 		{"GET /api/servers/{id}/usage", onServer, seeServer, "", p.pass("usage")},
 		{"GET /api/servers/{id}/backups", onServer, useBackups, "", p.pass("backups")},
@@ -231,7 +252,7 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 func headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://cdn.modrinth.com https://media.forgecdn.net; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")

@@ -38,9 +38,11 @@ func TestBackupOfRunningServer(t *testing.T) {
 	must(t, w.i.start())
 	waitFor(t, w.i, Running)
 	w.want(204, "", "POST", "/backups", `{"wait":true}`)
-	time.Sleep(50 * time.Millisecond) // for the last echo
-	if out := console(w.i); !regexp.MustCompile(`(?s)got save-off.*got save-all flush.*Saved the game.*got save-on`).MatchString(out) {
-		t.Fatal(out)
+	order := regexp.MustCompile(`(?s)got save-off.*got save-all flush.*Saved the game.*got save-on`)
+	for end := time.Now().Add(5 * time.Second); !order.MatchString(console(w.i)); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal(console(w.i))
+		}
 	}
 	l := w.backups()
 	if len(l) != 1 || l[0].Size == 0 || l[0].Auto || l[0].Build.Version != "26.4.1" || len(l[0].Skipped) != 0 {

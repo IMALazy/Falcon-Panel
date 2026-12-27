@@ -75,6 +75,7 @@ type Status struct {
 	// A backup runs next to the server's own state.
 	Backup      *Progress `json:"backup,omitempty"`
 	BackupError string    `json:"backup_error,omitempty"` // code of the last one, if it failed
+	Task        *Progress `json:"task,omitempty"`         // mods or plugins being changed
 	StartedAt   int64     `json:"started_at,omitempty"`
 	Players     *Players  `json:"players,omitempty"`
 	CPU         float64   `json:"cpu"`
@@ -111,6 +112,12 @@ type instance struct {
 	cancelBackup context.CancelFunc
 	backupDone   chan struct{}
 	waiting      []*waiter
+	task         *Progress // set while mods or plugins are changed
+	taskShown    time.Time
+	newAddons    bool // some were added since the server started
+
+	hashMu sync.Mutex
+	hashes map[string]described
 
 	reap sync.Once
 }
@@ -124,9 +131,9 @@ type waiter struct {
 func (i *instance) status() Status {
 	s := Status{
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
-		Backup: i.backup, BackupError: i.backupError,
+		Backup: i.backup, BackupError: i.backupError, Task: i.task,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
-		RestartNeeded: i.proc != nil && (i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
+		RestartNeeded: i.proc != nil && (i.newAddons || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
 	if i.idle() {
 		s.Reason, s.Detail = i.reason, i.detail
@@ -198,6 +205,9 @@ func (i *instance) install(b software.Build, start bool) error {
 	}
 	if i.backup != nil {
 		return errBackupRunning
+	}
+	if i.task != nil {
+		return errAddonsBusy
 	}
 	ctx, end := i.begin()
 	i.progress = &Progress{Step: "java"}
@@ -304,6 +314,9 @@ func (i *instance) start() error {
 	}
 	if i.backup != nil {
 		return errBackupRunning
+	}
+	if i.task != nil {
+		return errAddonsBusy
 	}
 	ctx, end := i.begin()
 	i.rec.Wanted = true
@@ -559,7 +572,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		i.mu.Unlock()
 		return fail("start_failed", err)
 	}
-	i.proc, i.loaded, i.started, i.active = p, loaded, time.Now(), spec
+	i.proc, i.loaded, i.started, i.active, i.newAddons = p, loaded, time.Now(), spec, false
 	i.rec.PID = p.PID()
 	if info, err := process.NewProcess(int32(p.PID())); err == nil {
 		i.rec.PIDStart, _ = info.CreateTime()

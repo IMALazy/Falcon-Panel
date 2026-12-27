@@ -269,6 +269,10 @@ func (m *Manager) Delete(id string) error {
 		defer i.mu.Unlock()
 		return errBackupRunning
 	}
+	if i.task != nil {
+		defer i.mu.Unlock()
+		return errAddonsBusy
+	}
 	if i.state == Installing {
 		i.cancel()
 	} else if !i.idle() {

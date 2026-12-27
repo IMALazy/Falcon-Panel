@@ -481,20 +481,25 @@ func TestSetPropsKeepsOtherLines(t *testing.T) {
 
 func TestPing(t *testing.T) {
 	t.Parallel()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	must(t, err)
-	defer l.Close()
-	go func() {
-		c, err := l.Accept()
-		if err != nil {
-			return
-		}
-		defer c.Close()
-		c.Read(make([]byte, 256))
-		js := `{"players":{"online":3,"max":20}}`
-		c.Write(append([]byte{byte(len(js) + 2), 0, byte(len(js))}, js...))
-	}()
-	if p, err := ping(l.Addr().(*net.TCPAddr).Port); err != nil || p != (Players{3, 20}) {
+	answer := func(js string) (Players, error) {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		must(t, err)
+		defer l.Close()
+		go func() {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close()
+			c.Read(make([]byte, 256))
+			c.Write(append([]byte{byte(len(js) + 2), 0, byte(len(js))}, js...))
+		}()
+		return ping(l.Addr().(*net.TCPAddr).Port)
+	}
+	if p, err := answer(`{"players":{"online":3,"max":20}}`); err != nil || p != (Players{3, 20}) {
 		t.Fatalf("got %+v, %v", p, err)
+	}
+	if _, err := answer(`{"text":"Server is still starting!"}`); err == nil {
+		t.Fatal("a server that is still starting counts as ready")
 	}
 }

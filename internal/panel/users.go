@@ -23,12 +23,13 @@ const (
 	useBackups    = "backups"
 	editSchedules = "schedules"
 	editSettings  = "settings"
+	useAddons     = "addons"
 
 	seeServer = "" // any access at all
 	adminOnly = "admin"
 )
 
-var grantable = []string{viewConsole, sendCommands, usePower, readFiles, writeFiles, useBackups, editSchedules, editSettings}
+var grantable = []string{viewConsole, sendCommands, usePower, readFiles, writeFiles, useAddons, useBackups, editSchedules, editSettings}
 
 var allPerms = append(slices.Clone(grantable), adminOnly)
 

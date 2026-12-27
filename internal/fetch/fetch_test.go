@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -78,5 +79,41 @@ func TestNoRetryOn404(t *testing.T) {
 	_, err := get(t, func(w http.ResponseWriter, _ *http.Request) { n.Add(1); w.WriteHeader(404) }, Artifact{Hash: sum("jar")})
 	if !NotFound(err) || n.Load() != 1 {
 		t.Fatalf("%v after %d requests", err, n.Load())
+	}
+}
+
+func TestKeyStaysWithCurseForge(t *testing.T) {
+	seen := map[string]string{}
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	other := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1) // another host name
+	mux.HandleFunc("/cdn", func(w http.ResponseWriter, r *http.Request) {
+		seen["cdn"] = r.Header.Get("x-api-key")
+		http.Redirect(w, r, other+"/file", http.StatusFound)
+	})
+	mux.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) {
+		seen["file"] = r.Header.Get("x-api-key")
+		w.Write([]byte("jar"))
+	})
+	old := keyHost
+	defer func() { keyHost = old }()
+	keyHost = func(h string) bool { return h == "127.0.0.1" }
+	a := Artifact{URL: srv.URL + "/cdn", Algo: "sha256", Hash: sum("jar"), APIKey: "rahasia"}
+	if err := File(context.Background(), srv.Client(), a, filepath.Join(t.TempDir(), "x"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if seen["cdn"] != "rahasia" || seen["file"] != "" {
+		t.Fatalf("%q", seen)
+	}
+	a.URL = other + "/file"
+	File(context.Background(), srv.Client(), a, filepath.Join(t.TempDir(), "x"), nil)
+	if seen["file"] != "" {
+		t.Fatal("the key went to a foreign host")
+	}
+	for h, want := range map[string]bool{"api.curseforge.com": true, "edge.forgecdn.net": true, "evilforgecdn.net": false, "forgecdn.net.evil.com": false} {
+		if old(h) != want {
+			t.Errorf("%s: %v", h, !want)
+		}
 	}
 }

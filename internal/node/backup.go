@@ -132,6 +132,9 @@ func (i *instance) startBackup(q BackupRequest) (<-chan error, error) {
 	if i.backup != nil {
 		return nil, errBackupRunning
 	}
+	if i.task != nil {
+		return nil, errAddonsBusy
+	}
 	if i.state != Running && i.state != Offline && i.state != Crashed || i.rec.Build == nil || i.deleted || i.m.closed.Load() {
 		return nil, busy(i.state)
 	}
@@ -338,6 +341,9 @@ func (i *instance) restore(id string) error {
 	}
 	if i.backup != nil {
 		return errBackupRunning
+	}
+	if i.task != nil {
+		return errAddonsBusy
 	}
 	was := i.state
 	ctx, end := i.begin()

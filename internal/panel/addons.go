@@ -1,0 +1,481 @@
+package panel
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"falcon-panel/internal/addons"
+	"falcon-panel/internal/fetch"
+	"falcon-panel/internal/httpx"
+	"falcon-panel/internal/node"
+	"falcon-panel/internal/store"
+)
+
+const curseForgeKey = "curseforge_key"
+
+// Key returns the CurseForge key the admin entered, or "".
+func (p *Panel) Key(ctx context.Context) string {
+	k, err := p.Store.Setting(ctx, curseForgeKey)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		slog.Error("cannot read the CurseForge key", "err", err)
+	}
+	return k
+}
+
+func (p *Panel) curseForgeStatus(w http.ResponseWriter, r *http.Request, _ *request) error {
+	// Whether there is one, never the key itself.
+	return httpx.OK(w, map[string]bool{"set": p.Key(r.Context()) != ""})
+}
+
+func (p *Panel) setCurseForgeKey(w http.ResponseWriter, r *http.Request, _ *request) error {
+	var q struct {
+		Key string `json:"key"`
+	}
+	if err := httpx.Read(w, r, &q); err != nil {
+		return err
+	}
+	q.Key = strings.TrimSpace(q.Key)
+	if len(q.Key) > 200 || strings.ContainsFunc(q.Key, func(c rune) bool { return c <= ' ' || c > '~' }) {
+		return httpx.Bad("bad_key")
+	}
+	if q.Key != "" {
+		if err := p.CurseForge.CheckKey(r.Context(), q.Key); err != nil {
+			return addonError(err)
+		}
+	}
+	if err := p.Store.SetSetting(r.Context(), curseForgeKey, q.Key); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}
+
+func addonError(err error) error {
+	var h *httpx.Error
+	if err == nil || errors.As(err, &h) {
+		return err
+	}
+	detail := ""
+	var pr *addons.Problem
+	if errors.As(err, &pr) {
+		detail = pr.Project.Title
+	}
+	for _, k := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{addons.ErrNoKey, http.StatusConflict, "no_curseforge_key"},
+		{addons.ErrBadKey, http.StatusBadGateway, "bad_key"},
+		{addons.ErrNoVersion, http.StatusConflict, "no_fitting_version"},
+		{addons.ErrBlocked, http.StatusConflict, "download_blocked"},
+		{addons.ErrConflict, http.StatusConflict, "addon_conflict"},
+		{addons.ErrNotFound, http.StatusNotFound, "addon_not_found"},
+	} {
+		if errors.Is(err, k.err) {
+			return &httpx.Error{Status: k.status, Code: k.code, Detail: detail}
+		}
+	}
+	slog.Warn("mod site failed", "err", err)
+	return &httpx.Error{Status: http.StatusBadGateway, Code: "source_unavailable", Detail: err.Error()}
+}
+
+func (p *Panel) provider(name string) (addons.Provider, error) {
+	switch name {
+	case addons.Modrinth:
+		return p.Modrinth, nil
+	case addons.CurseForge:
+		return p.CurseForge, nil
+	}
+	return nil, httpx.Bad("bad_request")
+}
+
+// target finds out what is installed on a server and where its add-ons go.
+func (p *Panel) addonTarget(ctx context.Context, v store.Server) (addons.Target, error) {
+	var s node.Status
+	if err := p.call(ctx, v.NodeID, "GET", "/servers/"+v.ID, nil, &s); err != nil {
+		return addons.Target{}, err
+	}
+	t := addons.Target{Kind: s.Kind, Version: s.Version}
+	if t.Folder() == "" {
+		return t, httpx.Err(http.StatusConflict, "no_addons")
+	}
+	return t, nil
+}
+
+func (p *Panel) searchAddons(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	res, err := pr.Search(r.Context(), t, r.URL.Query().Get("q"), max(0, offset))
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, res)
+}
+
+func (p *Panel) addonVersions(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	files, err := pr.Files(r.Context(), r.URL.Query().Get("project"), t)
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, files)
+}
+
+// known is an installed file and what the sites say about it.
+type known struct {
+	node.Addon
+	files map[string]*addons.File // by provider
+}
+
+// best is the site to show and update the file from.
+func (k known) best() *addons.File {
+	if f := k.files[addons.Modrinth]; f != nil {
+		return f
+	}
+	return k.files[addons.CurseForge]
+}
+
+type identified struct {
+	files map[string]*addons.File
+	at    time.Time
+}
+
+// identify looks files up at both sites. A site that is down only means less
+// information, so its errors are logged and not returned.
+func (p *Panel) identify(ctx context.Context, list []node.Addon) []known {
+	out := make([]known, len(list))
+	var ask []int
+	p.mu.Lock()
+	for i, a := range list {
+		out[i].Addon = a
+		c, ok := p.identified[a.SHA512]
+		// Something unknown today may be published tomorrow.
+		if ok && (len(c.files) > 0 || time.Since(c.at) < 10*time.Minute) {
+			out[i].files = c.files
+		} else {
+			out[i].files = map[string]*addons.File{}
+			ask = append(ask, i)
+		}
+	}
+	p.mu.Unlock()
+	if len(ask) == 0 {
+		return out
+	}
+	have := make([]addons.Installed, len(ask))
+	for n, i := range ask {
+		have[n] = addons.Installed{SHA512: list[i].SHA512, Fingerprint: list[i].Fingerprint}
+	}
+	complete := true
+	for _, name := range []string{addons.Modrinth, addons.CurseForge} {
+		pr, _ := p.provider(name)
+		found, err := pr.Identify(ctx, have)
+		if errors.Is(err, addons.ErrNoKey) {
+			continue
+		}
+		if err != nil {
+			slog.Warn("cannot identify installed files", "site", name, "err", err)
+			complete = false
+			continue
+		}
+		for n, i := range ask {
+			if found[n] != nil {
+				out[i].files[name] = found[n]
+			}
+		}
+	}
+	if complete {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if len(p.identified) > 5000 {
+			clear(p.identified)
+		}
+		for _, i := range ask {
+			p.identified[list[i].SHA512] = identified{out[i].files, time.Now()}
+		}
+	}
+	return out
+}
+
+func (p *Panel) installed(ctx context.Context, v store.Server, t addons.Target) ([]known, error) {
+	var list []node.Addon
+	if err := p.call(ctx, v.NodeID, "GET", "/servers/"+v.ID+"/addons?folder="+t.Folder(), nil, &list); err != nil {
+		return nil, err
+	}
+	return p.identify(ctx, list), nil
+}
+
+// projects names the projects behind installed files, per site.
+func (p *Panel) projects(ctx context.Context, list []known) map[string]addons.Project {
+	ids := map[string][]string{}
+	for _, k := range list {
+		if f := k.best(); f != nil && !slices.Contains(ids[f.Provider], f.Project) {
+			ids[f.Provider] = append(ids[f.Provider], f.Project)
+		}
+	}
+	out := map[string]addons.Project{}
+	for name, l := range ids {
+		pr, _ := p.provider(name)
+		found, err := pr.Projects(ctx, l)
+		if err != nil {
+			slog.Warn("cannot read mod details", "site", name, "err", err)
+			continue
+		}
+		for id, v := range found {
+			out[name+"/"+id] = v
+		}
+	}
+	return out
+}
+
+type addonRow struct {
+	Name    string          `json:"name"`
+	Enabled bool            `json:"enabled"`
+	Size    int64           `json:"size"`
+	Version string          `json:"version,omitempty"`
+	Project *addons.Project `json:"project,omitempty"`
+}
+
+func (p *Panel) listAddons(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	list, err := p.installed(r.Context(), q.server, t)
+	if err != nil {
+		return err
+	}
+	projects := p.projects(r.Context(), list)
+	out := make([]addonRow, 0, len(list))
+	for _, k := range list {
+		row := addonRow{Name: k.Name, Enabled: k.Enabled, Size: k.Size}
+		if f := k.best(); f != nil {
+			row.Version = f.Name
+			if v, ok := projects[f.Provider+"/"+f.Project]; ok {
+				row.Project = &v
+			}
+		}
+		out = append(out, row)
+	}
+	return httpx.OK(w, out)
+}
+
+// updates finds newer versions, as a map from file name to the new file.
+func (p *Panel) updates(ctx context.Context, t addons.Target, list []known) (map[string]*addons.File, error) {
+	out := map[string]*addons.File{}
+	for _, name := range []string{addons.Modrinth, addons.CurseForge} {
+		var names []string
+		var files []*addons.File
+		var have []addons.Installed
+		for _, k := range list {
+			if f := k.best(); f != nil && f.Provider == name {
+				names, files = append(names, k.Name), append(files, f)
+				have = append(have, addons.Installed{SHA512: k.SHA512, Fingerprint: k.Fingerprint})
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		pr, _ := p.provider(name)
+		found, err := pr.Updates(ctx, t, files, have)
+		if err != nil {
+			return nil, addonError(err)
+		}
+		for i, f := range found {
+			if f != nil {
+				out[names[i]] = f
+			}
+		}
+	}
+	return out, nil
+}
+
+func (p *Panel) addonUpdates(w http.ResponseWriter, r *http.Request, q *request) error {
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	list, err := p.installed(r.Context(), q.server, t)
+	if err != nil {
+		return err
+	}
+	found, err := p.updates(r.Context(), t, list)
+	if err != nil {
+		return err
+	}
+	out := map[string]string{}
+	for name, f := range found {
+		out[name] = f.Name
+	}
+	return httpx.OK(w, out)
+}
+
+func artifact(f addons.File, replaces string) node.AddonFile {
+	a := f.Artifact
+	return node.AddonFile{Artifact: fetch.Artifact{URL: a.URL, Algo: a.Algo, Hash: a.Hash, Size: a.Size, APIKey: a.APIKey}, Name: f.FileName, Replaces: replaces}
+}
+
+func (p *Panel) installAddon(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in struct {
+		Provider string `json:"provider"`
+		Project  string `json:"project"`
+		File     string `json:"file"` // empty for the newest that fits
+	}
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), longJob)
+	defer cancel()
+	t, err := p.addonTarget(ctx, q.server)
+	if err != nil {
+		return err
+	}
+	pr, err := p.provider(in.Provider)
+	if err != nil {
+		return err
+	}
+	files, err := pr.Files(ctx, in.Project, t)
+	if err != nil {
+		return addonError(err)
+	}
+	var root addons.File
+	if in.File == "" {
+		if root, err = addons.Best(files); err != nil {
+			return addonError(err)
+		}
+	} else if n := slices.IndexFunc(files, func(f addons.File) bool { return f.ID == in.File }); n >= 0 {
+		root = files[n]
+	} else {
+		return addonError(addons.ErrNoVersion)
+	}
+	list, err := p.installed(ctx, q.server, t)
+	if err != nil {
+		return err
+	}
+	var have addons.Have
+	replaces := ""
+	for _, k := range list {
+		if f := k.files[in.Provider]; f != nil {
+			have.Projects = append(have.Projects, f.Project)
+			if f.Project == root.Project {
+				replaces = k.Name // another version of the same thing
+			}
+		}
+	}
+	for _, v := range p.projects(ctx, list) {
+		have.Titles = append(have.Titles, v.Title)
+	}
+	files, titles, err := addons.Resolve(ctx, pr, t, root, have)
+	if err != nil {
+		return addonError(err)
+	}
+	job := node.AddonInstall{Folder: t.Folder()}
+	names := []string{}
+	for i, f := range files {
+		job.Files = append(job.Files, artifact(f, ""))
+		if i == 0 {
+			job.Files[0].Replaces = replaces
+		}
+		names = append(names, titles[f.Project].Title)
+	}
+	if err := p.call(ctx, q.server.NodeID, "POST", "/servers/"+q.server.ID+"/addons", job, nil); err != nil {
+		return err
+	}
+	q.note = strings.Join(names, ", ")
+	return httpx.OK(w, map[string][]string{"installed": names})
+}
+
+func (p *Panel) updateAddons(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in struct {
+		Names  []string `json:"names"` // empty for all
+		Backup bool     `json:"backup"`
+	}
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
+	}
+	// Halfway through is the worst place to stop, so finish even if the
+	// browser goes away.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), longJob)
+	defer cancel()
+	t, err := p.addonTarget(ctx, q.server)
+	if err != nil {
+		return err
+	}
+	list, err := p.installed(ctx, q.server, t)
+	if err != nil {
+		return err
+	}
+	found, err := p.updates(ctx, t, list)
+	if err != nil {
+		return err
+	}
+	job := node.AddonInstall{Folder: t.Folder()}
+	names, blocked := []string{}, ""
+	for _, k := range list {
+		f := found[k.Name]
+		if f == nil || len(in.Names) > 0 && !slices.Contains(in.Names, k.Name) {
+			continue
+		}
+		if !addons.Allowed(f.Artifact.URL) {
+			blocked = k.Name
+			continue
+		}
+		job.Files = append(job.Files, artifact(*f, k.Name))
+		names = append(names, k.Name)
+	}
+	if len(job.Files) == 0 {
+		if blocked != "" {
+			return &httpx.Error{Status: http.StatusConflict, Code: "download_blocked", Detail: blocked}
+		}
+		return httpx.OK(w, map[string][]string{"updated": {}})
+	}
+	base := "/servers/" + q.server.ID
+	if in.Backup {
+		if err := p.call(ctx, q.server.NodeID, "POST", base+"/backups", node.BackupRequest{Wait: true}, nil); err != nil {
+			return err
+		}
+	}
+	if err := p.call(ctx, q.server.NodeID, "POST", base+"/addons", job, nil); err != nil {
+		return err
+	}
+	q.note = strings.Join(names, ", ")
+	return httpx.OK(w, map[string][]string{"updated": names})
+}
+
+func (p *Panel) changeAddons(w http.ResponseWriter, r *http.Request, q *request) error {
+	var in struct {
+		Op    string   `json:"op"`
+		Names []string `json:"names"`
+	}
+	if err := httpx.Read(w, r, &in); err != nil {
+		return err
+	}
+	t, err := p.addonTarget(r.Context(), q.server)
+	if err != nil {
+		return err
+	}
+	q.note = in.Op + " " + strings.Join(in.Names, ", ")
+	if err := p.call(r.Context(), q.server.NodeID, "POST", "/servers/"+q.server.ID+"/addons/change", node.AddonChange{Folder: t.Folder(), Op: in.Op, Names: in.Names}, nil); err != nil {
+		return err
+	}
+	return httpx.NoContent(w)
+}

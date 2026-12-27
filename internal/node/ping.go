@@ -54,9 +54,15 @@ func ping(port int) (Players, error) {
 	if n > 1<<20 {
 		return Players{}, errors.New("status answer is too large")
 	}
-	var s struct{ Players Players }
-	err = json.NewDecoder(io.LimitReader(r, int64(n))).Decode(&s)
-	return s.Players, err
+	var s struct{ Players *Players }
+	if err := json.NewDecoder(io.LimitReader(r, int64(n))).Decode(&s); err != nil {
+		return Players{}, err
+	}
+	if s.Players == nil {
+		// Old Forge answers "still starting" in the same shape.
+		return Players{}, errors.New("the server is not ready yet")
+	}
+	return *s.Players, nil
 }
 
 // portFree reports whether a server could listen on the port right now.

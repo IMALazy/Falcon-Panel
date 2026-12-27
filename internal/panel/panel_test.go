@@ -142,6 +142,7 @@ func (e *env) admin() {
 const newServer = `{"name":"Survival","kind":"vanilla","version":"26.4.1","memory_mb":2048,"port":0,"accept_eula":true}`
 
 func TestEveryRouteNeedsSignIn(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	open := map[string]bool{"GET /api/bootstrap": true, "POST /api/setup": true, "POST /api/login": true}
 	for _, r := range e.p.routes() {
@@ -184,6 +185,7 @@ func (e *env) newServer() string {
 }
 
 func TestOrdinaryUserCannotReachAnything(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -206,6 +208,7 @@ func TestOrdinaryUserCannotReachAnything(t *testing.T) {
 
 // Every server route must open with exactly its own permission.
 func TestEachPermissionOpensOnlyItsRoutes(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -232,6 +235,7 @@ func TestEachPermissionOpensOnlyItsRoutes(t *testing.T) {
 }
 
 func TestAccessRules(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -250,6 +254,7 @@ func TestAccessRules(t *testing.T) {
 }
 
 func TestRevokingAccessClosesConsole(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -275,6 +280,7 @@ func TestRevokingAccessClosesConsole(t *testing.T) {
 }
 
 func TestServerFilesNeverRunInThePanel(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -292,6 +298,7 @@ func TestServerFilesNeverRunInThePanel(t *testing.T) {
 }
 
 func TestUploadArrivesWhole(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	path := "/api/servers/" + e.newServer() + "/file?path=a"
@@ -306,6 +313,7 @@ func TestUploadArrivesWhole(t *testing.T) {
 }
 
 func TestUsers(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	e.want(409, "last_admin", "PATCH", "/api/users/1", `{"admin":false}`)
@@ -323,6 +331,7 @@ func TestUsers(t *testing.T) {
 }
 
 func TestActivityRecordsOnlySuccess(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -344,6 +353,7 @@ func TestActivityRecordsOnlySuccess(t *testing.T) {
 }
 
 func TestSetup(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	if out := e.want(200, "", "GET", "/api/bootstrap", ""); out["setup"] != true {
 		t.Fatalf("bootstrap: %v", out)
@@ -360,6 +370,7 @@ func TestSetup(t *testing.T) {
 }
 
 func TestLoginLogoutAndGuessing(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	e.want(204, "", "POST", "/api/logout", "")
@@ -378,6 +389,7 @@ func TestLoginLogoutAndGuessing(t *testing.T) {
 }
 
 func TestChangePasswordSignsOutOtherBrowsers(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	other := e.browser()
@@ -391,6 +403,7 @@ func TestChangePasswordSignsOutOtherBrowsers(t *testing.T) {
 }
 
 func TestCreateServer(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	e.want(400, "eula_required", "POST", "/api/servers", strings.Replace(newServer, "true", "false", 1))
@@ -433,6 +446,7 @@ func (e *env) dial(id, origin string) (*websocket.Conn, *http.Response, error) {
 }
 
 func TestConsoleSocket(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.want(201, "", "POST", "/api/servers", newServer)["id"].(string)
@@ -456,6 +470,7 @@ func TestConsoleSocket(t *testing.T) {
 }
 
 func TestCrossSiteRequestIsRefused(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	req, _ := http.NewRequest("POST", e.srv.URL+"/api/logout", nil)

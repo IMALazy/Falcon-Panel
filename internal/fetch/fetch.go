@@ -31,6 +31,43 @@ type Artifact struct {
 	Algo string `json:"algo"` // md5, sha1, sha256 or sha512
 	Hash string `json:"hash"`
 	Size int64  `json:"size,omitempty"`
+	// APIKey is sent to CurseForge's hosts, and to nobody else.
+	APIKey string `json:"api_key,omitempty"`
+}
+
+// keyHost says whether a host may see the CurseForge key.
+var keyHost = func(host string) bool {
+	return host == "api.curseforge.com" || host == "forgecdn.net" || strings.HasSuffix(host, ".forgecdn.net")
+}
+
+const keyHeader = "x-api-key"
+
+// guardKey is a copy of c that drops the key when a redirect leaves
+// CurseForge, and never follows one from https to http.
+func guardKey(c *http.Client) *http.Client {
+	g := *c
+	g.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return errors.New("the download was redirected to an unencrypted address")
+		}
+		if !keyHost(req.URL.Hostname()) {
+			req.Header.Del(keyHeader)
+		}
+		return nil
+	}
+	return &g
+}
+
+// Do sends a request with Falcon's name, and with key if the host may have it.
+func Do(c *http.Client, req *http.Request, key string) (*http.Response, error) {
+	req.Header.Set("User-Agent", UserAgent)
+	if key != "" && keyHost(req.URL.Hostname()) {
+		req.Header.Set(keyHeader, key)
+	}
+	return guardKey(c).Do(req)
 }
 
 type Progress func(done, total int64)
@@ -103,8 +140,7 @@ func once(ctx context.Context, c *http.Client, a Artifact, dst string, p Progres
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", UserAgent)
-	res, err := c.Do(req)
+	res, err := Do(c, req, a.APIKey)
 	if err != nil {
 		return cause(ctx, err)
 	}

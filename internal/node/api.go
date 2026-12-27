@@ -168,6 +168,9 @@ func (m *Manager) Handler() http.Handler {
 	one("GET /servers/{id}/backups/{backup}", downloadBackup)
 	one("DELETE /servers/{id}/backups/{backup}", deleteBackup)
 	one("POST /servers/{id}/backups/{backup}/restore", restoreBackup)
+	one("GET /servers/{id}/addons", listAddons)
+	one("POST /servers/{id}/addons", installAddons)
+	one("POST /servers/{id}/addons/change", changeAddons)
 	one("GET /servers/{id}/props", getProps)
 	one("PATCH /servers/{id}/props", patchProps)
 	return mux

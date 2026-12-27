@@ -19,6 +19,7 @@ func at(s string) time.Time {
 }
 
 func TestDue(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -60,6 +61,7 @@ func TestDue(t *testing.T) {
 }
 
 func TestScheduleInput(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	path := "/api/servers/" + e.newServer() + "/schedules"
@@ -80,6 +82,7 @@ func TestScheduleInput(t *testing.T) {
 }
 
 func TestScheduleNeedsThePermissionOfItsAction(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
@@ -99,6 +102,7 @@ func TestScheduleNeedsThePermissionOfItsAction(t *testing.T) {
 }
 
 func TestRunSchedule(t *testing.T) {
+	t.Parallel()
 	e := setup(t)
 	e.admin()
 	id := e.newServer()
