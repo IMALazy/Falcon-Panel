@@ -85,7 +85,9 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 		if i.rec.Build != nil {
 			i.kind = i.rec.Build.Kind
 		}
-		if i.rec.Build == nil || i.rec.Incoming {
+		if i.rec.Incoming {
+			i.state, i.reason = InstallFailed, "copy_failed"
+		} else if i.rec.Build == nil {
 			i.state, i.reason = InstallFailed, "interrupted"
 		}
 		i.findIcon()

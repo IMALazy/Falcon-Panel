@@ -61,7 +61,7 @@ func (p *Panel) session(w http.ResponseWriter, r *http.Request) (store.User, str
 		return u, "", err
 	}
 	if from := clientKey(r); time.Since(s.SeenAt) > 5*time.Minute || from != s.Address {
-		if err := p.Store.SessionSeen(r.Context(), c.Value, from, clip(r.UserAgent())); err != nil {
+		if err := p.Store.SessionSeen(r.Context(), c.Value, from, agentOf(r)); err != nil {
 			slog.Warn("cannot note that a session was used", "err", err)
 		}
 	}
@@ -75,7 +75,7 @@ func (p *Panel) session(w http.ResponseWriter, r *http.Request) (store.User, str
 
 func (p *Panel) signIn(w http.ResponseWriter, r *http.Request, u store.User) error {
 	token := rand.Text()
-	s := store.Session{Address: clientKey(r), Agent: clip(r.UserAgent()), ExpiresAt: time.Now().Add(sessionLife)}
+	s := store.Session{Address: clientKey(r), Agent: agentOf(r), ExpiresAt: time.Now().Add(sessionLife)}
 	if err := p.Store.CreateSession(r.Context(), token, u.ID, s); err != nil {
 		return err
 	}
@@ -293,3 +293,7 @@ func (p *Panel) dropSockets(match func(*socket) bool) {
 		}
 	}
 }
+
+// agentOf is what the browser calls itself. Some, such as Edge, only give
+// their own name at the very end.
+func agentOf(r *http.Request) string { return clipTo(r.UserAgent(), 300) }

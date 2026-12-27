@@ -138,7 +138,7 @@ type alertWords struct {
 
 var alertText = map[string]alertWords{
 	"id": {
-		"Pemberitahuan untuk server %s sudah aktif. Falcon mengirim pesan ke sini saat ada kejadian yang kamu pilih.",
+		"Pemberitahuan untuk server %s sudah aktif. Falcon mengirim pesan ke sini saat ada kejadian yang Anda pilih.",
 		"Server %s berhenti mendadak.", "Falcon sedang menyalakannya lagi.", "Server tetap mati sampai dinyalakan lagi.",
 		"Server %s sudah menyala.", "Server %s sudah mati.", "Mesin tempat server %s berjalan tidak bisa dihubungi.",
 		"Jadwal \"%s\" di server %s gagal.", "Jadwal backup \"%s\" di server %s gagal.", "Kode kesalahan: %s.",
