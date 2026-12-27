@@ -247,7 +247,9 @@ func serve(ctx context.Context, o options) error {
 	timer, stopTimer := context.WithCancel(context.Background())
 	scheduled := make(chan struct{})
 	go func() { defer close(scheduled); p.RunSchedules(timer) }()
-	defer func() { stopTimer(); <-scheduled }()
+	alerted := make(chan struct{})
+	go func() { defer close(alerted); p.RunAlerts(timer) }()
+	defer func() { stopTimer(); <-scheduled; <-alerted }()
 	announce(ln.Addr(), code)
 
 	select {

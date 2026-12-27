@@ -24,8 +24,9 @@ type CurseForgeAPI struct {
 	// Key returns the admin's API key, or "".
 	Key func(context.Context) string
 
-	mu      sync.Mutex
-	classes map[string]int // by slug
+	mu         sync.Mutex
+	classes    map[string]int // by slug
+	categories map[string]keptCategories
 }
 
 func NewCurseForge(c *http.Client, key func(context.Context) string) *CurseForgeAPI {
@@ -83,6 +84,7 @@ type cfMod struct {
 	Authors []struct{ Name string }
 	// Whole numbers, but sent as floating point at times.
 	DownloadCount float64
+	DateModified  time.Time
 }
 
 func (m cfMod) project() Project {
@@ -96,17 +98,27 @@ func (m cfMod) project() Project {
 	return p
 }
 
-func (f *CurseForgeAPI) search(ctx context.Context, class string, q url.Values, query string, offset int) (Results, error) {
+func (f *CurseForgeAPI) search(ctx context.Context, class string, q url.Values, s Query) (Results, error) {
 	id, err := f.class(ctx, class)
 	if err != nil {
 		return Results{}, err
 	}
 	q.Set("gameId", strconv.Itoa(minecraftID))
 	q.Set("classId", strconv.Itoa(id))
-	q.Set("searchFilter", query)
+	q.Set("searchFilter", s.Text)
 	q.Set("sortField", "2") // popularity
+	if o, ok := sorts[s.Sort]; ok {
+		q.Set("sortField", o.curseForge)
+	}
+	if s.Category != "" {
+		n, err := strconv.Atoi(s.Category)
+		if err != nil {
+			return Results{}, ErrNotFound
+		}
+		q.Set("categoryId", strconv.Itoa(n))
+	}
 	q.Set("sortOrder", "desc")
-	q.Set("index", strconv.Itoa(offset))
+	q.Set("index", strconv.Itoa(s.Offset))
 	q.Set("pageSize", strconv.Itoa(PageSize))
 	var r struct {
 		Data       []cfMod
@@ -117,7 +129,9 @@ func (f *CurseForgeAPI) search(ctx context.Context, class string, q url.Values, 
 	}
 	out := Results{Projects: []Project{}, Total: min(r.Pagination.TotalCount, 10000)}
 	for _, m := range r.Data {
-		out.Projects = append(out.Projects, m.project())
+		v := m.project()
+		v.Updated = m.DateModified
+		out.Projects = append(out.Projects, v)
 	}
 	return out, nil
 }
@@ -135,16 +149,20 @@ func (t Target) query() url.Values {
 	return q
 }
 
-func (f *CurseForgeAPI) Search(ctx context.Context, t Target, query string, offset int) (Results, error) {
-	class := "mc-mods"
-	if t.Plugins() {
-		class = "bukkit-plugins"
-	}
-	return f.search(ctx, class, t.query(), query, offset)
+func (f *CurseForgeAPI) Search(ctx context.Context, t Target, q Query) (Results, error) {
+	return f.search(ctx, t.class(), t.query(), q)
 }
 
-func (f *CurseForgeAPI) SearchPacks(ctx context.Context, query string, offset int) (Results, error) {
-	return f.search(ctx, "modpacks", url.Values{}, query, offset)
+// class is CurseForge's name for what the server takes.
+func (t Target) class() string {
+	if t.Plugins() {
+		return "bukkit-plugins"
+	}
+	return "mc-mods"
+}
+
+func (f *CurseForgeAPI) SearchPacks(ctx context.Context, q Query) (Results, error) {
+	return f.search(ctx, "modpacks", url.Values{}, q)
 }
 
 func (f *CurseForgeAPI) Projects(ctx context.Context, ids []string) (map[string]Project, error) {

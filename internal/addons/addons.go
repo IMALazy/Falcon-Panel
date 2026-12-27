@@ -60,6 +60,8 @@ type Project struct {
 	Icon      string `json:"icon"`
 	Page      string `json:"page"`
 	Downloads int64  `json:"downloads"`
+	// Updated is only known for search results.
+	Updated time.Time `json:"updated,omitzero"`
 }
 
 type Results struct {
@@ -97,8 +99,10 @@ type Installed struct {
 }
 
 type Provider interface {
-	Search(ctx context.Context, t Target, query string, offset int) (Results, error)
-	SearchPacks(ctx context.Context, query string, offset int) (Results, error)
+	Search(ctx context.Context, t Target, q Query) (Results, error)
+	SearchPacks(ctx context.Context, q Query) (Results, error)
+	Categories(ctx context.Context, t Target, packs bool) ([]Category, error)
+	Changelog(ctx context.Context, project, id string) (string, error)
 	Projects(ctx context.Context, ids []string) (map[string]Project, error)
 	// Files lists versions that fit the server, newest first.
 	Files(ctx context.Context, project string, t Target) ([]File, error)
