@@ -1,10 +1,14 @@
+Sebagian besar rilis ini dibuat oleh [@Zivalez](https://github.com/Zivalez) di [#1](https://github.com/IMALazy/Falcon-Panel/pull/1). Terima kasih!
+
 **Yang baru**
 
-- Tombol server menampilkan kondisinya. Klik untuk menyalakan, restart, menghentikan, atau memaksa mati; paksa mati selalu bertanya dulu.
-- Pengaturan server, akun, dan pembuatan server terbuka sebagai popup.
-- File: klik kanan atau tombol titik tiga untuk melihat aksi. Bisa mengekstrak zip, tar.gz, dan tar.xz.
-- Halaman tidak lagi bergeser saat berpindah tab.
-- Installer punya menu: pasang, perbarui, gabung ke panel lain, atau hapus.
+- Mengekstrak arsip bertanya dulu bila ada file yang akan ditimpa, dan menampilkan daftarnya. File `.tar` biasa juga bisa.
+- Bila file berubah di server saat Anda mengeditnya, perbedaannya ditampilkan per baris sebelum Anda memilih versi mana yang disimpan.
+- Memperbarui mod menampilkan rencananya dulu: versi yang berubah, yang ditambahkan, dan yang dilewati beserta alasannya.
+- Bisa membuat backup keadaan sekarang sebelum memulihkan backup lama.
+- Konsol bisa dicari dan disaring, dengan daftar aktivitas terbaru di sampingnya.
+- Daftar server bisa dicari bila ada 8 server atau lebih.
+- Pilihan, sakelar, dan isian memakai gaya hitam putih Falcon yang seragam.
 
 **Memperbarui:** jalankan installer versi ini dan pilih **Perbarui**. Dunia dan akun tetap ada.
 
@@ -16,4 +20,4 @@ curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/inst
 
 ---
 
-**New:** the server button shows its state and opens start, restart, stop and kill. Settings, account and new server are popups. Right-click files for actions, and unpack zip, tar.gz and tar.xz. Pages no longer shift sideways. The installer has a menu to install, update, join or remove.
+**New,** mostly by @Zivalez: extracting asks before it replaces files, edit conflicts are shown line by line, mod updates show a plan first, a backup can be made before restoring another, the console can be searched and filtered, and all controls share one style.
