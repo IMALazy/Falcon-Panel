@@ -1,0 +1,246 @@
+package node
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"runtime"
+	"strconv"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/mem"
+
+	"falcon-panel/internal/httpx"
+	"falcon-panel/internal/software"
+)
+
+type Info struct {
+	OS        string  `json:"os"`
+	Arch      string  `json:"arch"`
+	Hostname  string  `json:"hostname"`
+	CPUs      int     `json:"cpus"`
+	CPU       float64 `json:"cpu"`
+	MemTotal  uint64  `json:"mem_total"`
+	MemUsed   uint64  `json:"mem_used"`
+	DiskTotal uint64  `json:"disk_total"`
+	DiskFree  uint64  `json:"disk_free"`
+}
+
+type CreateRequest struct {
+	Spec  Spec           `json:"spec"`
+	Build software.Build `json:"build"`
+	Start bool           `json:"start"`
+}
+
+type InstallRequest struct {
+	Build software.Build `json:"build"`
+}
+
+// Handler serves the panel. Only the tunnel may reach it: it does no
+// permission checks of its own.
+func (m *Manager) Handler() http.Handler {
+	mux := http.NewServeMux()
+	h := func(pattern string, f httpx.Handler) { mux.Handle(pattern, f) }
+	one := func(pattern string, f func(http.ResponseWriter, *http.Request, *instance) error) {
+		h(pattern, func(w http.ResponseWriter, r *http.Request) error {
+			i, err := m.get(r.PathValue("id"))
+			if err != nil {
+				return err
+			}
+			return f(w, r, i)
+		})
+	}
+	h("GET /info", m.info)
+	h("GET /ports/suggest", func(w http.ResponseWriter, r *http.Request) error {
+		from, _ := strconv.Atoi(r.FormValue("from"))
+		p, err := m.SuggestPort(from)
+		if err != nil {
+			return err
+		}
+		return httpx.OK(w, map[string]int{"port": p})
+	})
+	h("GET /servers", func(w http.ResponseWriter, _ *http.Request) error {
+		out := []Status{}
+		for _, i := range m.all() {
+			i.mu.Lock()
+			out = append(out, i.status())
+			i.mu.Unlock()
+		}
+		return httpx.OK(w, out)
+	})
+	h("PUT /servers/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		var q CreateRequest
+		if err := httpx.Read(w, r, &q); err != nil {
+			return err
+		}
+		if err := m.Create(r.PathValue("id"), q.Spec, q.Build, q.Start); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	h("PATCH /servers/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		var s Spec
+		if err := httpx.Read(w, r, &s); err != nil {
+			return err
+		}
+		if err := m.Update(r.PathValue("id"), s); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	h("DELETE /servers/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		if err := m.Delete(r.PathValue("id")); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	one("GET /servers/{id}", func(w http.ResponseWriter, _ *http.Request, i *instance) error {
+		i.mu.Lock()
+		s := i.status()
+		i.mu.Unlock()
+		return httpx.OK(w, s)
+	})
+	one("POST /servers/{id}/install", func(w http.ResponseWriter, r *http.Request, i *instance) error {
+		var q InstallRequest
+		if err := httpx.Read(w, r, &q); err != nil {
+			return err
+		}
+		if err := i.install(q.Build, false); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	one("POST /servers/{id}/power", func(w http.ResponseWriter, r *http.Request, i *instance) error {
+		var q struct {
+			Action string `json:"action"`
+		}
+		if err := httpx.Read(w, r, &q); err != nil {
+			return err
+		}
+		var err error
+		switch q.Action {
+		case "start":
+			err = i.start()
+		case "stop":
+			err = i.stop(false, false)
+		case "restart":
+			err = i.stop(true, false)
+		case "kill":
+			err = i.kill()
+		default:
+			err = httpx.Bad("bad_action")
+		}
+		if err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	one("POST /servers/{id}/command", func(w http.ResponseWriter, r *http.Request, i *instance) error {
+		var q struct {
+			Command string `json:"command"`
+		}
+		if err := httpx.Read(w, r, &q); err != nil {
+			return err
+		}
+		if err := i.command(q.Command); err != nil {
+			return err
+		}
+		return httpx.NoContent(w)
+	})
+	one("GET /servers/{id}/ws", watchSocket)
+	return mux
+}
+
+func (m *Manager) info(w http.ResponseWriter, _ *http.Request) error {
+	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU()}
+	n.Hostname, _ = os.Hostname()
+	if c, err := cpu.Percent(0, false); err == nil && len(c) == 1 {
+		n.CPU = c[0]
+	}
+	if v, err := mem.VirtualMemory(); err == nil {
+		n.MemTotal, n.MemUsed = v.Total, v.Total-v.Available
+	}
+	if d, err := disk.Usage(m.files); err == nil {
+		n.DiskTotal, n.DiskFree = d.Total, d.Free
+	}
+	return httpx.OK(w, n)
+}
+
+// watchSocket sends the recent past, then everything new. It sends at most
+// ten messages a second, however fast the server logs.
+func watchSocket(w http.ResponseWriter, r *http.Request, i *instance) error {
+	ws, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return nil // Accept has answered already
+	}
+	defer ws.CloseNow()
+	ctx := ws.CloseRead(r.Context())
+
+	i.mu.Lock()
+	s := i.status()
+	first := Event{Status: &s, Lines: append([]Line{}, i.feed.lines...), Stats: append([]Sample{}, i.feed.stats...)}
+	ch := i.feed.subscribe()
+	i.mu.Unlock()
+	defer func() {
+		i.mu.Lock()
+		i.feed.unsubscribe(ch)
+		i.mu.Unlock()
+	}()
+
+	send := func(e Event) error {
+		b, err := json.Marshal(e)
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		return ws.Write(ctx, websocket.MessageText, b)
+	}
+	if send(first) != nil {
+		return nil
+	}
+	beat := time.NewTicker(30 * time.Second)
+	defer beat.Stop()
+	for {
+		var e Event
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-beat.C:
+			if send(Event{}) != nil {
+				return nil
+			}
+			continue
+		case v, ok := <-ch:
+			if !ok {
+				ws.Close(websocket.StatusTryAgainLater, "")
+				return nil
+			}
+			e = v
+		}
+		time.Sleep(100 * time.Millisecond)
+		for more := true; more; {
+			select {
+			case v, ok := <-ch:
+				if !ok {
+					more = false
+					break
+				}
+				if v.Status != nil {
+					e.Status = v.Status
+				}
+				e.Lines = append(e.Lines, v.Lines...)
+				e.Stats = append(e.Stats, v.Stats...)
+			default:
+				more = false
+			}
+		}
+		if send(e) != nil {
+			return nil
+		}
+	}
+}

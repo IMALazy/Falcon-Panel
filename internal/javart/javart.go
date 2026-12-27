@@ -70,7 +70,11 @@ func (m *Manager) Ensure(ctx context.Context, major int, p fetch.Progress) (stri
 	l.Lock()
 	defer l.Unlock()
 
-	bin := m.binary(major)
+	// The program is started from another folder, so the path must be absolute.
+	bin, err := filepath.Abs(m.binary(major))
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(bin); err == nil {
 		return bin, nil
 	}

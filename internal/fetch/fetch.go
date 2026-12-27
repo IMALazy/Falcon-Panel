@@ -40,7 +40,8 @@ const (
 	stallTimeout = 30 * time.Second
 )
 
-var retryDelay = time.Second
+// RetryDelay is the pause before the second attempt; it doubles after that.
+var RetryDelay = time.Second
 
 type statusError int
 
@@ -71,7 +72,7 @@ func File(ctx context.Context, c *http.Client, a Artifact, dst string, p Progres
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(retryDelay << (i - 1)):
+			case <-time.After(RetryDelay << (i - 1)):
 			}
 		}
 		if err = once(ctx, c, a, dst, p); err == nil || ctx.Err() != nil {

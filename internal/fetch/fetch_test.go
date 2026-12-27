@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func init() { retryDelay = time.Millisecond }
+func init() { RetryDelay = time.Millisecond }
 
 func sum(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 

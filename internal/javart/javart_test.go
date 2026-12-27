@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -62,6 +63,16 @@ func TestEnsureDownloadsOnce(t *testing.T) {
 	}
 	if e, _ := os.ReadDir(m.Dir); len(e) != 1 {
 		t.Fatalf("temporary files left: %v", e)
+	}
+}
+
+func TestEnsureReturnsAbsolutePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	b := jre()
+	m, _ := fake(t, b, fmt.Sprintf("%x", sha256.Sum256(b)))
+	m.Dir = "java"
+	if p, err := m.Ensure(context.Background(), 25, nil); err != nil || !filepath.IsAbs(p) {
+		t.Fatalf("got %q, %v", p, err)
 	}
 }
 
