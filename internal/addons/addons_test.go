@@ -28,6 +28,7 @@ func (s site) Search(context.Context, Target, Query) (Results, error)       { pa
 func (s site) SearchPacks(context.Context, Query) (Results, error)          { panic("unused") }
 func (s site) Categories(context.Context, Target, bool) ([]Category, error) { panic("unused") }
 func (s site) Changelog(context.Context, string, string) (string, error)    { panic("unused") }
+func (s site) Detail(context.Context, string) (Detail, error)               { panic("unused") }
 func (s site) PackFiles(context.Context, string) ([]File, error)            { panic("unused") }
 func (s site) Identify(context.Context, []Installed) ([]*File, error)       { panic("unused") }
 func (s site) Updates(context.Context, Target, []*File, []Installed) ([]*File, error) {

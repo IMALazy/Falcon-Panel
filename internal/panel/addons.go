@@ -182,6 +182,18 @@ func (p *Panel) addonChangelog(w http.ResponseWriter, r *http.Request, _ *reques
 	return httpx.OK(w, map[string]string{"text": text})
 }
 
+func (p *Panel) addonDetail(w http.ResponseWriter, r *http.Request, _ *request) error {
+	pr, err := p.provider(r.URL.Query().Get("provider"))
+	if err != nil {
+		return err
+	}
+	d, err := pr.Detail(r.Context(), r.URL.Query().Get("project"))
+	if err != nil {
+		return addonError(err)
+	}
+	return httpx.OK(w, d)
+}
+
 // addonIcon passes on the picture inside a file, and only a picture.
 func (p *Panel) addonIcon(w http.ResponseWriter, r *http.Request, q *request) error {
 	t, err := p.addonTarget(r.Context(), q.server)

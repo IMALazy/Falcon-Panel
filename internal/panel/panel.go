@@ -55,6 +55,9 @@ type Panel struct {
 
 	alerts     *http.Client
 	alertRetry time.Duration // the pause after the first try; it grows
+
+	pictures *http.Client
+	fetching chan struct{} // holds one for each picture being fetched
 }
 
 func New(c Config) *Panel {
@@ -68,6 +71,8 @@ func New(c Config) *Panel {
 		identified: map[string]identified{},
 		alerts:     alertClient(),
 		alertRetry: 2 * time.Second,
+		pictures:   pictureClient(),
+		fetching:   make(chan struct{}, picturesNow),
 	}
 	p.CurseForge = addons.NewCurseForge(c.HTTP, p.Key)
 	return p
@@ -133,6 +138,7 @@ func (p *Panel) routes() []route {
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
 
 		{"GET /api/packs", member, "", "", p.searchPacks},
+		{"GET /api/picture", member, "", "", p.picture},
 		{"GET /api/packs/categories", member, "", "", p.packCategories},
 		{"GET /api/packs/versions", member, "", "", p.packVersions},
 
@@ -162,6 +168,7 @@ func (p *Panel) routes() []route {
 		{"GET /api/servers/{id}/addons", onServer, useAddons, "", p.listAddons},
 		{"GET /api/servers/{id}/addons/search", onServer, useAddons, "", p.searchAddons},
 		{"GET /api/servers/{id}/addons/categories", onServer, useAddons, "", p.addonCategories},
+		{"GET /api/servers/{id}/addons/project", onServer, useAddons, "", p.addonDetail},
 		{"GET /api/servers/{id}/addons/icon", onServer, useAddons, "", p.addonIcon},
 		{"GET /api/servers/{id}/addons/changelog", onServer, useAddons, "", p.addonChangelog},
 		{"PUT /api/servers/{id}/addons/hold", onServer, useAddons, "", p.holdAddon},

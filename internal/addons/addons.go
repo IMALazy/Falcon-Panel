@@ -103,6 +103,7 @@ type Provider interface {
 	SearchPacks(ctx context.Context, q Query) (Results, error)
 	Categories(ctx context.Context, t Target, packs bool) ([]Category, error)
 	Changelog(ctx context.Context, project, id string) (string, error)
+	Detail(ctx context.Context, project string) (Detail, error)
 	Projects(ctx context.Context, ids []string) (map[string]Project, error)
 	// Files lists versions that fit the server, newest first.
 	Files(ctx context.Context, project string, t Target) ([]File, error)
