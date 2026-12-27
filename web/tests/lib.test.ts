@@ -7,6 +7,7 @@ import { matches } from "../src/lib/filter.ts";
 import { look, pack } from "../src/lib/look.ts";
 import { bits, entries, found, kind, level, parts, passes, pieces, step } from "../src/lib/logs.ts";
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
+import { outside, picture, video } from "../src/lib/links.ts";
 import { notes } from "../src/lib/notes.ts";
 import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
@@ -285,4 +286,18 @@ test("changelogs as plain text", () => {
     { kind: "text", text: "snake_case and 2 * 3" },
     { kind: "text", text: "<player> #1" },
   ]);
+});
+
+test("addresses in a mod's description", () => {
+  const page = "https://www.curseforge.com/minecraft/mc-mods/a";
+  assert.equal(outside("https://a.example/x", page), "https://a.example/x");
+  assert.equal(outside("/minecraft/b", page), "https://www.curseforge.com/minecraft/b");
+  assert.equal(outside("/linkout?remoteUrl=https%253a%252f%252fa.example%252fx", page), "https://a.example/x");
+  for (const s of ["", "#top", "javascript:alert(1)", " javascript:alert(1)", "java\nscript:alert(1)", "data:text/html,x", "/linkout?remoteUrl=javascript%253aalert(1)", "http://"]) assert.equal(outside(s, page), "", s);
+  assert.equal(picture("https://cdn.modrinth.com/a.png", page), "https://cdn.modrinth.com/a.png");
+  assert.equal(picture("http://i.imgur.com/a.png", page), "/api/picture?url=https%3A%2F%2Fi.imgur.com%2Fa.png");
+  assert.equal(picture("https://cdn.modrinth.com:1/a.png", page), "/api/picture?url=https%3A%2F%2Fcdn.modrinth.com%3A1%2Fa.png");
+  assert.equal(picture("data:image/svg+xml,x", page), "");
+  assert.equal(video("https://www.youtube-nocookie.com/embed/abc_DEF-123?x"), "https://www.youtube.com/watch?v=abc_DEF-123");
+  assert.equal(video("https://evil.example/embed/abcdef"), "");
 });

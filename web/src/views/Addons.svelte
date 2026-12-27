@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { row, shift } from "../lib/motion";
   import { api, explain, kindName, type Server, type Status } from "../lib/api";
-  import { notify } from "../lib/app.svelte";
+  import { go, notify, route } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t } from "../lib/i18n.svelte";
   import Check from "../ui/Check.svelte";
@@ -17,6 +17,7 @@
   import UpdatePlan, { type Plan } from "../ui/UpdatePlan.svelte";
   import VersionDialog from "../ui/VersionDialog.svelte";
   import Versions from "../ui/Versions.svelte";
+  import ModPage from "./ModPage.svelte";
 
   let { server, status, canStop }: { server: Server; status: Status | null; canStop: boolean } = $props();
 
@@ -49,6 +50,29 @@
   let choosing = $state(""); // the installed file whose versions are open
   let plan = $state.raw<Plan | null>(null);
 
+  // The page of one mod has its own address. The list stays behind it, so that
+  // going back finds the search and the place in it as they were.
+  const home = $derived(`/server/${server.id}/addons`);
+  const shownMod = $derived.by(() => {
+    const [provider, ...id] = (new URLSearchParams(route.path.split("?")[1] ?? "").get("mod") ?? "").split(":");
+    return id.length ? { provider, id: id.join(":") } : null;
+  });
+  const modLink = (p: Project) => `#${home}?${new URLSearchParams({ mod: `${p.provider}:${p.id}` })}`;
+  let place = 0;
+  let came = false;
+  $effect.pre(() => {
+    if (shownMod) {
+      place = untrack(() => scrollY);
+      tick().then(() => scrollTo(0, 0));
+    } else if (came) tick().then(() => scrollTo(0, place));
+    came = true;
+  });
+  // Going back in the browser and with the button are the same thing, unless
+  // the page was opened from outside.
+  let inside = false;
+  const leave = () => (inside ? history.back() : go(home));
+  const enter = (e: MouseEvent) => (inside ||= !!(e.target as Element).closest('a[href*="?mod="]'));
+
   const title = (r: Row) => r.project?.title ?? r.title ?? r.name;
 
   async function load() {
@@ -70,7 +94,9 @@
   const waiting = (r: Row) => (r.held ? undefined : updates?.[r.name]);
   const pending = $derived((rows ?? []).filter(waiting).length);
   const open = $derived(rows?.find((r) => r.name === choosing));
-  const has = (p: Project) => rows?.some((r) => (r.project?.provider === p.provider && r.project.id === p.id) || r.project?.title.toLowerCase() === p.title.toLowerCase()) ?? false;
+  // The same mod may have come from the other site, which only its name tells.
+  const same = (p: Project) => rows?.find((r) => r.project?.provider === p.provider && r.project.id === p.id);
+  const has = (p: Project) => !!same(p) || (rows?.some((r) => r.project?.title.toLowerCase() === p.title.toLowerCase()) ?? false);
 
   async function work(name: string, job: () => Promise<string>) {
     busy = name;
@@ -154,7 +180,13 @@
   }
 </script>
 
-<div class="stack">
+{#if shownMod}
+  {#key shownMod.provider + shownMod.id}
+    <ModPage {base} provider={shownMod.provider} id={shownMod.id} runs={`${kindName(status?.kind ?? server.kind)} ${status?.version ?? server.version}`} {same} {has} ready={rows !== null} {idle} {busy} onback={leave} oninstall={install} />
+  {/key}
+{/if}
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class="stack" hidden={!!shownMod} onclickcapture={enter}>
   <div class="top">
     <Segments
       label={t(plugins ? "tab.plugins" : "tab.mods")}
@@ -169,7 +201,7 @@
 
   {#if finding}
     <p class="soft">{t("addon.fits", { kind: kindName(status?.kind ?? server.kind), version: status?.version ?? server.version })}</p>
-    <Finder path="{base}/search" groups="{base}/categories" {has} label={t(plugins ? "addon.search_plugins" : "addon.search_mods")}>
+    <Finder path="{base}/search" groups="{base}/categories" {has} open={modLink} label={t(plugins ? "addon.search_plugins" : "addon.search_mods")}>
       {#snippet actions(p)}
         <div class="act">
           {#if has(p)}<strong class="small">{t("addon.has")}</strong>{/if}
@@ -217,7 +249,7 @@
               {/if}
               <Cover src={r.project?.icon ?? (r.icon ? `/api${base}/icon?${new URLSearchParams({ name: r.name, size: String(r.size) })}` : undefined)} name={title(r)} off={!r.enabled} />
               <div>
-                {#if r.project}<a href={r.project.page} target="_blank" rel="noreferrer"><strong>{r.project.title}</strong></a>{:else}<strong>{title(r)}</strong>{/if}
+                {#if r.project}<a href={modLink(r.project)}><strong>{r.project.title}</strong></a>{:else}<strong>{title(r)}</strong>{/if}
                 {#if !r.enabled}<span class="small">({t("addon.off")})</span>{/if}
                 <p class="small num">{waiting(r) ? t("addon.to", { old: r.version ?? "", new: waiting(r) ?? "" }) : (r.version ?? t("addon.unknown"))}{#if r.held}, {t("addon.held")}{/if}</p>
                 <p class="small soft num">{title(r) !== r.name ? `${r.name}, ` : ""}{bytes(r.size)}{#if !r.project && r.version}, {t("addon.unlisted")}{/if}</p>
@@ -243,6 +275,9 @@
 <style>
   .stack {
     gap: 1.1rem;
+  }
+  .stack[hidden] {
+    display: none;
   }
   .tools {
     display: flex;

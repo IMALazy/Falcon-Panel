@@ -1,10 +1,10 @@
 <script lang="ts">
   import { api, explain } from "../lib/api";
   import { date, t } from "../lib/i18n.svelte";
-  import { notes } from "../lib/notes";
   import Dialog from "./Dialog.svelte";
   import type { Project } from "./Finder.svelte";
   import Loading from "./Loading.svelte";
+  import Notes from "./Notes.svelte";
   import Switch from "./Switch.svelte";
   import type { FileVersion } from "./Versions.svelte";
 
@@ -90,14 +90,7 @@
       </div>
       <div>
         <h3>{t("version.notes")}</h3>
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <div class="notes small" role="region" aria-label={t("version.notes")} tabindex="0">
-          {#if text === undefined}<p class="soft">{t("app.loading")}</p>
-          {:else if text === null}<p class="soft">{t("version.notes_failed")}</p>
-          {:else}
-            {#each notes(text) as n, i (i)}<p class={n.kind}>{n.text}</p>{:else}<p class="soft">{t("version.notes_none")}</p>{/each}
-          {/if}
-        </div>
+        <div class="change"><Notes {text} /></div>
       </div>
       {#if older}<p class="note small">{t("version.older")}</p>{/if}
       {#if !idle}<p class="small soft">{t("version.stop_first")}</p>{/if}
@@ -155,6 +148,9 @@
     opacity: 0;
     pointer-events: none;
   }
+  .change {
+    margin-top: 0.4rem;
+  }
   .name {
     min-width: 0;
     font-weight: 650;
@@ -162,35 +158,5 @@
   }
   .small.num {
     flex: none;
-  }
-  .notes {
-    max-height: 11rem;
-    margin-top: 0.4rem;
-    padding: 0.7rem 0.9rem;
-    overflow-y: auto;
-    background: var(--raised);
-    overflow-wrap: anywhere;
-  }
-  .notes p + p {
-    margin-top: 0.3rem;
-  }
-  .head {
-    font-weight: 700;
-  }
-  .notes .head:not(:first-child) {
-    margin-top: 0.8rem;
-  }
-  .item {
-    padding-left: 1rem;
-    text-indent: -1rem;
-  }
-  .item::before {
-    content: "";
-    display: inline-block;
-    width: 0.45rem;
-    height: 0.45rem;
-    margin: 0 0.55rem 0.1rem 0;
-    background: var(--field);
-    clip-path: polygon(30% 0, 100% 0, 70% 100%, 0 100%);
   }
 </style>

@@ -10,6 +10,8 @@
     downloads: number;
     updated?: string;
   }
+  // Modrinth writes its categories as "game-mechanics".
+  export const readable = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/-/g, " ");
 </script>
 
 <script lang="ts">
@@ -28,8 +30,8 @@
 
   // Searches one of the sites. path is the search address without its query,
   // and groups that of the site's categories. With has, what is there already
-  // can be left out.
-  let { path, groups, label, has, actions }: { path: string; groups: string; label: string; has?: (p: Project) => boolean; actions: Snippet<[Project]> } = $props();
+  // can be left out. open is the page of a result inside Falcon.
+  let { path, groups, label, has, open, actions }: { path: string; groups: string; label: string; has?: (p: Project) => boolean; open?: (p: Project) => string; actions: Snippet<[Project]> } = $props();
 
   let provider = $state<Project["provider"]>("modrinth");
   let query = $state("");
@@ -117,8 +119,6 @@
     }
   }
 
-  // Modrinth writes its categories as "game-mechanics".
-  const title = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/-/g, " ");
   const count = (n: number) => new Intl.NumberFormat(lang.value).format(n);
   const compact = (n: number) => new Intl.NumberFormat(lang.value, { notation: "compact", maximumFractionDigits: 1 }).format(n);
 </script>
@@ -167,7 +167,7 @@
         ]}
       />
       {#if categories[provider]?.length}
-        <Select label={t("addon.category")} bind:value={category} onchange={() => load()} options={[{ value: "", label: t("addon.category_all") }, ...categories[provider].map((c) => ({ value: c.id, label: title(c.name) }))]} />
+        <Select label={t("addon.category")} bind:value={category} onchange={() => load()} options={[{ value: "", label: t("addon.category_all") }, ...categories[provider].map((c) => ({ value: c.id, label: readable(c.name) }))]} />
       {/if}
       {#if has}<Check bind:checked={hide}>{t("addon.hide_installed")}</Check>{/if}
     </div>
@@ -182,7 +182,7 @@
             <div class="what">
               <Cover src={p.icon} name={p.title} />
               <div>
-                <a href={p.page} target="_blank" rel="noreferrer"><strong>{p.title}</strong></a>
+                {#if open}<a href={open(p)}><strong>{p.title}</strong></a>{:else}<a href={p.page} target="_blank" rel="noreferrer"><strong>{p.title}</strong></a>{/if}
                 <p class="small">{p.summary}</p>
                 <p class="small soft num">{p.author ? `${t("addon.by", { author: p.author })}, ` : ""}{t("addon.downloads", { n: compact(p.downloads) })}{#if p.updated}, {t("addon.updated_on", { date: date(Date.parse(p.updated)) })}{/if}</p>
               </div>
