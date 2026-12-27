@@ -350,25 +350,53 @@
     top: 0.5rem;
     right: 1.25rem;
   }
+  /* The box and its button are one shape: the lit surface and the line run on
+     beneath the button, so both end along its slant. */
   form {
     position: relative;
     display: flex;
     gap: 0;
     border-top: 1px solid #3a3a3a;
+    background: linear-gradient(#fff, #fff) 0 100% / 0% 3px no-repeat;
+    transition:
+      background-size var(--smooth) var(--ease),
+      background-color var(--quick);
+  }
+  form:has(input:focus-visible) {
+    background-color: #1c1c1c;
+    background-size: 100% 3px;
+  }
+  /* The same sign that stands before a command in the log. */
+  form::before {
+    content: ">";
+    position: absolute;
+    top: 50%;
+    left: 1rem;
+    translate: 0 -50%;
+    color: #a3a3a3;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-weight: 700;
+    transition: color var(--quick);
+    pointer-events: none;
+  }
+  form:has(input:focus-visible)::before {
+    color: #fff;
   }
   form input:not([type="checkbox"], [type="radio"], [type="range"]) {
     flex: 1;
     min-width: 0;
     height: 52px;
+    padding: 0 1rem 0 2.2rem;
     border: 0;
     border-radius: 0;
-    background: #000;
+    background: none;
     color: #fff;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     font-size: 0.9rem;
-    padding: 0 1rem;
+    text-overflow: ellipsis;
   }
+  /* Only seen when the device forces its colours. */
   form input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
-    outline: 2px solid #fff;
     outline-offset: -3px;
   }
   form input::placeholder {
@@ -385,9 +413,11 @@
     clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
     cursor: pointer;
   }
+  /* A line beneath the word: a straight box would run into the slant. */
   form button:focus-visible {
-    outline: 3px solid #000;
+    outline: 3px solid transparent;
     outline-offset: -6px;
+    background: linear-gradient(#000, #000) 2rem calc(100% - 9px) / calc(100% - 3.4rem) 3px no-repeat #fff;
   }
   form button:disabled {
     background: #4a4a4a;

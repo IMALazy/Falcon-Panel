@@ -173,7 +173,7 @@ Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik
 
 ### Konsol
 
-Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah.
+Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah. Kotak perintah dan tombol Kirim terbaca sebagai satu bentuk: garis bawah dan permukaannya berlanjut sampai ke sisi miring tombol, tanpa kotak fokus.
 
 Garis miring atau Tab membuka daftar perintah. Isinya jawaban server atas perintah `help`, jadi perintah mod dan plugin ikut tampil, dan jawaban itu tidak ditulis ke konsol. Jangan menulis daftar perintah sendiri di frontend. Pengecualiannya nama pemain, `@a` dan sejenisnya, serta mode permainan. Tab pada kotak kosong tetap memindahkan fokus.
 
