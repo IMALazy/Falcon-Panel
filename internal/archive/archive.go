@@ -24,6 +24,7 @@ var (
 
 type ExtractOptions struct {
 	Context  context.Context // stops the work when done; may be nil
+	Prefix   string          // take only this folder, and leave its name out
 	Strip    bool            // drop the single top folder release archives usually have
 	Limit    int64           // most bytes to write; 0 means no limit
 	Progress func(bytes int64)
@@ -118,6 +119,12 @@ func (x *extraction) unzip(f *os.File) error {
 		name, err := clean(e.Name, x.Strip)
 		if err != nil {
 			return err
+		}
+		if x.Prefix != "" {
+			var in bool
+			if name, in = strings.CutPrefix(name, x.Prefix+"/"); !in {
+				continue
+			}
 		}
 		if name == "" {
 			continue

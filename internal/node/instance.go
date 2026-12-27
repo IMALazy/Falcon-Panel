@@ -51,27 +51,29 @@ type record struct {
 	ID       string          `json:"id"`
 	Spec     Spec            `json:"spec"`
 	Build    *software.Build `json:"build,omitempty"` // nil until installed
-	Wanted   bool            `json:"wanted"`          // was running; start again on boot
+	Pack     *PackLabel      `json:"pack,omitempty"`
+	Wanted   bool            `json:"wanted"` // was running; start again on boot
 	PID      int             `json:"pid,omitempty"`
 	PIDStart int64           `json:"pid_start,omitempty"`
 }
 
 type Progress struct {
-	Step  string `json:"step"` // java, server, loader, addons, save, backup or restore
+	Step  string `json:"step"` // java, server, loader, pack, addons, save, backup or restore
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 }
 
 type Status struct {
-	ID        string    `json:"id"`
-	State     State     `json:"state"`
-	Kind      string    `json:"kind,omitempty"`
-	Version   string    `json:"version,omitempty"`
-	Java      int       `json:"java,omitempty"`
-	Installed bool      `json:"installed"`
-	Reason    string    `json:"reason,omitempty"` // code: why it crashed or failed
-	Detail    string    `json:"detail,omitempty"`
-	Progress  *Progress `json:"progress,omitempty"`
+	ID        string     `json:"id"`
+	State     State      `json:"state"`
+	Kind      string     `json:"kind,omitempty"`
+	Version   string     `json:"version,omitempty"`
+	Java      int        `json:"java,omitempty"`
+	Pack      *PackLabel `json:"pack,omitempty"`
+	Installed bool       `json:"installed"`
+	Reason    string     `json:"reason,omitempty"` // code: why it crashed or failed
+	Detail    string     `json:"detail,omitempty"`
+	Progress  *Progress  `json:"progress,omitempty"`
 	// A backup runs next to the server's own state.
 	Backup      *Progress `json:"backup,omitempty"`
 	BackupError string    `json:"backup_error,omitempty"` // code of the last one, if it failed
@@ -131,7 +133,7 @@ type waiter struct {
 func (i *instance) status() Status {
 	s := Status{
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
-		Backup: i.backup, BackupError: i.backupError, Task: i.task,
+		Pack: i.rec.Pack, Backup: i.backup, BackupError: i.backupError, Task: i.task,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
 		RestartNeeded: i.proc != nil && (i.newAddons || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
@@ -197,7 +199,7 @@ func (i *instance) begin() (context.Context, func()) {
 
 // ---- install ----
 
-func (i *instance) install(b software.Build, start bool) error {
+func (i *instance) install(b software.Build, pack *PackInstall, start bool) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if !i.idle() || i.deleted {
@@ -216,6 +218,9 @@ func (i *instance) install(b software.Build, start bool) error {
 	go func() {
 		defer end()
 		err := i.runInstall(ctx, &b)
+		if err == nil && pack != nil {
+			err = i.runPack(ctx, pack)
+		}
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.progress = nil
@@ -231,6 +236,9 @@ func (i *instance) install(b software.Build, start bool) error {
 			return
 		}
 		i.rec.Build = &b
+		if pack != nil {
+			i.rec.Pack = &pack.PackLabel
+		}
 		i.mustSave()
 		i.feed.line("sys", "installed")
 		i.set(Offline)

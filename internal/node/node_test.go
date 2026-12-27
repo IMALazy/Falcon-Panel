@@ -152,7 +152,7 @@ const id = "abcd1234"
 
 func create(t *testing.T, m *Manager, mode string) *instance {
 	t.Helper()
-	if err := m.Create(id, Spec{Name: "Dunia é", MemoryMB: 1024, Port: freePort(t, m), AutoStart: true, AutoRestart: true}, build(t, mode), false); err != nil {
+	if err := m.Create(id, Spec{Name: "Dunia é", MemoryMB: 1024, Port: freePort(t, m), AutoStart: true, AutoRestart: true}, build(t, mode), nil, false); err != nil {
 		t.Fatal(err)
 	}
 	i, _ := m.get(id)
@@ -327,7 +327,7 @@ func TestBusyPort(t *testing.T) {
 		t.Fatalf("reason %q", s.Reason)
 	}
 	spec := i.rec.Spec
-	if got := code(m.Create("other123", spec, software.Build{}, false)); got != "port_in_use" {
+	if got := code(m.Create("other123", spec, software.Build{}, nil, false)); got != "port_in_use" {
 		t.Fatalf("second server on the same port: %s", got)
 	}
 }
@@ -385,7 +385,7 @@ func TestFailedDownloadCanBeRetried(t *testing.T) {
 	m := manager(t, t.TempDir())
 	b := build(t, "ok")
 	b.Files[0].Hash = "00"
-	must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, b, true))
+	must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, b, nil, true))
 	i, _ := m.get(id)
 	if s := waitFor(t, i, InstallFailed); s.Reason != "install_failed" || s.Installed {
 		t.Fatalf("%+v", s)
@@ -396,11 +396,11 @@ func TestFailedDownloadCanBeRetried(t *testing.T) {
 	if got := code(i.start()); got != "wrong_state" {
 		t.Fatalf("start: %s", got)
 	}
-	must(t, i.install(build(t, "ok"), false))
+	must(t, i.install(build(t, "ok"), nil, false))
 	waitFor(t, i, Offline)
 
 	// A failed update must leave the working version in place.
-	must(t, i.install(b, false))
+	must(t, i.install(b, nil, false))
 	if s := waitFor(t, i, Offline); s.Reason != "install_failed" || !s.Installed {
 		t.Fatalf("%+v", s)
 	}

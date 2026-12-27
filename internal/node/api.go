@@ -34,6 +34,7 @@ type CreateRequest struct {
 	Spec  Spec           `json:"spec"`
 	Build software.Build `json:"build"`
 	Start bool           `json:"start"`
+	Pack  *PackInstall   `json:"pack,omitempty"`
 }
 
 type PowerRequest struct {
@@ -46,6 +47,7 @@ type CommandRequest struct {
 
 type InstallRequest struct {
 	Build software.Build `json:"build"`
+	Pack  *PackInstall   `json:"pack,omitempty"`
 }
 
 // Handler serves the panel. Only the tunnel may reach it: it does no
@@ -85,7 +87,7 @@ func (m *Manager) Handler() http.Handler {
 		if err := httpx.Read(w, r, &q); err != nil {
 			return err
 		}
-		if err := m.Create(r.PathValue("id"), q.Spec, q.Build, q.Start); err != nil {
+		if err := m.Create(r.PathValue("id"), q.Spec, q.Build, q.Pack, q.Start); err != nil {
 			return err
 		}
 		return httpx.NoContent(w)
@@ -106,6 +108,7 @@ func (m *Manager) Handler() http.Handler {
 		}
 		return httpx.NoContent(w)
 	})
+	h("POST /packs", m.inspectPack)
 	one("GET /servers/{id}", func(w http.ResponseWriter, _ *http.Request, i *instance) error {
 		i.mu.Lock()
 		s := i.status()
@@ -117,7 +120,7 @@ func (m *Manager) Handler() http.Handler {
 		if err := httpx.Read(w, r, &q); err != nil {
 			return err
 		}
-		if err := i.install(q.Build, false); err != nil {
+		if err := i.install(q.Build, q.Pack, false); err != nil {
 			return err
 		}
 		return httpx.NoContent(w)

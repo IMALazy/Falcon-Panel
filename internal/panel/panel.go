@@ -115,12 +115,16 @@ func (p *Panel) routes() []route {
 		{"GET /api/software", member, "", "", p.kinds},
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
 
+		{"GET /api/packs", member, "", "", p.searchPacks},
+		{"GET /api/packs/versions", member, "", "", p.packVersions},
+
 		{"GET /api/servers", member, "", "", p.listServers},
 		{"POST /api/servers", admin, "", "server_create", p.createServer},
 		{"GET /api/servers/{id}", onServer, seeServer, "", p.getServer},
 		{"PATCH /api/servers/{id}", onServer, editSettings, "settings", p.updateServer},
 		{"DELETE /api/servers/{id}", onServer, adminOnly, "server_delete", p.deleteServer},
 		{"POST /api/servers/{id}/install", onServer, editSettings, "install", p.installServer},
+		{"POST /api/servers/{id}/pack", onServer, useAddons, "pack", p.installPack},
 		{"POST /api/servers/{id}/power", onServer, usePower, "power", p.power},
 		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
 		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},

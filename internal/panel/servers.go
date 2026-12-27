@@ -273,6 +273,8 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		MemoryMB   int    `json:"memory_mb"`
 		Port       int    `json:"port"` // 0 picks a free one
 		AcceptEULA bool   `json:"accept_eula"`
+		// A modpack decides type and version itself.
+		Pack *packChoice `json:"pack"`
 	}
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -285,14 +287,23 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if !q.AcceptEULA {
 		return httpx.Bad("eula_required")
 	}
-	if !slices.Contains(software.Kinds, q.Kind) {
+	if q.Pack == nil && !slices.Contains(software.Kinds, q.Kind) {
 		return httpx.Bad("unknown_version")
 	}
 	if err := p.checkMemory(ctx, LocalNode, q.MemoryMB); err != nil {
 		return err
 	}
-	b, err := p.Catalog.Resolve(ctx, q.Kind, q.Version)
-	if err != nil {
+	v := store.Server{ID: newID(), NodeID: LocalNode, Name: name, Kind: q.Kind, Version: q.Version, MemoryMB: q.MemoryMB, AutoStart: true, AutoRestart: true}
+	var pack *node.PackInstall
+	var b software.Build
+	if q.Pack != nil {
+		// Large modpacks take minutes to fetch.
+		slow, cancel := context.WithTimeout(ctx, longJob)
+		defer cancel()
+		if pack, b, err = p.createFromPack(slow, w, &v, *q.Pack); err != nil || pack == nil {
+			return err
+		}
+	} else if b, err = p.Catalog.Resolve(ctx, q.Kind, q.Version); err != nil {
 		return sourceError(err)
 	}
 	if q.Port == 0 {
@@ -302,11 +313,11 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		}
 		q.Port = free.Port
 	}
-	v := store.Server{ID: newID(), NodeID: LocalNode, Name: name, Kind: q.Kind, Version: q.Version, MemoryMB: q.MemoryMB, Port: q.Port, AutoStart: true, AutoRestart: true}
+	v.Port = q.Port
 	if err := p.Store.CreateServer(ctx, v); err != nil {
 		return err
 	}
-	if err := p.call(ctx, v.NodeID, "PUT", "/servers/"+v.ID, node.CreateRequest{Spec: spec(v), Build: b, Start: true}, nil); err != nil {
+	if err := p.call(ctx, v.NodeID, "PUT", "/servers/"+v.ID, node.CreateRequest{Spec: spec(v), Build: b, Pack: pack, Start: true}, nil); err != nil {
 		if derr := p.Store.DeleteServer(context.WithoutCancel(ctx), v.ID); derr != nil {
 			slog.Error("cannot undo a failed server creation", "server", v.ID, "err", derr)
 		}

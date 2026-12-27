@@ -22,7 +22,7 @@ func TestLoaderInstall(t *testing.T) {
 	t.Parallel()
 	for mode, want := range map[string]string{"args": "@libraries/loader/1/", "jar": "-jar forge-1-universal.jar"} {
 		m := manager(t, t.TempDir())
-		must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, loader(t, mode), false))
+		must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, loader(t, mode), nil, false))
 		i, _ := m.get(id)
 		waitFor(t, i, Offline)
 		must(t, i.start())
@@ -39,15 +39,15 @@ func TestLoaderInstall(t *testing.T) {
 func TestFailedLoaderUpdateKeepsTheOldVersion(t *testing.T) {
 	t.Parallel()
 	m := manager(t, t.TempDir())
-	must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, loader(t, "args"), false))
+	must(t, m.Create(id, Spec{Name: "a", MemoryMB: 1024, Port: freePort(t, m)}, loader(t, "args"), nil, false))
 	i, _ := m.get(id)
 	waitFor(t, i, Offline)
 	must(t, os.WriteFile(filepath.Join(i.dir, userArgs), []byte("-Dmine=1"), 0o644))
-	must(t, i.install(loader(t, "fail"), false))
+	must(t, i.install(loader(t, "fail"), nil, false))
 	if s := waitFor(t, i, Offline); s.Reason != "install_failed" || !strings.Contains(s.Detail, "exit code 1") {
 		t.Fatalf("%+v", s)
 	}
-	must(t, i.install(loader(t, "args"), false))
+	must(t, i.install(loader(t, "args"), nil, false))
 	waitFor(t, i, Offline)
 	if b, _ := os.ReadFile(filepath.Join(i.dir, userArgs)); string(b) != "-Dmine=1" {
 		t.Fatalf("the user's Java arguments were replaced: %s", b)

@@ -75,6 +75,7 @@ func (f *CurseForgeAPI) class(ctx context.Context, slug string) (int, error) {
 
 type cfMod struct {
 	ID      int
+	ClassID int
 	Name    string
 	Summary string
 	Links   struct{ WebsiteURL string }
@@ -267,6 +268,50 @@ func (f *CurseForgeAPI) File(ctx context.Context, project, id string) (File, err
 		return File{}, err
 	}
 	return r.Data.file(f.Key(ctx)), nil
+}
+
+// PackMods resolves a modpack's files to mods the server needs. missing are
+// those whose authors only allow downloads from the site itself.
+func (f *CurseForgeAPI) PackMods(ctx context.Context, refs []PackRef) (files []PackFile, missing []Project, err error) {
+	mods, err := f.class(ctx, "mc-mods")
+	if err != nil {
+		return nil, nil, err
+	}
+	var fileIDs, projectIDs []int
+	for _, r := range refs {
+		fileIDs, projectIDs = append(fileIDs, r.File), append(projectIDs, r.Project)
+	}
+	found, err := f.ManyFiles(ctx, fileIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	projects := map[int]cfMod{}
+	for part := range slices.Chunk(projectIDs, 50) {
+		var r struct{ Data []cfMod }
+		if err := f.call(ctx, "POST", "/v1/mods", map[string]any{"modIds": part}, &r); err != nil {
+			return nil, nil, err
+		}
+		for _, m := range r.Data {
+			projects[m.ID] = m
+		}
+	}
+	for _, r := range refs {
+		v, ok := found[r.File]
+		m := projects[r.Project]
+		if ok && (v.ClientOnly || m.ClassID != 0 && m.ClassID != mods) {
+			continue // for players only, or a resource pack or shader
+		}
+		if !ok || !Allowed(v.Artifact.URL) {
+			p := m.project()
+			if p.Title == "" {
+				p.Title = strconv.Itoa(r.Project)
+			}
+			missing = append(missing, p)
+			continue
+		}
+		files = append(files, PackFile{"mods/" + v.FileName, v.Artifact})
+	}
+	return files, missing, nil
 }
 
 // ManyFiles looks up files by number, as modpacks list them.

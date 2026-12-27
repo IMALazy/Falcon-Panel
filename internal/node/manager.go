@@ -34,7 +34,7 @@ type Manager struct {
 	SampleEvery  time.Duration
 	PingEvery    time.Duration
 
-	files, records, backups string
+	files, records, backups, packs string
 
 	closed atomic.Bool
 
@@ -53,7 +53,7 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 		Java: java, HTTP: c,
 		StopTimeout: 2 * time.Minute, RestartDelay: 5 * time.Second,
 		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second,
-		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"),
+		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"), packs: filepath.Join(dir, "packs"),
 		list: map[string]*instance{},
 	}
 	if err := os.MkdirAll(m.files, 0o755); err != nil {
@@ -203,7 +203,7 @@ func (m *Manager) SuggestPort(from int) (int, error) {
 	return 0, httpx.Err(http.StatusConflict, "no_free_port")
 }
 
-func (m *Manager) Create(id string, s Spec, b software.Build, start bool) error {
+func (m *Manager) Create(id string, s Spec, b software.Build, pack *PackInstall, start bool) error {
 	if !validID.MatchString(id) {
 		return httpx.Bad("bad_id")
 	}
@@ -227,7 +227,7 @@ func (m *Manager) Create(id string, s Spec, b software.Build, start bool) error 
 	}
 	m.list[id] = i
 	m.mu.Unlock()
-	return i.install(b, start)
+	return i.install(b, pack, start)
 }
 
 func (m *Manager) Update(id string, s Spec) error {
@@ -310,6 +310,7 @@ func (m *Manager) Delete(id string) error {
 // cleanTrash finishes deletions and restores that were interrupted. It runs
 // after finishRestore, so an ".old-" folder is no longer needed by then.
 func (m *Manager) cleanTrash() {
+	os.RemoveAll(m.packs) // only needed between choosing and installing
 	e, _ := os.ReadDir(m.files)
 	for _, d := range e {
 		if strings.HasPrefix(d.Name(), ".deleted-") || strings.HasPrefix(d.Name(), ".restore-") || strings.HasPrefix(d.Name(), ".old-") {
