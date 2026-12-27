@@ -176,6 +176,7 @@ func (m *Manager) Handler() http.Handler {
 	one("GET /servers/{id}/ws", watchSocket)
 	one("GET /servers/{id}/files", listFiles)
 	one("POST /servers/{id}/files", changeFiles)
+	one("GET /servers/{id}/search", searchFiles)
 	one("GET /servers/{id}/file", readFile)
 	one("PUT /servers/{id}/file", writeFile)
 	one("GET /servers/{id}/zip", zipFolder)

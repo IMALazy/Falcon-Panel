@@ -56,6 +56,7 @@ type Panel struct {
 	alerts     *http.Client
 	alertRetry time.Duration // the pause after the first try; it grows
 
+	logs     logSite
 	pictures *http.Client
 	fetching chan struct{} // holds one for each picture being fetched
 }
@@ -71,6 +72,7 @@ func New(c Config) *Panel {
 		identified: map[string]identified{},
 		alerts:     alertClient(),
 		alertRetry: 2 * time.Second,
+		logs:       mclogs(),
 		pictures:   pictureClient(),
 		fetching:   make(chan struct{}, picturesNow),
 	}
@@ -153,11 +155,14 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/command", onServer, sendCommands, "command", p.command},
 		{"GET /api/servers/{id}/commands", onServer, sendCommands, "", p.pass("commands")},
 		{"GET /api/servers/{id}/players", onServer, viewConsole, "", p.pass("players")},
+		{"POST /api/servers/{id}/share", onServer, viewConsole, "log_share", p.shareLog},
+		{"DELETE /api/servers/{id}/share", onServer, viewConsole, "log_unshare", p.unshareLog},
 		{"GET /api/servers/{id}/alert", onServer, editSettings, "", p.alertStatus},
 		{"PUT /api/servers/{id}/alert", onServer, editSettings, "alert", p.setAlert},
 		{"GET /api/servers/{id}/ws", onServer, seeServer, "", p.watch},
 
 		{"GET /api/servers/{id}/files", onServer, readFiles, "", p.pass("files")},
+		{"GET /api/servers/{id}/search", onServer, readFiles, "", p.pass("search")},
 		{"POST /api/servers/{id}/files", onServer, writeFiles, "files", p.changeFiles},
 		{"GET /api/servers/{id}/file", onServer, readFiles, "", p.downloadFile},
 		{"PUT /api/servers/{id}/file", onServer, writeFiles, "file_write", p.uploadFile},
