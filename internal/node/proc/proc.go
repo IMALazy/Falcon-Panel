@@ -4,6 +4,7 @@ package proc
 import (
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -21,9 +22,13 @@ type Process struct {
 }
 
 // Start runs the program. Each line it prints goes to onLine, in order.
-func Start(path string, args []string, dir string, onLine func(string)) (*Process, error) {
+// env is added to Falcon's own environment.
+func Start(path string, args []string, dir string, env []string, onLine func(string)) (*Process, error) {
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	// A child that outlives the server must not keep Wait blocked.
 	cmd.WaitDelay = 2 * time.Second
 	out := &lines{emit: onLine}
@@ -64,7 +69,8 @@ func (p *Process) Send(line string) error {
 
 func (p *Process) Kill() { p.group.kill(p.cmd) }
 
-const maxLine = 8 << 10
+// Bedrock lists all files of a world in one line.
+const maxLine = 512 << 10
 
 var ansi = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
 

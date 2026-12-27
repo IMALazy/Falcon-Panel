@@ -1,6 +1,9 @@
 package node
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Line is one console line. Kind "sys" marks a message from Falcon: its text
 // is a code the interface translates. Kind "cmd" marks a command a user sent.
@@ -39,6 +42,10 @@ type feed struct {
 }
 
 func (f *feed) line(kind, text string) {
+	const most = 8 << 10
+	if len(text) > most {
+		text = strings.ToValidUTF8(text[:most], "") + "..."
+	}
 	f.next++
 	l := Line{f.next, time.Now().UnixMilli(), text, kind}
 	if len(f.lines) >= keepLines+keepLines/4 {

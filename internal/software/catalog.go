@@ -25,7 +25,7 @@ const (
 )
 
 // Kinds is in the order the panel shows them.
-var Kinds = []string{Paper, Purpur, Vanilla, Fabric, Forge, NeoForge}
+var Kinds = []string{Paper, Purpur, Vanilla, Fabric, Forge, NeoForge, Bedrock}
 
 var ErrUnknownVersion = errors.New("unknown version")
 
@@ -49,6 +49,9 @@ type Build struct {
 	Files     []File   `json:"files"`
 	JVMArgs   []string `json:"jvm_args,omitempty"`
 
+	// Native is a program that is not Java, as a zip file per system.
+	Native map[string]fetch.Artifact `json:"native,omitempty"`
+
 	// Mod loaders come with a program that sets the server up.
 	Installer *Installer `json:"installer,omitempty"`
 	// ArgsFile replaces Jar for loaders that start from a list of arguments.
@@ -71,6 +74,7 @@ type Catalog struct {
 	FabricMeta, FabricMaven        string
 	ForgeFiles, ForgeMaven         string
 	NeoForgeMaven                  string
+	BedrockURL                     string
 
 	mu    sync.Mutex
 	cache map[string]*entry
@@ -87,6 +91,7 @@ func New(c *http.Client) *Catalog {
 		ForgeFiles:    "https://files.minecraftforge.net/net/minecraftforge/forge",
 		ForgeMaven:    "https://maven.minecraftforge.net",
 		NeoForgeMaven: "https://maven.neoforged.net",
+		BedrockURL:    "https://net-secondary.web.minecraft-services.net/api/v1.0/download/links",
 		cache:         map[string]*entry{},
 	}
 }
@@ -143,6 +148,8 @@ func (c *Catalog) Versions(ctx context.Context, kind string) ([]Version, error) 
 			return c.forgeVersions(ctx)
 		case NeoForge:
 			return c.neoforgeVersions(ctx)
+		case Bedrock:
+			return c.bedrockVersions(ctx)
 		}
 		return nil, fmt.Errorf("unknown server type %q", kind)
 	})
@@ -181,6 +188,9 @@ func (c *Catalog) ResolveLoader(ctx context.Context, kind, version, loader strin
 		err = c.forgeBuild(ctx, &b, loader)
 	case NeoForge:
 		err = c.neoforgeBuild(ctx, &b, loader)
+	case Bedrock:
+		err = c.bedrockBuild(ctx, &b)
+		return b, err
 	}
 	if err != nil {
 		return Build{}, err

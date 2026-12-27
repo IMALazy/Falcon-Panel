@@ -28,6 +28,7 @@ type Info struct {
 	MemUsed   uint64  `json:"mem_used"`
 	DiskTotal uint64  `json:"disk_total"`
 	DiskFree  uint64  `json:"disk_free"`
+	Bedrock   bool    `json:"bedrock"` // whether Bedrock servers run here
 }
 
 type CreateRequest struct {
@@ -67,7 +68,7 @@ func (m *Manager) Handler() http.Handler {
 	h("GET /info", m.info)
 	h("GET /ports/suggest", func(w http.ResponseWriter, r *http.Request) error {
 		from, _ := strconv.Atoi(r.URL.Query().Get("from"))
-		p, err := m.SuggestPort(from)
+		p, err := m.SuggestPort(r.URL.Query().Get("kind"), from)
 		if err != nil {
 			return err
 		}
@@ -180,7 +181,7 @@ func (m *Manager) Handler() http.Handler {
 }
 
 func (m *Manager) info(w http.ResponseWriter, _ *http.Request) error {
-	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU()}
+	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Bedrock: runsBedrock()}
 	n.Hostname, _ = os.Hostname()
 	if c, err := cpu.Percent(0, false); err == nil && len(c) == 1 {
 		n.CPU = c[0]

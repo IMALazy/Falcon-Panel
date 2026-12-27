@@ -52,7 +52,17 @@ func fake(t *testing.T) *Catalog {
 	}
 	reply("/maven/api/maven/versions/releases/net/neoforged/neoforge", `{"versions":["0.25w14craftmine.5-beta","20.2.93","21.0.167","21.1.268","21.1.269","26.1.0.0-alpha.1+snapshot-1","26.4.0.34-beta","26.4.1.6-beta","26.4.1.7-beta"]}`)
 	reply("/maven/releases/net/neoforged/neoforge/26.4.1.7-beta/neoforge-26.4.1.7-beta-installer.jar.sha256", "ne")
+	mux.HandleFunc("/bedrock", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"result":{"links":[{"downloadType":"serverBedrockWindows","downloadUrl":"%[1]s/w/bedrock-server-1.26.71.1.zip"},{"downloadType":"serverBedrockLinux","downloadUrl":"%[1]s/l/bedrock-server-1.26.71.1.zip"},{"downloadType":"serverJar","downloadUrl":"x"}]}}`, srv.URL)
+	})
+	for _, p := range []string{"/w/", "/l/"} {
+		mux.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-MD5", "0HmaVja8jMJjofFNAC2Dbw==")
+			w.Header().Set("Content-Length", "93")
+		})
+	}
 	c := New(srv.Client())
+	c.BedrockURL = srv.URL + "/bedrock"
 	c.FabricMeta, c.FabricMaven, c.ForgeFiles, c.ForgeMaven, c.NeoForgeMaven = srv.URL+"/fabric", srv.URL+"/maven", srv.URL+"/forge", srv.URL+"/maven", srv.URL+"/maven"
 	c.MojangURL, c.PaperURL, c.PurpurURL = srv.URL+"/manifest", srv.URL+"/paper", srv.URL+"/purpur"
 	return c
@@ -144,5 +154,17 @@ func TestLoaders(t *testing.T) {
 		if _, err := c.ResolveLoader(ctx, tc[0], tc[1], tc[2]); !errors.Is(err, ErrUnknownVersion) {
 			t.Errorf("%v: %v", tc, err)
 		}
+	}
+}
+
+func TestBedrock(t *testing.T) {
+	c := fake(t)
+	v, err := c.Versions(ctx, Bedrock)
+	if err != nil || len(v) != 1 || v[0].ID != "1.26.71.1" {
+		t.Fatalf("%v %v", v, err)
+	}
+	b, err := c.Resolve(ctx, Bedrock, v[0].ID)
+	if a := b.Native["linux"]; err != nil || a.Algo != "md5" || a.Hash != "d0799a5636bc8cc263a1f14d002d836f" || a.Size != 93 || !strings.Contains(a.URL, "/l/") || b.JavaMajor != 0 {
+		t.Fatalf("%+v %v", b, err)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"net"
 	"strconv"
 	"time"
+
+	"falcon-panel/internal/software"
 )
 
 type Players struct {
@@ -70,12 +72,16 @@ func ping(port int) (Players, error) {
 // It tries a few times. On Linux, a server being started at the same moment
 // holds a copy of our test socket until its program is loaded, which makes a
 // free port look taken for a few milliseconds.
-func portFree(port int) bool {
+func portFree(kind string, port int) bool {
+	free := canListen
+	if kind == software.Bedrock {
+		free = canListenUDP
+	}
 	for try := range 5 {
 		if try > 0 {
 			time.Sleep(20 * time.Millisecond)
 		}
-		if canListen(port) {
+		if free(port) {
 			return true
 		}
 	}

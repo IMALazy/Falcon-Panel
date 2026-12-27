@@ -335,6 +335,9 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if err != nil {
 		return err
 	}
+	if q.Kind == software.Bedrock && q.Pack == nil {
+		q.MemoryMB = 1024 // it takes what it needs; there is nothing to set
+	}
 	if err := p.checkMemory(ctx, n.ID, q.MemoryMB); err != nil {
 		return err
 	}
@@ -353,7 +356,11 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	}
 	if q.Port == 0 {
 		var free struct{ Port int }
-		if err := p.call(ctx, n.ID, "GET", "/ports/suggest?from=25565", nil, &free); err != nil {
+		from := "25565"
+		if v.Kind == software.Bedrock {
+			from = "19132"
+		}
+		if err := p.call(ctx, n.ID, "GET", "/ports/suggest?kind="+v.Kind+"&from="+from, nil, &free); err != nil {
 			return err
 		}
 		q.Port = free.Port
@@ -426,6 +433,9 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 	}
 	if !slices.Contains(software.Kinds, in.Kind) {
 		return httpx.Bad("unknown_version")
+	}
+	if (in.Kind == software.Bedrock) != (q.server.Kind == software.Bedrock) {
+		return httpx.Bad("kind_change") // their worlds have nothing in common
 	}
 	b, err := p.Catalog.Resolve(r.Context(), in.Kind, in.Version)
 	if err != nil {

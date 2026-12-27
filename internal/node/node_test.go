@@ -29,6 +29,10 @@ import (
 // The test binary doubles as the server program: the node starts it as if it
 // were java, and server.jar says how it should behave.
 func TestMain(m *testing.M) {
+	if strings.HasPrefix(filepath.Base(os.Args[0]), "bedrock_server") {
+		fakeBedrock()
+		return
+	}
 	if os.Getenv("FAKE_MC") == "1" {
 		fakeServer()
 		return
@@ -43,7 +47,7 @@ var portBase atomic.Int32
 
 func freePort(t *testing.T, m *Manager) int {
 	t.Helper()
-	p, err := m.SuggestPort(30000 + 20*int(portBase.Add(1)))
+	p, err := m.SuggestPort("paper", 30000+20*int(portBase.Add(1)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,8 @@ type CreateOptions struct {
 	// it in the result, false fails the archive.
 	Tolerate func(name string, err error) bool
 	Progress func(bytes int64)
+	// Length cuts a file off after so many bytes; negative takes all of it.
+	Length func(name string) int64
 }
 
 // Already compressed; squeezing them again only costs time.
@@ -112,7 +114,13 @@ func add(z *zip.Writer, root *os.Root, p, rel string, d fs.DirEntry, buf []byte,
 	}
 	defer f.Close()
 	// Read before the entry is started, so a locked file leaves no trace.
-	n, err := io.ReadFull(f, buf)
+	var from io.Reader = f
+	if o.Length != nil {
+		if most := o.Length(rel); most >= 0 {
+			from = io.LimitReader(f, most)
+		}
+	}
+	n, err := io.ReadFull(from, buf)
 	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return err
 	}
@@ -130,7 +138,7 @@ func add(z *zip.Writer, root *os.Root, p, rel string, d fs.DirEntry, buf []byte,
 		if o.Progress != nil {
 			o.Progress(int64(n))
 		}
-		if n, err = f.Read(buf); err != nil && err != io.EOF {
+		if n, err = from.Read(buf); err != nil && err != io.EOF {
 			// Half a file is worse than none, but the entry has begun.
 			return writeError{err}
 		}

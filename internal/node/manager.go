@@ -80,6 +80,9 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 		if err := m.finishRestore(i); err != nil {
 			return nil, err
 		}
+		if i.rec.Build != nil {
+			i.kind = i.rec.Build.Kind
+		}
 		if i.rec.Build == nil {
 			i.state, i.reason = InstallFailed, "interrupted"
 		}
@@ -180,23 +183,32 @@ func checkSpec(s Spec) error {
 
 // portTaken reports whether another server here is set to use the port. The
 // caller holds the manager's lock.
-func (m *Manager) portTaken(port int, except string) bool {
+func (m *Manager) portTaken(kind string, port int, except string) bool {
 	for id, i := range m.list {
 		i.mu.Lock()
-		p := i.rec.Spec.Port
+		p, k := i.rec.Spec.Port, i.kind
 		i.mu.Unlock()
-		if p == port && id != except {
+		if id != except && p <= port+width(kind)-1 && port <= p+width(k)-1 {
 			return true
 		}
 	}
 	return false
 }
 
-func (m *Manager) SuggestPort(from int) (int, error) {
+// width is how many ports in a row a server uses. Bedrock and Java could share
+// a number, but people would mix them up.
+func width(kind string) int {
+	if kind == software.Bedrock {
+		return 2
+	}
+	return 1
+}
+
+func (m *Manager) SuggestPort(kind string, from int) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for p := max(from, minPort); p <= maxPort && p < from+1000; p++ {
-		if !m.portTaken(p, "") && portFree(p) {
+	for p := max(from, minPort); p < maxPort && p < from+1000; p++ {
+		if !m.portTaken(kind, p, "") && portFree(kind, p) {
 			return p, nil
 		}
 	}
@@ -215,12 +227,12 @@ func (m *Manager) Create(id string, s Spec, b software.Build, pack *PackInstall,
 		m.mu.Unlock()
 		return httpx.Err(http.StatusConflict, "already_exists")
 	}
-	if m.portTaken(s.Port, "") || !portFree(s.Port) {
+	if m.portTaken(b.Kind, s.Port, "") || !portFree(b.Kind, s.Port) {
 		m.mu.Unlock()
 		return httpx.Err(http.StatusConflict, "port_in_use")
 	}
 	i := m.newInstance(id)
-	i.rec.Spec = s
+	i.rec.Spec, i.kind = s, b.Kind
 	if err := i.save(); err != nil {
 		m.mu.Unlock()
 		return err
@@ -240,12 +252,15 @@ func (m *Manager) Update(id string, s Spec) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.portTaken(s.Port, id) {
+	i.mu.Lock()
+	kind := i.kind
+	i.mu.Unlock()
+	if m.portTaken(kind, s.Port, id) {
 		return httpx.Err(http.StatusConflict, "port_in_use")
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if s.Port != i.rec.Spec.Port && s.Port != i.active.Port && !portFree(s.Port) {
+	if s.Port != i.rec.Spec.Port && s.Port != i.active.Port && !portFree(kind, s.Port) {
 		return httpx.Err(http.StatusConflict, "port_in_use")
 	}
 	old := i.rec.Spec

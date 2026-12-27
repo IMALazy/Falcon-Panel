@@ -92,6 +92,7 @@ type instance struct {
 
 	mu       sync.Mutex
 	rec      record
+	kind     string // also while it is being installed
 	state    State
 	reason   string
 	detail   string
@@ -126,8 +127,22 @@ type instance struct {
 
 // waiter is told when the server prints a matching line.
 type waiter struct {
-	re   *regexp.Regexp
+	hit  func(line string) bool // true when it has seen enough
 	seen chan struct{}
+}
+
+func (i *instance) waitFor(hit func(string) bool) *waiter {
+	w := &waiter{hit, make(chan struct{})}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.waiting = append(i.waiting, w)
+	return w
+}
+
+func (i *instance) stopWaiting(w *waiter) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.waiting = slices.DeleteFunc(i.waiting, func(x *waiter) bool { return x == w })
 }
 
 func (i *instance) status() Status {
@@ -211,6 +226,9 @@ func (i *instance) install(b software.Build, pack *PackInstall, start bool) erro
 	if i.task != nil {
 		return errAddonsBusy
 	}
+	if b.Kind == software.Bedrock && !runsBedrock() {
+		return errNoBedrock
+	}
 	ctx, end := i.begin()
 	i.progress = &Progress{Step: "java"}
 	i.set(Installing)
@@ -235,7 +253,7 @@ func (i *instance) install(b software.Build, pack *PackInstall, start bool) erro
 			}
 			return
 		}
-		i.rec.Build = &b
+		i.rec.Build, i.kind = &b, b.Kind
 		if pack != nil {
 			i.rec.Pack = &pack.PackLabel
 		}
@@ -262,6 +280,12 @@ func (i *instance) runInstall(ctx context.Context, b *software.Build) error {
 			i.progress = &Progress{name, done, total}
 			i.publish()
 		}
+	}
+	if b.Kind == software.Bedrock {
+		if err := os.MkdirAll(i.dir, 0o755); err != nil {
+			return err
+		}
+		return i.installBedrock(ctx, b, step("server"))
 	}
 	java, err := i.m.Java.Ensure(ctx, b.JavaMajor, step("java"))
 	if err != nil {
@@ -490,12 +514,13 @@ func (i *instance) supervise(ctx context.Context) {
 	}
 }
 
-var ready = regexp.MustCompile(`\]: Done \([^)]*\)!`)
+var ready = regexp.MustCompile(`\]: Done \([^)]*\)!|INFO\] Server started\.`)
 
 // hints match known failures to a reason the panel can explain.
 var hints = []struct{ text, code string }{
 	{"FAILED TO BIND TO PORT", "port_in_use"},
 	{"Address already in use", "port_in_use"},
+	{"may be in use by another process", "port_in_use"},
 	{"java.lang.OutOfMemoryError", "out_of_memory"},
 	{"Could not reserve enough space", "out_of_memory"},
 	{"insufficient memory for the Java Runtime", "out_of_memory"},
@@ -524,18 +549,26 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		i.mu.Unlock()
 		return false, err
 	}
-	java, err := i.m.Java.Ensure(ctx, build.JavaMajor, nil)
-	if err != nil {
+	bedrock := build.Kind == software.Bedrock
+	var program string
+	var args, env []string
+	props := map[string]string{"server-port": strconv.Itoa(spec.Port)}
+	if bedrock {
+		program, env = filepath.Join(i.dir, bedrockProgram()), []string{"LD_LIBRARY_PATH=."}
+		props = bedrockProps(spec.Port)
+	} else if program, err = i.m.Java.Ensure(ctx, build.JavaMajor, nil); err != nil {
 		return fail("java_failed", err)
+	} else {
+		args = javaArgs(i.dir, spec, build)
 	}
-	if !portFree(spec.Port) {
+	if !portFree(build.Kind, spec.Port) {
 		return fail("port_in_use", fmt.Errorf("port %d is already in use", spec.Port))
 	}
 	root, err := os.OpenRoot(i.dir)
 	if err != nil {
 		return fail("files_missing", err)
 	}
-	err = setProps(root, map[string]string{"server-port": strconv.Itoa(spec.Port)})
+	err = setProps(root, props)
 	root.Close()
 	if err != nil {
 		return fail("files_missing", err)
@@ -556,7 +589,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 			}
 		})
 	}
-	p, err := proc.Start(java, javaArgs(i.dir, spec, build), i.dir, func(line string) {
+	p, err := proc.Start(program, args, i.dir, env, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.feed.line("", line)
@@ -569,7 +602,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 			markReady()
 		}
 		i.waiting = slices.DeleteFunc(i.waiting, func(w *waiter) bool {
-			hit := w.re.MatchString(line)
+			hit := w.hit(line)
 			if hit {
 				close(w.seen)
 			}
@@ -589,7 +622,11 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 	i.publish()
 	i.mu.Unlock()
 
-	i.watch(p, spec.Port, markReady)
+	ask := ping
+	if bedrock {
+		ask = pingBedrock
+	}
+	i.watch(p, func() (Players, error) { return ask(spec.Port) }, markReady)
 
 	select {
 	case <-loaded:
@@ -604,7 +641,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 }
 
 // watch samples a running server until it exits.
-func (i *instance) watch(p *proc.Process, port int, markReady func()) {
+func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady func()) {
 	info, err := process.NewProcess(int32(p.PID()))
 	stats := time.NewTicker(i.m.SampleEvery)
 	defer stats.Stop()
@@ -633,7 +670,7 @@ func (i *instance) watch(p *proc.Process, port int, markReady func()) {
 			i.feed.sample(s)
 			i.mu.Unlock()
 		case <-pings.C:
-			pl, err := ping(port)
+			pl, err := ask()
 			if err != nil {
 				continue
 			}

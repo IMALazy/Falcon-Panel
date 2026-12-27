@@ -193,16 +193,29 @@ func (i *instance) step(name string, total int64, into **Progress) func(int64) {
 }
 
 func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Process) (err error) {
+	i.mu.Lock()
+	bedrock := i.rec.Build.Kind == software.Bedrock
+	i.mu.Unlock()
+	var held map[string]int64
 	if p != nil {
 		// Have the server write everything and then leave the files alone.
+		resume := "save-on"
+		if bedrock {
+			resume = "save resume"
+		}
 		defer func() {
 			select {
 			case <-p.Done():
 			default:
-				p.Send("save-on")
+				p.Send(resume)
 			}
 		}()
-		if err := i.flush(ctx, p); err != nil {
+		if bedrock {
+			held, err = i.hold(ctx, p)
+		} else {
+			err = i.flush(ctx, p)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -211,6 +224,12 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 		return err
 	}
 	defer root.Close()
+	for name := range held {
+		// A list that was read wrongly must not pass for a backup.
+		if _, err := root.Stat(name); err != nil {
+			return failure{"save_failed", err}
+		}
+	}
 	total := folderSize(root)
 	if total > i.m.free() {
 		return errDiskFull
@@ -237,8 +256,21 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 	}
 	defer os.Remove(tmp)
 	b.Skipped, err = archive.Create(f, root, ".", []string{"."}, archive.CreateOptions{
-		Context:  ctx,
-		Skip:     func(n string) bool { return isSessionLock(n) || isScratch(n) },
+		Context: ctx,
+		Skip: func(n string) bool {
+			if held != nil && strings.HasPrefix(n, "worlds/") && strings.Contains(n, "/db/") {
+				if _, ok := held[n]; !ok {
+					return true // written after the world was held
+				}
+			}
+			return isSessionLock(n) || isScratch(n)
+		},
+		Length: func(n string) int64 {
+			if v, ok := held[n]; ok {
+				return v
+			}
+			return -1
+		},
 		Tolerate: func(_ string, err error) bool { return isLocked(err) || errors.Is(err, fs.ErrPermission) },
 		Progress: i.step("backup", total, &i.backup),
 	})
@@ -278,15 +310,8 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 
 // flush has a running server save its world and stop saving by itself.
 func (i *instance) flush(ctx context.Context, p *proc.Process) error {
-	w := &waiter{worldSaved, make(chan struct{})}
-	i.mu.Lock()
-	i.waiting = append(i.waiting, w)
-	i.mu.Unlock()
-	defer func() {
-		i.mu.Lock()
-		i.waiting = slices.DeleteFunc(i.waiting, func(x *waiter) bool { return x == w })
-		i.mu.Unlock()
-	}()
+	w := i.waitFor(worldSaved.MatchString)
+	defer i.stopWaiting(w)
 	for _, c := range []string{"save-off", "save-all flush"} {
 		if err := p.Send(c); err != nil {
 			// Only a server that has ended refuses input.
