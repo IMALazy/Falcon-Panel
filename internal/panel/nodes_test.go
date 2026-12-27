@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"falcon-panel/internal/https"
 	"falcon-panel/internal/httpx"
 	"falcon-panel/internal/node"
 	"falcon-panel/internal/tunnel"
@@ -157,5 +158,34 @@ func TestHangingNodeDoesNotBlockTheList(t *testing.T) {
 	req := httptest.NewRequest("GET", "/api/servers", nil)
 	if got, _ := e.do(e.c, "GET", req.URL.Path, ""); got != 200 || time.Since(start) > quick+2*time.Second {
 		t.Fatalf("%d after %v", got, time.Since(start))
+	}
+}
+
+func TestDomain(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.admin()
+	e.p.HTTPS = https.New(t.TempDir(), e.p.Handler())
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	e.p.HTTPS.HTTP = taken.Addr().String() // so that no certificate is asked for
+	e.want(400, "bad_domain", "PUT", "/api/https", `{"domain":"1.2.3.4","agree":true}`)
+	e.want(400, "terms_required", "PUT", "/api/https", `{"domain":"panel.example.com"}`)
+	e.want(204, "", "PUT", "/api/https", `{"domain":"https://Panel.example.com/","agree":true}`)
+	e.eventually("the taken port is reported", func() bool {
+		return e.want(200, "", "GET", "/api/https", "")["error"] == "port_80"
+	})
+	if d, _ := e.p.Store.Setting(context.Background(), domainKey); d != "panel.example.com" {
+		t.Fatal(d)
+	}
+	// Without a certificate nobody is sent to an address that does not work.
+	r := httptest.NewRequest("GET", "http://panel.example.com:8080/", nil)
+	w := httptest.NewRecorder()
+	e.p.Handler().ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("got %d", w.Code)
 	}
 }

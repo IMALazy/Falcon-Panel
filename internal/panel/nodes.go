@@ -166,7 +166,7 @@ func (p *Panel) joinNode(w http.ResponseWriter, r *http.Request, q *request) err
 	}
 	q.note = name
 	c := tunnel.Code{Addresses: p.reachable(r.Host), Token: token, Pin: p.NodePin}
-	return httpx.OK(w, map[string]string{"code": c.String()})
+	return httpx.OK(w, map[string]string{"code": c.String(), "release": p.Release})
 }
 
 // reachable lists where another machine may find this panel: first the address

@@ -17,6 +17,7 @@ import (
 
 	"falcon-panel/internal/addons"
 	"falcon-panel/internal/auth"
+	"falcon-panel/internal/https"
 	"falcon-panel/internal/httpx"
 	"falcon-panel/internal/software"
 	"falcon-panel/internal/store"
@@ -30,9 +31,12 @@ type Config struct {
 	Version   string
 	SetupCode string // needed to create the first admin
 	HTTP      *http.Client
-	Port      int    // where nodes and browsers connect
-	SFTPPort  int    // 0 when it is off
-	NodePin   string // fingerprint of the certificate nodes see
+	Port      int // where nodes and browsers connect
+	SFTPPort  int // 0 when it is off
+	// Release is where installers are published, such as
+	// https://github.com/someone/falcon/releases/latest/download, or "".
+	Release string
+	NodePin string // fingerprint of the certificate nodes see
 }
 
 type Panel struct {
@@ -46,6 +50,7 @@ type Panel struct {
 
 	Modrinth   *addons.ModrinthAPI
 	CurseForge *addons.CurseForgeAPI
+	HTTPS      *https.Manager
 	identified map[string]identified // installed files, by SHA-512
 }
 
@@ -108,6 +113,8 @@ func (p *Panel) routes() []route {
 		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
 		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},
 
+		{"GET /api/https", admin, "", "", p.domainStatus},
+		{"PUT /api/https", admin, "", "domain", p.setDomain},
 		{"GET /api/dbhosts", member, "", "", p.listDBHosts},
 		{"POST /api/dbhosts", admin, "", "dbhost_create", p.saveDBHost},
 		{"PUT /api/dbhosts/{host}", admin, "", "dbhost_update", p.saveDBHost},
@@ -184,7 +191,7 @@ func (p *Panel) Handler() http.Handler {
 		return httpx.Err(http.StatusNotFound, "not_found")
 	}))
 	mux.Handle("/", p.static())
-	return headers(http.NewCrossOriginProtection().Handler(mux))
+	return p.toHTTPS(headers(http.NewCrossOriginProtection().Handler(mux)))
 }
 
 // guard is the one place where access is decided.

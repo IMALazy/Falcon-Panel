@@ -20,10 +20,12 @@ import (
 
 	"falcon-panel/internal/auth"
 	"falcon-panel/internal/fetch"
+	"falcon-panel/internal/https"
 	"falcon-panel/internal/javart"
 	"falcon-panel/internal/lock"
 	"falcon-panel/internal/node"
 	"falcon-panel/internal/panel"
+	"falcon-panel/internal/service"
 	"falcon-panel/internal/software"
 	"falcon-panel/internal/store"
 	"falcon-panel/internal/tunnel"
@@ -32,26 +34,47 @@ import (
 
 var version = "dev" // set by the release build
 
+// release is the address installers are downloaded from; see scripts/release.sh.
+var release = ""
+
 const usage = `Falcon Panel
 
   falcon [serve] [--data DIR] [--listen ADDR] [--sftp ADDR]   run the panel
+  falcon install                                install or update as a service
+  falcon install --join CODE                    the same, as a machine of another panel
+  falcon uninstall                              remove the service, keep the worlds
   falcon node join CODE [--data DIR]            add this machine to a panel
   falcon node [--data DIR]                      run a machine that has joined
   falcon reset-password [--data DIR] USERNAME   give a user a new password
   falcon version
 `
 
+type options struct {
+	data, listen, sftp string
+	join               string
+	yes, pause, purge  bool
+}
+
 func main() {
 	args := os.Args[1:]
+	if len(args) == 0 && doubleClicked() {
+		wizard()
+		return
+	}
 	cmd := "serve"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
+	var o options
 	fs := flag.NewFlagSet("falcon", flag.ExitOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
-	data := fs.String("data", "falcon-data", "")
-	listen := fs.String("listen", ":8080", "")
-	sftpAddr := fs.String("sftp", ":2022", "")
+	fs.StringVar(&o.data, "data", "", "")
+	fs.StringVar(&o.listen, "listen", ":8080", "")
+	fs.StringVar(&o.sftp, "sftp", ":2022", "")
+	fs.StringVar(&o.join, "join", "", "")
+	fs.BoolVar(&o.yes, "yes", false, "")
+	fs.BoolVar(&o.pause, "pause", false, "")
+	fs.BoolVar(&o.purge, "delete-data", false, "")
 	// Flags may come before or after the other words.
 	var words []string
 	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
@@ -61,15 +84,22 @@ func main() {
 	var err error
 	switch cmd {
 	case "serve":
-		err = serve(*data, *listen, *sftpAddr)
+		err = running(o, func(ctx context.Context) error { return serve(ctx, o) })
+	case "node":
+		err = running(o, func(ctx context.Context) error { return nodeCommand(ctx, o.folder(), words) })
+	case "install":
+		err = install(o)
+	case "uninstall":
+		err = uninstall(o)
 	case "reset-password":
+		if o.data == "" && service.Installed() {
+			o.data = service.DataDir // where the panel really is
+		}
 		name := ""
 		if len(words) > 0 {
 			name = words[0]
 		}
-		err = resetPassword(*data, name)
-	case "node":
-		err = nodeCommand(*data, words)
+		err = resetPassword(o.folder(), name)
 	case "version":
 		fmt.Println(version)
 	default:
@@ -78,16 +108,53 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "falcon:", err)
+	}
+	if o.pause {
+		fmt.Print("\n" + say("enter"))
+		fmt.Scanln()
+	}
+	if err != nil {
 		os.Exit(1)
 	}
 }
 
-func serve(dir, addr, sftpAddr string) error {
+func (o options) folder() string {
+	if o.data == "" {
+		return "falcon-data"
+	}
+	return o.data
+}
+
+// running calls f with a context that ends when Falcon should stop: at Ctrl+C,
+// or when the service manager says so.
+func running(o options, f func(context.Context) error) error {
+	is, err := service.Run(func(ctx context.Context) error {
+		// Nobody sees a service's output, so it goes to a file.
+		if w, err := newLog(filepath.Join(o.folder(), "falcon.log")); err == nil {
+			defer w.Close()
+			slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
+		}
+		err := f(ctx)
+		if err != nil {
+			slog.Error("Falcon stopped", "err", err)
+		}
+		return err
+	})
+	if is || err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl+C ends Falcon at once
+	return f(ctx)
+}
+
+func serve(ctx context.Context, o options) error {
 	// Falcon should leave the memory to Minecraft.
 	debug.SetGCPercent(50)
 	fetch.UserAgent = "falcon-panel/" + version
 
-	dir, err := filepath.Abs(dir)
+	dir, err := filepath.Abs(o.folder())
 	if err != nil {
 		return err
 	}
@@ -101,11 +168,9 @@ func serve(dir, addr, sftpAddr string) error {
 		return err
 	}
 	defer db.Close()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	// Take the port before touching any server, so a failed start changes nothing.
-	ln, err := net.Listen("tcp", addr)
+	ln, err := net.Listen("tcp", o.listen)
 	if err != nil {
 		return err
 	}
@@ -134,15 +199,17 @@ func serve(dir, addr, sftpAddr string) error {
 	}
 	defer link.Close()
 
-	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert)})
+	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert), Release: release})
+	p.HTTPS = https.New(dir, p.Handler())
+	defer p.HTTPS.Close()
 	p.AttachNode(panel.LocalNode, link)
-	if sftpAddr != "" && sftpAddr != "off" {
+	if o.sftp != "" && o.sftp != "off" {
 		// The panel is useful without SFTP, so a taken port is no reason to stop.
 		key, err := panel.HostKey(dir)
 		if err != nil {
 			return err
 		}
-		if sl, err := net.Listen("tcp", sftpAddr); err != nil {
+		if sl, err := net.Listen("tcp", o.sftp); err != nil {
 			slog.Warn("SFTP is off", "err", err)
 		} else {
 			defer sl.Close()
@@ -154,6 +221,7 @@ func serve(dir, addr, sftpAddr string) error {
 	failed := make(chan error, 1)
 	shared := tunnel.Listen(ln, cert, p.Admit)
 	go func() { failed <- srv.Serve(shared) }()
+	p.StartHTTPS(ctx)
 	servers.Resume()
 	timer, stopTimer := context.WithCancel(context.Background())
 	scheduled := make(chan struct{})
@@ -167,7 +235,6 @@ func serve(dir, addr, sftpAddr string) error {
 		return err
 	case <-ctx.Done():
 	}
-	stop()      // a second Ctrl+C ends Falcon at once
 	stopTimer() // nothing new may start now
 	shutdown(servers)
 	quick, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
@@ -245,6 +312,7 @@ func resetPassword(dir, username string) error {
 	if err != nil {
 		return err
 	}
+	defer service.Own(dir)
 	defer db.Close()
 	ctx := context.Background()
 	u, err := db.UserByName(ctx, username)

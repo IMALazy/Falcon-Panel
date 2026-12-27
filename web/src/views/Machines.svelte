@@ -4,6 +4,7 @@
   import { copy, notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import Domain from "./Domain.svelte";
   import DatabaseHosts from "./DatabaseHosts.svelte";
 
   let list = $state.raw<Machine[] | null>(null);
@@ -11,7 +12,7 @@
   let adding = $state(false);
   let name = $state("");
   let formError = $state("");
-  let join = $state.raw<{ name: string; command: string; known: string[] } | null>(null);
+  let join = $state.raw<{ name: string; commands: { label: string; text: string }[]; known: string[] } | null>(null);
   let editing = $state<{ id: string; name: string; address: string } | null>(null);
 
   async function load() {
@@ -36,8 +37,14 @@
   async function add(e: SubmitEvent) {
     e.preventDefault();
     try {
-      const r = await api<{ code: string }>("POST", "/nodes/join", { name });
-      join = { name, command: `falcon node join ${r.code}`, known: (list ?? []).map((n) => n.id) };
+      const r = await api<{ code: string; release: string }>("POST", "/nodes/join", { name });
+      const commands = r.release
+        ? [
+            { label: t("node.join_linux"), text: `curl -fsSL ${r.release}/install.sh | sudo sh -s -- --join ${r.code}` },
+            { label: t("node.join_windows"), text: `& ([scriptblock]::Create((irm ${r.release}/install.ps1))) -Join ${r.code}` },
+          ]
+        : [{ label: t("node.join_manual"), text: `./falcon install --join ${r.code}` }];
+      join = { name, commands, known: (list ?? []).map((n) => n.id) };
       adding = false;
       name = formError = "";
     } catch (e) {
@@ -95,14 +102,13 @@
   {:else if join}
     <section class="note join">
       <h2>{t("node.join_title", { name: join.name })}</h2>
-      <ol>
-        <li>{t("node.join_1")}</li>
-        <li>{t("node.join_2")}</li>
-      </ol>
-      <pre class="mono">{join.command}</pre>
+      {#each join.commands as c (c.label)}
+        <p>{c.label}</p>
+        <pre class="mono">{c.text}</pre>
+        <button class="button small-button" onclick={async () => (await copy(c.text)) && notify(t("node.copied"))}>{t("app.copy")}</button>
+      {/each}
       <p class="small">{t("node.join_3")}</p>
       <div class="row">
-        <button class="button main" onclick={async () => (await copy(join!.command)) && notify(t("node.copied"))}>{t("app.copy")}</button>
         <button class="button" onclick={() => (join = null)}>{t("app.close")}</button>
         <span role="status">{t("node.wait")}</span>
       </div>
@@ -150,6 +156,7 @@
     </ul>
   {/if}
 
+  <Domain />
   <DatabaseHosts />
 </div>
 
@@ -165,9 +172,8 @@
     display: grid;
     gap: 0.9rem;
   }
-  ol {
-    margin: 0;
-    padding-left: 1.3rem;
+  .join > .button {
+    justify-self: start;
   }
   pre {
     margin: 0;

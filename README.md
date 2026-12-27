@@ -1,59 +1,112 @@
 # Falcon Panel
 
-Panel server Minecraft yang ringan untuk Windows dan Linux. Satu file program, tanpa Docker, database, atau web server terpisah.
+[English](README.en.md)
 
-Status: **Fase 4 selesai**. Yang belum: installer untuk orang awam dan HTTPS otomatis. Lihat [rencana lengkap](docs/superpowers/specs/2026-12-27-falcon-panel-design.md).
+Panel server Minecraft yang ringan untuk Windows dan Linux. Satu program, tanpa Docker atau web server terpisah, dengan pemakaian RAM sekitar 20 MB.
 
-## Menjalankan
+- **Server:** Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock. Java diunduh otomatis.
+- **Mod, plugin, modpack** dari Modrinth dan CurseForge, lengkap dengan mod yang dibutuhkan dan pembaruannya.
+- **Harian:** konsol, file manager, backup, jadwal, SFTP, database MySQL.
+- **Tim:** sub-user dengan izin per server dan catatan aktivitas.
+- **Banyak mesin** dikelola dari satu panel.
+- Bahasa Indonesia dan Inggris.
+
+## Memasang
+
+**Windows** (64-bit): unduh `falcon-windows-amd64.exe` dari halaman rilis, klik dua kali, lalu setujui izin administrator. Browser terbuka sendiri untuk membuat akun admin.
+
+Windows mungkin menampilkan peringatan SmartScreen karena programnya belum ditandatangani. Pilih *More info*, lalu *Run anyway*.
+
+**Linux** (dengan systemd: Ubuntu, Debian, Fedora, dan sejenisnya):
+
+```
+chmod +x falcon-linux-amd64
+sudo ./falcon-linux-amd64 install
+```
+
+Installer mencetak alamat panel dan kode setup. Kalau rilisnya sudah dipublikasikan, `install.sh` dan `install.ps1` di halaman rilis mengerjakan semuanya dalam satu baris.
+
+**Memperbarui:** jalankan installer versi baru dengan cara yang sama. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
+
+**Menghapus:** `falcon uninstall` (di Linux dengan `sudo`), atau lewat Pengaturan Windows. Dunia dan backup tetap disimpan kecuali Anda memintanya dihapus.
+
+| | Windows | Linux |
+|---|---|---|
+| Program | `C:\Program Files\Falcon` | `/usr/local/bin/falcon` |
+| Dunia, backup, akun | `C:\ProgramData\Falcon` | `/var/lib/falcon` |
+| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon` |
+
+Lupa password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: terminal sebagai administrator).
+
+## Port
+
+| Port | Untuk |
+|---|---|
+| 8080 | Panel, dan mesin lain yang bergabung |
+| 80, 443 | HTTPS, bila memakai domain |
+| 2022 | SFTP |
+| 25565-25665 TCP | Server Java |
+| 19132-19232 TCP dan UDP | Server Bedrock |
+
+Installer menawarkan membuka semuanya di firewall komputer. Di jaringan rumah, port yang dipakai juga perlu diteruskan di router.
+
+## HTTPS
+
+Di halaman **Mesin**, isi domain yang sudah mengarah ke mesin panel. Sertifikat dari Let's Encrypt dipasang dan diperbarui otomatis. Tanpa ini, password terkirim tanpa enkripsi, jadi jangan buka panel ke internet dulu.
+
+## Banyak mesin
+
+Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. Mesin itu yang menghubungi panel lewat sambungan terenkripsi, jadi tidak perlu membuka port untuk panel di sana. Kalau panel mati, server di mesin lain tetap berjalan. Pemain terhubung langsung ke mesin tempat server berjalan.
+
+## Mod, plugin, dan CurseForge
+
+Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Sebagian pembuat mod melarang unduhan dari luar CurseForge; Falcon menampilkan tautannya supaya Anda bisa mengunduh sendiri.
+
+## Bedrock
+
+Butuh prosesor Intel atau AMD; di Linux tidak jalan di Alpine. Bila server ada di balik router, isi **Alamat IP publik** di Pengaturan, dan teruskan portnya untuk TCP dan UDP.
+
+## Backup
+
+Backup berisi seluruh folder server dan bisa dibuat saat server berjalan. Letaknya di disk yang sama dengan server, jadi unduh sesekali ke tempat lain. Isi database MySQL tidak ikut. Menghapus server ikut menghapus backup dan database-nya.
+
+## Keamanan
+
+- Mod dan plugin adalah program. Izin "Pasang mod dan plugin", "Ubah file", dan "Ubah pengaturan" praktis memberi kendali atas akun service Falcon di mesin itu, termasuk data panel. Berikan hanya kepada orang yang Anda percaya. **Falcon tidak cocok untuk menyewakan server kepada orang asing.**
+- Service berjalan dengan akun khusus tanpa hak administrator.
+
+## Menjalankan tanpa memasang
 
 ```
 falcon                              # panel di port 8080, data di ./falcon-data
 falcon --data DIR --listen :9000
-falcon --sftp off                   # matikan SFTP (bawaan: port 2022)
-falcon node join KODE               # tambahkan mesin ini ke panel lain
-falcon node                         # jalankan mesin yang sudah bergabung
-falcon reset-password USERNAME      # jika lupa password
+falcon --sftp off
+falcon node join KODE               # jadikan mesin ini node, tanpa service
 ```
 
-Saat pertama dijalankan, Falcon mencetak tautan dan kode setup. Buka tautannya untuk membuat akun admin. Java diunduh otomatis sesuai versi Minecraft.
+Hentikan dengan Ctrl+C. Semua dunia disimpan dulu.
 
-Hentikan Falcon dengan Ctrl+C. Semua server disimpan dan dihentikan dulu, lalu dinyalakan lagi saat Falcon berjalan kembali.
-
-## Mod, plugin, dan modpack
-
-Tab **Mod** (atau **Plugin** untuk Paper dan Purpur) mencari di Modrinth dan CurseForge, hanya menampilkan yang cocok dengan server, dan memasang mod lain yang dibutuhkan. Modpack bisa dipilih saat membuat server, atau dari Pengaturan untuk server yang sudah ada.
-
-Modrinth langsung bisa dipakai. CurseForge butuh API key gratis dari https://console.curseforge.com, yang dimasukkan admin di tab Mod. Key disimpan di `falcon-data/falcon.db` dan hanya dikirim ke CurseForge.
-
-## Banyak mesin
-
-Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. Mesin itu yang menghubungi panel, jadi tidak perlu membuka port untuk panel atau memasang sertifikat di sana; sambungannya terenkripsi. Kalau panel mati, server di mesin lain tetap berjalan. Pemain terhubung langsung ke mesin tempat server berjalan.
-
-## Bedrock
-
-Butuh prosesor Intel atau AMD; di Linux tidak jalan di Alpine. Bedrock memakai satu port untuk TCP dan UDP. Bila server ada di balik router, isi **Alamat IP publik** di Pengaturan dan teruskan port itu untuk keduanya.
-
-## SFTP dan database
-
-SFTP memakai password panel, dengan username `nama.idserver` seperti tertulis di tab File. MySQL atau MariaDB dihubungkan admin di halaman Mesin, lalu database dibuat per server. Isi database tidak ikut dalam backup server.
-
-## Backup
-
-Backup berisi seluruh folder server dan bisa dibuat saat server berjalan. Letaknya di `falcon-data/backups`, di disk yang sama dengan server, jadi unduh sesekali ke tempat lain. Menghapus server ikut menghapus backup-nya.
-
-## Keamanan
-
-- Tanpa HTTPS, password terkirim tanpa enkripsi. Jangan buka port panel ke internet sebelum memakai HTTPS.
-- Plugin dan mod adalah program. Beri izin "Pasang mod dan plugin", "Ubah file", dan "Ubah pengaturan" hanya kepada orang yang Anda percaya.
-
-## Membangun dari sumber
+## Mengembangkan
 
 Butuh Go 1.27+ dan Node.js 22+.
 
 ```
 cd web && npm ci && npm run build && cd ..
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/falcon
 go test ./...
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/falcon
+sh scripts/release.sh 1.0.0 PEMILIK/REPO      # semua paket rilis ke dist/, tanpa mengunggah
 ```
 
-Kode: `cmd/falcon` program utama, `internal/panel` API, izin, dan jadwal, `internal/node` proses server, file, dan backup, `internal/software` daftar versi dan mod loader, `internal/addons` Modrinth, CurseForge, dan modpack, `internal/tunnel` hubungan panel ke node, `web` tampilan.
+| Folder | Isi |
+|---|---|
+| `cmd/falcon` | Program utama dan installer |
+| `internal/panel` | API, login, izin, jadwal, SFTP, database |
+| `internal/node` | Proses server, file, backup |
+| `internal/software`, `internal/addons` | Versi server; mod, plugin, modpack |
+| `internal/tunnel` | Sambungan panel ke mesin lain |
+| `internal/service`, `internal/https` | Service Windows dan systemd; sertifikat |
+| `web` | Tampilan (Svelte) |
+
+Rancangan dan hasil uji tiap fase ada di [docs/superpowers](docs/superpowers).
+
+Falcon tidak berafiliasi dengan Mojang atau Microsoft. Membuat server berarti menyetujui [EULA Minecraft](https://aka.ms/MinecraftEULA).

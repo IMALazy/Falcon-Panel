@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -97,5 +98,32 @@ func TestServersSurviveReopen(t *testing.T) {
 	}
 	if err := s.DeleteServer(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDatabaseIsCopiedBeforeAnUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "falcon.db")
+	all := migrations
+	defer func() { migrations = all }()
+	migrations = all[:1]
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.CreateUser(ctx, "budi", "h", true)
+	s.Close()
+	migrations = all
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	migrations = all[:1]
+	old, err := Open(fmt.Sprintf("%s.before-%d", path, len(all)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	if _, err := old.UserByName(ctx, "budi"); err != nil {
+		t.Fatal(err)
 	}
 }

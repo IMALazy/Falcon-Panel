@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,7 +20,10 @@ var (
 	ErrConflict = errors.New("already exists")
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db   *sql.DB
+	path string
+}
 
 // migrations run in order; the index of the last one applied is kept in
 // PRAGMA user_version. Never edit an entry once it has shipped.
@@ -124,7 +128,7 @@ func Open(path string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(1)
-	s := &Store{db}
+	s := &Store{db, path}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open database %s: %w", path, err)
@@ -141,6 +145,16 @@ func (s *Store) migrate() error {
 	}
 	if v > len(migrations) {
 		return fmt.Errorf("database was written by a newer Falcon (schema %d, this version knows %d)", v, len(migrations))
+	}
+	if v > 0 && v < len(migrations) {
+		// A copy from before, in case the new version turns out badly.
+		copyTo := fmt.Sprintf("%s.before-%d", s.path, len(migrations))
+		if _, err := os.Stat(copyTo); errors.Is(err, fs.ErrNotExist) {
+			if _, err := s.db.Exec("VACUUM INTO ?", copyTo); err != nil {
+				return fmt.Errorf("copy the database before updating it: %w", err)
+			}
+			os.Chmod(copyTo, 0o600)
+		}
 	}
 	for ; v < len(migrations); v++ {
 		tx, err := s.db.Begin()

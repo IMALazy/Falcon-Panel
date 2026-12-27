@@ -10,11 +10,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"syscall"
 	"time"
 
 	"falcon-panel/internal/fetch"
@@ -71,15 +69,37 @@ func (m *membership) save(dir string) error {
 	return fetch.Rename(file+".tmp", file)
 }
 
+// join uses a code to make this machine a node, and remembers it in dir.
+func join(ctx context.Context, dir, text string) (m membership, conn net.Conn, err error) {
+	if _, err := os.Stat(membershipFile(dir)); err == nil {
+		return m, nil, fmt.Errorf("this machine has joined a panel already; to join another, delete %s first", membershipFile(dir))
+	}
+	code, err := tunnel.ParseCode(text)
+	if err != nil {
+		return m, nil, err
+	}
+	m = membership{Addresses: code.Addresses, Pin: code.Pin}
+	h := hello()
+	h.Token = code.Token
+	conn, w, err := m.dial(ctx, h)
+	if err != nil {
+		return m, nil, fmt.Errorf("cannot join the panel: %w", err)
+	}
+	m.ID, m.Secret = w.ID, w.Secret
+	if err := m.save(dir); err != nil {
+		conn.Close()
+		return m, nil, err
+	}
+	return m, conn, nil
+}
+
 // nodeCommand handles "falcon node" and "falcon node join CODE".
-func nodeCommand(dir string, args []string) error {
+func nodeCommand(ctx context.Context, dir string, args []string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
 	}
 	fetch.UserAgent = "falcon-panel/" + version
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	l, err := lock.Dir(dir)
 	if err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
@@ -90,23 +110,8 @@ func nodeCommand(dir string, args []string) error {
 	var conn net.Conn
 	switch {
 	case len(args) == 2 && args[0] == "join":
-		if _, err := os.Stat(membershipFile(dir)); err == nil {
-			return fmt.Errorf("this machine has joined a panel already; to join another, delete %s first", membershipFile(dir))
-		}
-		code, err := tunnel.ParseCode(args[1])
-		if err != nil {
-			return err
-		}
-		m = membership{Addresses: code.Addresses, Pin: code.Pin}
-		h := hello()
-		h.Token = code.Token
-		var w tunnel.Welcome
-		if conn, w, err = m.dial(ctx, h); err != nil {
-			return fmt.Errorf("cannot join the panel: %w", err)
-		}
-		m.ID, m.Secret = w.ID, w.Secret
-		if err := m.save(dir); err != nil {
-			conn.Close()
+		var err error
+		if m, conn, err = join(ctx, dir, args[1]); err != nil {
 			return err
 		}
 		fmt.Println("This machine has joined the panel. Next time, start it with: falcon node")
@@ -133,7 +138,6 @@ func nodeCommand(dir string, args []string) error {
 	servers.Resume()
 	go m.stay(ctx, dir, conn, servers.Handler())
 	<-ctx.Done()
-	stop()
 	return shutdown(servers)
 }
 
