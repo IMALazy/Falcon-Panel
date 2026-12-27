@@ -16,12 +16,11 @@
   import { api, explain } from "../lib/api";
   import { notify, session } from "../lib/app.svelte";
   import { lang, t } from "../lib/i18n.svelte";
-  import { reveal } from "../lib/motion";
   import CurseForgeKey from "./CurseForgeKey.svelte";
   import Pager from "./Pager.svelte";
   import Search from "./Search.svelte";
   import Segments from "./Segments.svelte";
-  import Skeleton from "./Skeleton.svelte";
+  import Loading from "./Loading.svelte";
 
   // Searches one of the sites. path is the search address without its query.
   let { path, label, actions }: { path: string; label: string; actions: Snippet<[Project]> } = $props();
@@ -135,7 +134,7 @@
     {#if list?.length === 0}<p class="soft">{t("addon.no_results")}</p>{/if}
     {#if list?.length}
       <p class="small soft num" tabindex="-1" bind:this={top}>{t("pager.range", { from: count((page - 1) * SIZE + 1), to: count((page - 1) * SIZE + list.length), total: count(total) })}</p>
-      <ul class={["rows", { old: busy }]} in:reveal>
+      <ul class={["rows", { old: busy }]}>
         {#each list as p (p.provider + p.id)}
           <li>
             <div class="what">
@@ -152,7 +151,7 @@
       </ul>
       {#if total > SIZE}<Pager {page} count={Math.ceil(total / SIZE)} disabled={busy} onchange={load} />{/if}
     {/if}
-    {#if busy && !list}<Skeleton rows={6} />{/if}
+    {#if busy && !list}<Loading />{/if}
     {#if provider === "curseforge" && session.user?.admin}<button type="button" class="link small" onclick={() => (editKey = true)}>{t("cf.change")}</button>{/if}
   {/if}
 </div>

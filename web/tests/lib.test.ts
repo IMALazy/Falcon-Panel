@@ -5,7 +5,7 @@ import { diff, type Row } from "../src/lib/diff.ts";
 import { recent, SPAN } from "../src/lib/events.ts";
 import { matches } from "../src/lib/filter.ts";
 import { look, pack } from "../src/lib/look.ts";
-import { found, level, passes, pieces, step } from "../src/lib/logs.ts";
+import { entries, found, kind, level, parts, passes, pieces, step } from "../src/lib/logs.ts";
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
 import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
@@ -20,6 +20,46 @@ test("log levels", () => {
   assert.ok(passes(line("[a/ERROR]"), "warn"));
   assert.ok(!passes(line("[a/WARN]"), "error"));
   assert.ok(!passes(line("starting", "sys"), "warn"));
+});
+
+test("a log line is taken apart", () => {
+  assert.deepEqual(parts("[12:00:00] [Server thread/INFO]: [Lithium] hi"), { time: "[12:00:00]", thread: "Server thread/", tag: "INFO]:", text: "[Lithium] hi" });
+  assert.deepEqual(parts("[27Dec2026 12:00:00.123] [main/WARN] [mixin/]: hm"), { time: "[27Dec2026 12:00:00.123]", thread: "main/", tag: "WARN] [mixin/]:", text: "hm" });
+  assert.deepEqual(parts("[12:00:00 INFO]: [Essentials] hi"), { time: "[12:00:00 INFO]:", thread: "", tag: "", text: "[Essentials] hi" });
+  assert.deepEqual(parts("[2026-12-27 12:00:00:123 INFO] [Scripting] hi"), { time: "[2026-12-27 12:00:00:123 INFO]", thread: "", tag: "", text: "[Scripting] hi" });
+  assert.equal(parts("Starting net.fabricmc.loader"), null);
+});
+
+test("chat, players and commands", () => {
+  const of = (s: string) => kind(line("[12:00:00] [Server thread/INFO]: " + s));
+  assert.equal(of("<Budi> I left the game"), "chat");
+  assert.equal(of("[Not Secure] <Budi> hi"), "chat");
+  assert.equal(of("[Not Secure] [Server] hi"), "chat");
+  assert.equal(of("Budi joined the game"), "players");
+  assert.equal(of("Budi lost connection: Timed out"), "players");
+  assert.equal(of("[Budi: Set the time to 0]"), "commands");
+  assert.equal(of("[Lithium] Loaded: 3"), "");
+  assert.equal(kind(line("[12:00:00 INFO]: Budi issued server command: /tp")), "commands");
+  assert.equal(kind(line("[2026-12-27 12:00:00:1 INFO] Player connected: Budi, xuid: 1")), "players");
+  assert.equal(kind(line("time set day", "cmd")), "commands");
+});
+
+test("stack traces fold and repeats are counted", () => {
+  let n = 0;
+  const all = (...s: string[]) => entries(s.map((x) => ({ n: ++n, t: 0, s: x })));
+  const error = (at: string) => [`[12:00:0${at}] [main/ERROR]: Broken`, "java.lang.RuntimeException: a", "\tat a.B.c(B.java:1)", "\tat a.B.d(B.java:2)", "Caused by: java.io.IOException: b", "\t... 2 more"];
+  const [e, next] = all(...error("1"), ...error("2"), "[12:00:03] [main/INFO]: on");
+  assert.equal(e.times, 2);
+  assert.equal(e.n, 1);
+  assert.equal(e.line.n, 7);
+  assert.equal(e.more[0].s, "java.lang.RuntimeException: a");
+  assert.equal(e.rest.length, 4);
+  assert.equal(e.cause?.s, "Caused by: java.io.IOException: b");
+  assert.equal(next.line.s, "[12:00:03] [main/INFO]: on");
+  assert.equal(all("[12:00:01 INFO]: a", "[12:00:02 INFO]: a", "[12:00:03 WARN]: a").length, 2);
+  assert.equal(all(" | |", " | |").length, 2); // a drawing
+  assert.equal(all("[12:00:01] [main/ERROR]: x", "Caused by: y").length, 1);
+  assert.equal(entries([line("stop", "cmd"), line("stop", "cmd")]).length, 2);
 });
 
 test("search is plain text and ignores case", () => {

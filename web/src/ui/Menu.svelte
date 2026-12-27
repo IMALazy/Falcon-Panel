@@ -3,6 +3,9 @@
   import { drop } from "../lib/motion";
 
   let el = $state.raw<HTMLElement>();
+  // Only someone on the keyboard needs a first item to start from. For anyone
+  // else it would look like a choice already made.
+  let keyed = false;
 
   const place = ({ at, from }: Open) => (node: HTMLElement) => {
     node.showPopover();
@@ -15,7 +18,7 @@
     const over = box.y + height > innerHeight - 8;
     node.style.top = Math.max(8, over ? up : box.y) + "px";
     if (over) node.style.setProperty("--from", "6px");
-    node.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+    ((keyed && node.querySelector<HTMLElement>("[role=menuitem]")) || node).focus({ preventScroll: true });
   };
 
   function close(back = false) {
@@ -32,7 +35,7 @@
   function keys(e: KeyboardEvent) {
     const all = [...el!.querySelectorAll<HTMLElement>("[role=menuitem]")];
     const i = all.indexOf(document.activeElement as HTMLElement);
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+    const to = { ArrowDown: i + 1, ArrowUp: Math.max(i, 0) - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
     if (to !== undefined) all[to % all.length].focus();
     else if (e.key === "Escape") close(true);
     else if (e.key === "Tab") return close(true);
@@ -41,7 +44,14 @@
     e.stopPropagation();
   }
 
+  // The pointer and the arrows move one and the same mark.
+  function point(e: PointerEvent) {
+    const item = (e.target as Element).closest<HTMLElement>("[role=menuitem]");
+    if (e.pointerType !== "touch" && item !== document.activeElement) (item ?? el)?.focus({ preventScroll: true });
+  }
+
   function outside(e: Event) {
+    keyed = false;
     const to = e.target as Node;
     if (menu.now && !el?.contains(to) && !menu.now.from?.contains(to)) close();
   }
@@ -54,11 +64,11 @@
   }
 </script>
 
-<svelte:window onpointerdowncapture={outside} onresize={() => close()} onhashchange={() => close()} onscrollcapture={scrolled} />
+<svelte:window onkeydowncapture={() => (keyed = true)} onpointerdowncapture={outside} onresize={() => close()} onhashchange={() => close()} onscrollcapture={scrolled} />
 
 <!-- Keyed, so a menu can leave while the next one opens. -->
 {#each menu.now ? [menu.now] : [] as now (now)}
-  <div bind:this={el} role="menu" tabindex="-1" popover="manual" aria-label={now.label} {@attach place(now)} transition:drop onkeydown={keys} oncontextmenu={(e) => e.preventDefault()}>
+  <div bind:this={el} role="menu" tabindex="-1" popover="manual" aria-label={now.label} {@attach place(now)} transition:drop onkeydown={keys} onpointermove={point} onpointerleave={(e) => e.pointerType !== "touch" && now === menu.now && el?.focus({ preventScroll: true })} oncontextmenu={(e) => e.preventDefault()}>
     {#each now.items as item (item.label)}
       {#if item.href}
         <a role="menuitem" tabindex="-1" href={item.href} download={item.download ? "" : undefined} onclick={() => close(true)}>{item.label}</a>
@@ -101,8 +111,11 @@
     text-decoration: none;
     cursor: pointer;
   }
-  a:hover,
-  button:hover,
+  div:focus {
+    outline: 0;
+  }
+  a:active,
+  button:active,
   a:focus,
   button:focus {
     outline: 0;
@@ -112,7 +125,7 @@
   .danger {
     color: var(--bad);
   }
-  .danger:hover,
+  .danger:active,
   .danger:focus {
     background: var(--bad);
     color: var(--bg);

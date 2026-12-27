@@ -20,9 +20,12 @@
   let at = $state(0);
   const chosen = $derived(options.find((o) => o.value === value));
 
-  function show() {
+  // Without a choice nothing is marked, except for someone on the keyboard, who
+  // needs a place to start from.
+  function show(keyed = false) {
     if (disabled || !options.length) return;
-    at = Math.max(0, options.findIndex((o) => o.value === value));
+    at = options.findIndex((o) => o.value === value);
+    if (at < 0 && keyed) go(0, 1);
     open = true;
     button.focus({ preventScroll: true }); // Safari does not do this on a click
   }
@@ -58,7 +61,7 @@
     const letter = e.key.length === 1 && (e.key !== " " || typed !== "");
     if (!open) {
       if (!letter && !["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) return;
-      show();
+      show(true);
       if (letter) type(e.key);
     } else if (letter) type(e.key);
     else if (e.key === "ArrowDown") go(at + 1, 1);
@@ -114,7 +117,7 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-controls="{uid}-list"
-    aria-activedescendant={open ? `${uid}-${at}` : undefined}
+    aria-activedescendant={open && at >= 0 ? `${uid}-${at}` : undefined}
     {disabled}
     onclick={() => (open ? (open = false) : show())}
     onkeydown={keys}
