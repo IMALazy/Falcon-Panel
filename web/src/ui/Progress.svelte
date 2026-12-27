@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Progress } from "../lib/api";
   import { bytes, t } from "../lib/i18n.svelte";
-  let { value, label: own }: { value: Pick<Progress, "done" | "total"> & { step?: Progress["step"] }; label?: string } = $props();
+  // plain is only the bar, where the words stand next to it.
+  let { value, label: own, plain = false }: { value: Pick<Progress, "done" | "total"> & { step?: Progress["step"] }; label?: string; plain?: boolean } = $props();
   const label = $derived(own ?? (value.step ? t(`progress.${value.step}`) : ""));
   const share = $derived(value.total ? Math.min(100, (value.done / value.total) * 100) : null);
   // The next step starts at nothing again. The bar jumps there: draining would
@@ -18,7 +19,7 @@
   <div class={["bar", { unknown: share === null }]} role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={share === null ? undefined : Math.round(share)}>
     <span class={{ jump }} style:transform={share === null ? undefined : `translateX(${share - 100}%)`}></span>
   </div>
-  <p class="small num">{label} {value.total ? `${bytes(value.done)} / ${bytes(value.total)}` : ""}</p>
+  {#if !plain}<p class="small num">{label} {value.total ? `${bytes(value.done)} / ${bytes(value.total)}` : ""}</p>{/if}
 </div>
 
 <style>

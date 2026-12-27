@@ -7,6 +7,7 @@ import { matches } from "../src/lib/filter.ts";
 import { look, pack } from "../src/lib/look.ts";
 import { found, level, passes, pieces, step } from "../src/lib/logs.ts";
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
+import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
 
 const line = (s: string, k?: "sys" | "cmd", t = 0) => ({ n: 1, t, s, k });
@@ -196,4 +197,18 @@ test("players are those who joined and did not leave", () => {
   assert.deepEqual(online([at + "Steve joined the game", at + "Alex joined the game", at + "Steve left the game", at + "<Alex> Bob joined the game"]), ["Alex"]);
   assert.deepEqual(known("targets", ["Alex"]), ["Alex", "@a", "@p", "@r"]);
   assert.deepEqual(known("item", ["Alex"]), []);
+});
+
+test("files are ordered with folders first", () => {
+  const e = (name: string, size: number, mtime: number, dir = false): Entry => ({ name, size, mtime, dir });
+  const list = [e("b10.log", 5, 3), e("world", 0, 1, true), e("b9.log", 5, 9), e("mods", 0, 2, true), e("a.log", 7, 1)];
+  const names = (text: string) => sorted(list, fromText(text)).map((x) => x.name);
+  assert.deepEqual(names("name"), ["mods", "world", "a.log", "b9.log", "b10.log"]);
+  assert.deepEqual(names("name-down"), ["world", "mods", "b10.log", "b9.log", "a.log"]);
+  assert.deepEqual(names("size-down"), ["mods", "world", "a.log", "b9.log", "b10.log"]);
+  assert.deepEqual(names("mtime-down"), ["mods", "world", "b9.log", "b10.log", "a.log"]);
+  assert.equal(list[0].name, "b10.log", "the list itself is left alone");
+  assert.deepEqual(fromText("nonsense"), { by: "name", down: false });
+  assert.equal(asText(turn(fromText("name"), "size")), "size-down");
+  assert.equal(asText(turn(fromText("size-down"), "size")), "size");
 });
