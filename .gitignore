@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/falcon-data/
+/.remember/
+/.claude/
+node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+*.exe
+*.test
