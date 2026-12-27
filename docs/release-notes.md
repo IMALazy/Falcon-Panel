@@ -13,8 +13,8 @@ curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/inst
 - Sub-user dengan izin per server, dan beberapa mesin dari satu panel
 - HTTPS otomatis dengan domain sendiri
 
-**Belum diuji pada perangkat nyata:** Linux ARM64, uninstall di Windows, dan HTTPS dengan domain sungguhan. Laporkan masalah lewat Issues.
+**Belum diuji pada perangkat nyata:** Linux ARM64 dan HTTPS dengan domain sungguhan. Laporkan masalah lewat Issues.
 
 ---
 
-First release of Falcon Panel, a light Minecraft server panel for Windows and Linux. See [README.en.md](https://github.com/IMALazy/Falcon-Panel/blob/main/README.en.md). Not yet tested on real hardware: Linux ARM64, uninstalling on Windows, and HTTPS with a real domain.
+First release of Falcon Panel, a light Minecraft server panel for Windows and Linux. See [README.en.md](https://github.com/IMALazy/Falcon-Panel/blob/main/README.en.md). Not yet tested on real hardware: Linux ARM64 and HTTPS with a real domain.

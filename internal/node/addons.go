@@ -1,12 +1,14 @@
 package node
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -112,6 +114,10 @@ func (i *instance) listAddons(folder string) ([]Addon, error) {
 		}
 	}
 	i.hashes = kept
+	// Linux returns a folder in no particular order.
+	slices.SortFunc(out, func(a, b Addon) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.Name, b.Name))
+	})
 	return out, nil
 }
 
