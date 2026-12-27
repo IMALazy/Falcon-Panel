@@ -9,7 +9,7 @@
   import Memory from "../ui/Memory.svelte";
   import VersionPicker from "../ui/VersionPicker.svelte";
 
-  let { server, status, onchange }: { server: Server; status: Status | null; onchange: (s: Server) => void } = $props();
+  let { server, status, onchange, onclose }: { server: Server; status: Status | null; onchange: (s: Server) => void; onclose: () => void } = $props();
 
   // Edits start from the saved values and stay put while the page updates.
   const first = untrack(() => server);
@@ -49,6 +49,7 @@
       await api("POST", `/servers/${server.id}/install`, { kind, version });
       onchange({ ...server, kind, version });
       notify(t("settings.install_started"));
+      onclose(); // the page behind shows how far it is
     } catch (e) {
       notify(explain(e), true);
     }
@@ -66,7 +67,7 @@
   }
 </script>
 
-<div class="narrow stack">
+<div class="stack">
   <form onsubmit={save}>
     <h2>{t("settings.general")}</h2>
     <div class="field">
@@ -106,7 +107,7 @@
     {/if}
   </section>
 
-  {#if server.perms.includes("addons") && server.kind !== "bedrock"}<PackSection {server} {status} {idle} />{/if}
+  {#if server.perms.includes("addons") && server.kind !== "bedrock"}<PackSection {server} {status} {idle} {onclose} />{/if}
 
   {#if session.user?.admin}
     <section class="stack">

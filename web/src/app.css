@@ -54,6 +54,34 @@
 ::after {
   box-sizing: border-box;
 }
+/* The room for the scrollbar is always there, so pages do not jump sideways. */
+html {
+  scrollbar-gutter: stable;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: var(--field) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--ink);
+}
+::-webkit-scrollbar-corner {
+  background: none;
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--field) transparent;
+    scrollbar-width: thin;
+  }
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -144,6 +172,33 @@ code,
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* A button that is only a picture. */
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.icon:hover:not(:disabled) {
+  background: var(--raised);
+}
+.icon.framed {
+  border: 2px solid var(--ink);
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .field {

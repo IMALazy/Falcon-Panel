@@ -65,50 +65,47 @@
   }
 </script>
 
-<div class="page">
-  <form class="narrow" onsubmit={submit}>
-    <h1>{t("new.title")}</h1>
-    <fieldset>
-      <legend class="label">{t("new.start")}</legend>
-      <label class="check"><input type="radio" name="from" value="empty" bind:group={from} /> <span>{t("new.empty")}<br /><span class="soft small">{t("new.empty_about")}</span></span></label>
-      <label class="check"><input type="radio" name="from" value="pack" bind:group={from} onchange={suggest} /> <span>{t("new.pack")}<br /><span class="soft small">{t("new.pack_about")}</span></span></label>
-    </fieldset>
-    {#if from === "pack"}
-      <PackPicker bind:project bind:file />
-    {:else}
-      <VersionPicker bind:kind bind:version />
-    {/if}
+<form onsubmit={submit}>
+  <fieldset>
+    <legend class="label">{t("new.start")}</legend>
+    <label class="check"><input type="radio" name="from" value="empty" bind:group={from} /> <span>{t("new.empty")}<br /><span class="soft small">{t("new.empty_about")}</span></span></label>
+    <label class="check"><input type="radio" name="from" value="pack" bind:group={from} onchange={suggest} /> <span>{t("new.pack")}<br /><span class="soft small">{t("new.pack_about")}</span></span></label>
+  </fieldset>
+  {#if from === "pack"}
+    <PackPicker bind:project bind:file />
+  {:else}
+    <VersionPicker bind:kind bind:version />
+  {/if}
+  <div class="field">
+    <label for="name">{t("new.name")}</label>
+    <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" aria-describedby="name-hint" />
+    <p class="hint" id="name-hint">{t("new.name_hint")}</p>
+  </div>
+  {#if machines.length > 1}
     <div class="field">
-      <label for="name">{t("new.name")}</label>
-      <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" aria-describedby="name-hint" />
-      <p class="hint" id="name-hint">{t("new.name_hint")}</p>
+      <label for="machine">{t("new.machine")}</label>
+      <select id="machine" bind:value={machine}>
+        {#each machines as m (m.id)}<option value={m.id} disabled={!m.online}>{m.online ? m.name : t("new.machine_off", { name: m.name })}</option>{/each}
+      </select>
     </div>
-    {#if machines.length > 1}
-      <div class="field">
-        <label for="machine">{t("new.machine")}</label>
-        <select id="machine" bind:value={machine}>
-          {#each machines as m (m.id)}<option value={m.id} disabled={!m.online}>{m.online ? m.name : t("new.machine_off", { name: m.name })}</option>{/each}
-        </select>
-      </div>
-    {/if}
-    {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
-    {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
-    <details>
-      <summary>{t("new.advanced")}</summary>
-      <div class="field">
-        <label for="port">{t("new.port")}</label>
-        <input id="port" type="number" min="1024" max="65535" bind:value={port} aria-describedby="port-hint" />
-        <p class="hint" id="port-hint">{t("new.port_hint")}</p>
-      </div>
-    </details>
-    <label class="check">
-      <input type="checkbox" bind:checked={eula} required />
-      <span>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</span>
-    </label>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
-  </form>
-</div>
+  {/if}
+  {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
+  {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
+  <details>
+    <summary>{t("new.advanced")}</summary>
+    <div class="field">
+      <label for="port">{t("new.port")}</label>
+      <input id="port" type="number" min="1024" max="65535" bind:value={port} aria-describedby="port-hint" />
+      <p class="hint" id="port-hint">{t("new.port_hint")}</p>
+    </div>
+  </details>
+  <label class="check">
+    <input type="checkbox" bind:checked={eula} required />
+    <span>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</span>
+  </label>
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
+</form>
 
 <style>
   fieldset {

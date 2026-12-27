@@ -28,11 +28,12 @@ export function go(path: string) {
 
 export const session = $state<{ user: User | null; setup: boolean; sftp: number }>({ user: null, setup: false, sftp: 0 });
 
-export const toast = $state({ text: "", bad: false });
+export const toast = $state({ text: "", bad: false, n: 0 });
 let timer = 0;
 export function notify(text: string, bad = false) {
   toast.text = text;
   toast.bad = bad;
+  toast.n++;
   clearTimeout(timer);
   timer = window.setTimeout(() => (toast.text = ""), bad ? 8000 : 3500);
 }

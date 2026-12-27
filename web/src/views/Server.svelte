@@ -4,10 +4,11 @@
   import { copy, notify } from "../lib/app.svelte";
   import { bytes, duration, gb, has, t, type Key } from "../lib/i18n.svelte";
   import { Live } from "../lib/live.svelte";
-  import { ask } from "../lib/ask.svelte";
   import Console from "../ui/Console.svelte";
   import Graph from "../ui/Graph.svelte";
-  import { power, tone } from "../ui/power";
+  import Icon from "../ui/Icon.svelte";
+  import Popup from "../ui/Popup.svelte";
+  import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Access from "./Access.svelte";
   import Addons from "./Addons.svelte";
@@ -23,6 +24,7 @@
   let error = $state("");
   let live = $state.raw<Live | null>(null);
   let now = $state(Date.now());
+  let settings = $state(false);
 
   onMount(() => {
     let gone = false;
@@ -56,17 +58,12 @@
         ["schedules", can("schedules")],
         ["databases", can("databases")],
         ["access", can("admin")],
-        ["settings", can("settings")],
       ] as const
     )
       .filter(([, ok]) => ok)
       .map(([name]) => name),
   );
   const tab = $derived(tabs.find((x) => x === wanted) ?? "console");
-
-  async function kill() {
-    if (server && (await ask({ title: t("power.kill_title", { name: server.name }), body: t("power.kill_body"), action: t("power.kill"), danger: true })) !== null) power(id, "kill");
-  }
 
   async function cancelBackup() {
     await api("POST", `/servers/${id}/backups/cancel`).catch((e) => notify(explain(e), true));
@@ -90,25 +87,18 @@
   {#if error}
     <p class="error" role="alert">{error}</p>
   {:else if server}
-    <div class="head" data-tone={tone(status?.state)}>
+    <div class="head">
       <div class="title">
         <h1>{server.name}</h1>
-        <p class="state" role="status">
-          <span class="chip">{t(status ? `state.${status.state}` : "state.unreachable")}</span>
-          {#if live && !live.connected}<span class="soft">{t("app.lost")}</span>{/if}
-        </p>
+        {#if live && !live.connected}<p class="soft" role="status">{t("app.lost")}</p>{/if}
       </div>
-      <div class="power">
-        {#if !can("power")}{:else if status?.state === "offline" || status?.state === "crashed"}
-          <button class="button main" onclick={() => power(id, "start")}>{t("power.start")}</button>
-        {:else if status?.state === "running" || status?.state === "starting"}
-          {#if running}<button class="button" onclick={() => power(id, "restart")}>{t("power.restart")}</button>{/if}
-          <button class="button main" onclick={() => power(id, "stop")}>{t("power.stop")}</button>
+      <div class="own">
+        {#if can("settings")}
+          <button class="icon framed" aria-label={t("tab.settings")} title={t("tab.settings")} aria-haspopup="dialog" onclick={() => (settings = true)}><Icon name="gear" /></button>
         {/if}
-        {#if can("power") && (status?.state === "stopping" || status?.state === "starting")}
-          <button class="button danger" onclick={kill}>{t("power.kill")}</button>
-        {/if}
+        <PowerButton {id} name={server.name} {status} allowed={can("power")} />
       </div>
+      <p class="unseen" role="status">{t(status ? `state.${status.state}` : "state.unreachable")}</p>
     </div>
 
     {#if status?.progress}
@@ -154,8 +144,6 @@
       <Databases {server} />
     {:else if tab === "access"}
       <Access {server} />
-    {:else if tab === "settings"}
-      <ServerSettings {server} {status} onchange={(s) => (server = s)} />
     {:else if live}
       <div class="split">
         {#if can("console_view")}
@@ -194,6 +182,11 @@
         </aside>
       </div>
     {/if}
+    {#if settings}
+      <Popup wide title={t("settings.of", { name: server.name })} onclose={() => (settings = false)}>
+        <ServerSettings {server} {status} onchange={(s) => (server = s)} onclose={() => (settings = false)} />
+      </Popup>
+    {/if}
   {:else}
     <p role="status">{t("app.loading")}</p>
   {/if}
@@ -201,44 +194,20 @@
 
 <style>
   .head {
-    --tone: var(--off-fill);
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem 2rem;
   }
-  .head[data-tone="run"] {
-    --tone: var(--run-fill);
-  }
-  .head[data-tone="busy"] {
-    --tone: var(--busy-fill);
-  }
-  .head[data-tone="bad"] {
-    --tone: #ff8a82;
-  }
   .title {
     display: grid;
     gap: 0.5rem;
     min-width: 0;
   }
-  .state {
+  .own {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-  }
-  .chip {
-    padding: 0.2rem 1.8rem 0.2rem 0.8rem;
-    background: var(--tone);
-    color: #000;
-    font-weight: 700;
-    clip-path: var(--cut);
-    transition: background 0.3s;
-  }
-  .power {
-    display: flex;
-    flex-wrap: wrap;
     gap: 0.6rem;
   }
   .notice {

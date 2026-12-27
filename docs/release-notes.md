@@ -1,20 +1,19 @@
-Rilis pertama Falcon Panel: panel server Minecraft yang ringan untuk Windows dan Linux.
+**Yang baru**
 
-**Windows:** unduh `falcon-windows-amd64.exe`, klik dua kali, lalu setujui izin administrator. Programnya belum ditandatangani, jadi SmartScreen mungkin memperingatkan.
+- Tombol server menampilkan kondisinya. Klik untuk menyalakan, restart, menghentikan, atau memaksa mati; paksa mati selalu bertanya dulu.
+- Pengaturan server, akun, dan pembuatan server terbuka sebagai popup.
+- File: klik kanan atau tombol titik tiga untuk melihat aksi. Bisa mengekstrak zip, tar.gz, dan tar.xz.
+- Halaman tidak lagi bergeser saat berpindah tab.
+- Installer punya menu: pasang, perbarui, gabung ke panel lain, atau hapus.
 
-**Linux (systemd):**
+**Memperbarui:** jalankan installer versi ini dan pilih **Perbarui**. Dunia dan akun tetap ada.
+
+Windows: unduh `falcon-windows-amd64.exe` dan klik dua kali. Linux:
+
 ```
 curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
 ```
 
-- Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock
-- Mod, plugin, dan modpack dari Modrinth dan CurseForge
-- Konsol, file manager, backup, jadwal, SFTP, database MySQL
-- Sub-user dengan izin per server, dan beberapa mesin dari satu panel
-- HTTPS otomatis dengan domain sendiri
-
-**Belum diuji pada perangkat nyata:** Linux ARM64 dan HTTPS dengan domain sungguhan. Laporkan masalah lewat Issues.
-
 ---
 
-First release of Falcon Panel, a light Minecraft server panel for Windows and Linux. See [README.en.md](https://github.com/IMALazy/Falcon-Panel/blob/main/README.en.md). Not yet tested on real hardware: Linux ARM64 and HTTPS with a real domain.
+**New:** the server button shows its state and opens start, restart, stop and kill. Settings, account and new server are popups. Right-click files for actions, and unpack zip, tar.gz and tar.xz. Pages no longer shift sideways. The installer has a menu to install, update, join or remove.

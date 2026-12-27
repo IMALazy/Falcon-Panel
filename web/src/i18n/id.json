@@ -51,6 +51,7 @@
   "power.kill": "Paksa mati",
   "power.kill_title": "Paksa mati {name}?",
   "power.kill_body": "Server langsung dimatikan tanpa menyimpan. Perubahan dunia beberapa menit terakhir bisa hilang. Pakai ini hanya jika server tidak mau berhenti.",
+  "power.menu": "{name}: {state}. Buka pilihan",
 
   "list.create": "Buat server",
   "list.empty": "Belum ada server",
@@ -208,6 +209,7 @@
   "settings.delete_title": "Hapus {name} selamanya?",
   "settings.delete_confirm": "Ketik {name} untuk melanjutkan",
   "settings.deleted": "Server dihapus",
+  "settings.of": "Pengaturan {name}",
 
   "account.title": "Akun",
   "account.password": "Ganti password",
@@ -221,6 +223,7 @@
   "account.theme_auto": "Ikuti perangkat",
   "account.theme_light": "Terang",
   "account.theme_dark": "Gelap",
+  "account.who": "Masuk sebagai",
 
   "err.network": "Tidak bisa menghubungi Falcon. Periksa koneksi Anda.",
   "err.internal": "Falcon mengalami masalah. Detailnya ada di log Falcon.",
@@ -255,7 +258,7 @@
   "err.file_exists": "Nama ini sudah dipakai di folder tersebut.",
   "err.file_changed": "File sudah berubah di server.",
   "err.disk_full": "Ruang disk mesin ini tidak cukup.",
-  "err.bad_archive": "File ini rusak, atau bukan zip maupun tar.gz.",
+  "err.bad_archive": "File ini rusak, atau bukan zip, tar.gz, maupun tar.xz.",
   "err.upload_interrupted": "Unggahan terputus. Coba lagi.",
   "err.backup_running": "Tunggu sampai backup selesai, atau batalkan backup-nya.",
   "err.backup_not_found": "Backup ini sudah tidak ada.",
@@ -341,6 +344,11 @@
   "files.save_anyway": "Timpa",
   "files.not_text": "File ini bukan teks atau terlalu besar untuk diedit di sini. Unduh untuk membukanya.",
   "files.running_hint": "Perubahan pengaturan biasanya berlaku setelah server di-restart.",
+  "files.open": "Buka",
+  "files.actions": "Aksi untuk {name}",
+  "files.unzip_title": "Ekstrak {name} sekarang?",
+  "files.unzip_body": "Isinya akan muncul di folder ini. File dengan nama yang sama akan diganti.",
+  "files.unzip_later": "Biarkan saja",
 
   "backups.create": "Buat backup",
   "backups.lead": "Backup berisi seluruh folder server: dunia, plugin, dan pengaturan. Server boleh tetap berjalan.",

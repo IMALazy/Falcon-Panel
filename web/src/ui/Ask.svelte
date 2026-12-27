@@ -40,7 +40,7 @@
       {/if}
       <div class="row">
         <button class={["button", q.danger ? "danger" : "main"]} disabled={q.mustType !== undefined && text.trim() !== q.mustType}>{q.action}</button>
-        <button class="button" type="button" onclick={() => dialog.done(null)}>{t("app.cancel")}</button>
+        <button class="button" type="button" onclick={() => dialog.done(null)}>{q.cancel ?? t("app.cancel")}</button>
       </div>
     </form>
   </dialog>

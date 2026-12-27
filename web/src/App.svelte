@@ -5,11 +5,13 @@
   import { t } from "./lib/i18n.svelte";
   import Ask from "./ui/Ask.svelte";
   import Falcon from "./ui/Falcon.svelte";
+  import Icon from "./ui/Icon.svelte";
+  import Menu from "./ui/Menu.svelte";
+  import Popup from "./ui/Popup.svelte";
   import Account from "./views/Account.svelte";
   import Activity from "./views/Activity.svelte";
   import Login from "./views/Login.svelte";
   import Machines from "./views/Machines.svelte";
-  import NewServer from "./views/NewServer.svelte";
   import Server from "./views/Server.svelte";
   import Servers from "./views/Servers.svelte";
   import Setup from "./views/Setup.svelte";
@@ -17,6 +19,7 @@
 
   let ready = $state(false);
   let failed = $state("");
+  let account = $state(false);
   const parts = $derived(route.path.split("?")[0].split("/").filter(Boolean));
 
   whenSignedOut(() => (session.user = null));
@@ -35,6 +38,13 @@
     }
   }
   onMount(load);
+
+  let bar = $state.raw<HTMLElement>();
+  $effect(() => {
+    toast.n;
+    bar?.hidePopover();
+    if (toast.text) bar?.showPopover();
+  });
 
   async function logout() {
     try {
@@ -57,37 +67,38 @@
   <header>
     <a class="home" href="#/"><Falcon /> <span>Falcon</span></a>
     <nav>
-      <a href="#/" aria-current={!["account", "users", "activity", "machines"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
+      <a href="#/" aria-current={!["users", "activity", "machines"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
       {#if session.user.admin}
         <a href="#/machines" aria-current={parts[0] === "machines" ? "page" : undefined}>{t("app.machines")}</a>
         <a href="#/users" aria-current={parts[0] === "users" ? "page" : undefined}>{t("app.users")}</a>
         <a href="#/activity" aria-current={parts[0] === "activity" ? "page" : undefined}>{t("app.activity")}</a>
       {/if}
-      <a href="#/account" aria-current={parts[0] === "account" ? "page" : undefined}>{t("app.account")}</a>
-      <button class="link" onclick={logout}>{t("app.logout")}</button>
     </nav>
+    <div class="own">
+      <button class="icon" aria-label={t("app.account")} title={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
+      <button class="icon" aria-label={t("app.logout")} title={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
+    </div>
   </header>
   <main>
-    {#if parts[0] === "account"}
-      <Account />
-    {:else if parts[0] === "machines" && session.user.admin}
+    {#if parts[0] === "machines" && session.user.admin}
       <Machines />
     {:else if parts[0] === "users" && session.user.admin}
       <Users />
     {:else if parts[0] === "activity" && session.user.admin}
       <Activity />
-    {:else if parts[0] === "new"}
-      <NewServer />
     {:else if parts[0] === "server" && parts[1]}
       {#key parts[1]}<Server id={parts[1]} tab={parts[2] ?? ""} />{/key}
     {:else}
       <Servers />
     {/if}
   </main>
+  {#if account}<Popup title={t("account.title")} onclose={() => (account = false)}><Account /></Popup>{/if}
 {/if}
 
 <Ask />
-<div class="toast" role="status" aria-live="polite">
+<Menu />
+<!-- A popover, so that it shows above an open popup. -->
+<div class="toast" role="status" aria-live="polite" popover="manual" bind:this={bar}>
   {#if toast.text}<p class={{ bad: toast.bad }}>{toast.text}</p>{/if}
 </div>
 
@@ -115,9 +126,9 @@
     flex-wrap: wrap;
     gap: 0 1.4rem;
     align-items: center;
+    margin-left: auto;
   }
-  nav a,
-  nav button {
+  nav a {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
@@ -127,13 +138,30 @@
     font-weight: 700;
     background: linear-gradient(var(--ink) 0 0) bottom / 100% 3px no-repeat;
   }
+  .own {
+    display: flex;
+    margin-right: -0.6rem;
+  }
+  @media (max-width: 640px) {
+    nav {
+      order: 1;
+      flex-basis: 100%;
+      margin: 0;
+    }
+  }
   .toast {
     position: fixed;
     inset: auto 1rem 1rem;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: none;
+  }
+  .toast:popover-open {
     display: grid;
     justify-items: center;
-    pointer-events: none;
-    z-index: 5;
   }
   .toast p {
     max-width: 36rem;

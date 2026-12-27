@@ -51,6 +51,7 @@
   "power.kill": "Force stop",
   "power.kill_title": "Force stop {name}?",
   "power.kill_body": "The server ends at once without saving. The last few minutes of the world can be lost. Use this only if the server refuses to stop.",
+  "power.menu": "{name}: {state}. Open actions",
 
   "list.create": "Create server",
   "list.empty": "No servers yet",
@@ -208,6 +209,7 @@
   "settings.delete_title": "Delete {name} forever?",
   "settings.delete_confirm": "Type {name} to continue",
   "settings.deleted": "Server deleted",
+  "settings.of": "Settings of {name}",
 
   "account.title": "Account",
   "account.password": "Change password",
@@ -221,6 +223,7 @@
   "account.theme_auto": "Match device",
   "account.theme_light": "Light",
   "account.theme_dark": "Dark",
+  "account.who": "Signed in as",
 
   "err.network": "Cannot reach Falcon. Check your connection.",
   "err.internal": "Something went wrong in Falcon. The details are in Falcon's log.",
@@ -255,7 +258,7 @@
   "err.file_exists": "This name is already used in that folder.",
   "err.file_changed": "The file has changed on the server.",
   "err.disk_full": "This machine does not have enough disk space.",
-  "err.bad_archive": "This file is damaged, or is not a zip or tar.gz.",
+  "err.bad_archive": "This file is damaged, or is not a zip, tar.gz or tar.xz.",
   "err.upload_interrupted": "The upload was interrupted. Try again.",
   "err.backup_running": "Wait for the backup to finish, or cancel it.",
   "err.backup_not_found": "This backup no longer exists.",
@@ -341,6 +344,11 @@
   "files.save_anyway": "Replace it",
   "files.not_text": "This file is not text, or is too big to edit here. Download it to open it.",
   "files.running_hint": "Changed settings usually apply after a restart.",
+  "files.open": "Open",
+  "files.actions": "Actions for {name}",
+  "files.unzip_title": "Unpack {name} now?",
+  "files.unzip_body": "Its files will appear in this folder. Files with the same name are replaced.",
+  "files.unzip_later": "Leave it",
 
   "backups.create": "Make a backup",
   "backups.lead": "A backup holds the whole server folder: worlds, plugins and settings. The server can keep running.",

@@ -3,6 +3,7 @@ export interface Question {
   body?: string;
   links?: { label: string; href: string }[];
   action: string;
+  cancel?: string; // instead of "Cancel"
   danger?: boolean;
   // Asks for a line of text and returns it.
   input?: { label: string; value?: string; hint?: string; type?: "text" | "password"; optional?: boolean; minlength?: number };

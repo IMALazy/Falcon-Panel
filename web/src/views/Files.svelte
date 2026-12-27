@@ -3,7 +3,9 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { openMenu, toggleMenu, type Item } from "../lib/menu.svelte";
   import Editor from "../ui/Editor.svelte";
+  import Icon from "../ui/Icon.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
 
@@ -179,6 +181,7 @@
 
   async function uploadAll(files: Iterable<File>) {
     let n = 0;
+    let packed = "";
     for (const f of files) {
       upload = { name: f.name, done: 0, total: f.size };
       try {
@@ -189,6 +192,7 @@
         if (f.size > node.disk_free) throw new ApiError("disk_full");
         await send(f, exists ? { overwrite: "1" } : {});
         n++;
+        if (isArchive(f.name)) packed = f.name;
       } catch (e) {
         notify(`${f.name}: ${explain(e)}`, true);
         break;
@@ -196,7 +200,12 @@
     }
     upload = null;
     if (n) notify(t("files.uploaded", { n }));
-    await load(dir);
+    const here = dir;
+    await load(here);
+    // Most people upload an archive to unpack it.
+    if (n === 1 && packed && (await ask({ title: t("files.unzip_title", { name: packed }), body: t("files.unzip_body"), action: t("files.unzip"), cancel: t("files.unzip_later") })) !== null && dir === here) {
+      await change("unzip", { names: [packed] });
+    }
   }
 
   function drop(e: DragEvent) {
@@ -206,8 +215,43 @@
   }
 
   const one = $derived(picked.length === 1 ? list?.find((e) => e.name === picked[0]) : undefined);
-  const archive = $derived(!!one && !one.dir && /\.(zip|tar\.gz|tgz)$/i.test(one.name));
+  const isArchive = (name: string) => /\.(zip|tar\.gz|tgz|tar\.xz|txz)$/i.test(name);
   const href = (e: Entry) => `/api${base}/${e.dir ? "zip" : "file"}?${new URLSearchParams({ path: join(e.name) })}`;
+
+  // What can be done with the picked items; the buttons and the menu share it.
+  const actions = $derived.by(() => {
+    const all: Item[] = [];
+    if (one) all.push({ label: t("files.download"), href: href(one), download: true });
+    if (!canWrite || !picked.length) return all;
+    if (one && !one.dir && isArchive(one.name)) all.push({ label: t("files.unzip"), run: () => change("unzip", { names: picked }) });
+    if (one) all.push({ label: t("files.rename"), run: () => rename(one.name) });
+    all.push({ label: t("files.move"), run: move }, { label: t("files.zip"), run: zip }, { label: t("files.delete"), run: remove, danger: true });
+    return all;
+  });
+  const adding = $derived<Item[]>(
+    canWrite
+      ? [
+          { label: t("files.upload"), run: () => chooser?.click() },
+          { label: t("files.new_folder"), run: newFolder },
+          { label: t("files.new_file"), run: newFile },
+        ]
+      : [],
+  );
+
+  function pickFor(e: Entry): [string, Item[]] {
+    if (!picked.includes(e.name)) picked = [e.name];
+    const open: Item = { label: t("files.open"), href: "#" + (e.dir ? link(join(e.name)) : link(dir, e.name)) };
+    return [t("files.actions", { name: one?.name ?? t("files.selected", { n: picked.length }) }), one && !isArchive(one.name) ? [open, ...actions] : actions];
+  }
+
+  function rightClick(ev: MouseEvent, e: Entry | null) {
+    if (busy || upload) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const at = { x: ev.clientX, y: ev.clientY };
+    if (e) openMenu(...pickFor(e), (ev.currentTarget as HTMLElement).querySelector("a"), at);
+    else openMenu(t("tab.files"), adding, null, at);
+  }
 </script>
 
 <svelte:window
@@ -246,22 +290,16 @@
       if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false;
     }}
     ondrop={drop}
+    oncontextmenu={(e) => canWrite && !(e.target as HTMLElement).closest("input, button, .tools a") && rightClick(e, null)}
   >
     <div class="tools row">
       {#if picked.length}
         <strong class="num">{t("files.selected", { n: picked.length })}</strong>
-        {#if one}<a class="button small-button" href={href(one)} download>{t("files.download")}</a>{/if}
-        {#if canWrite}
-          {#if one}<button class="button small-button" disabled={busy} onclick={() => rename(one.name)}>{t("files.rename")}</button>{/if}
-          {#if archive}<button class="button small-button" disabled={busy} onclick={() => change("unzip", { names: picked })}>{t("files.unzip")}</button>{/if}
-          <button class="button small-button" disabled={busy} onclick={move}>{t("files.move")}</button>
-          <button class="button small-button" disabled={busy} onclick={zip}>{t("files.zip")}</button>
-          <button class="button small-button danger" disabled={busy} onclick={remove}>{t("files.delete")}</button>
-        {/if}
+        {#each actions as a (a.label)}
+          {#if a.href}<a class="button small-button" href={a.href} download>{a.label}</a>{:else}<button class={["button small-button", { danger: a.danger }]} disabled={busy} onclick={a.run}>{a.label}</button>{/if}
+        {/each}
       {:else if canWrite}
-        <button class="button main small-button" disabled={!!upload} onclick={() => chooser?.click()}>{t("files.upload")}</button>
-        <button class="button small-button" onclick={newFolder}>{t("files.new_folder")}</button>
-        <button class="button small-button" onclick={newFile}>{t("files.new_file")}</button>
+        {#each adding as a, i (a.label)}<button class={["button small-button", { main: i === 0 }]} disabled={!!upload} onclick={a.run}>{a.label}</button>{/each}
       {/if}
       {#if busy}<span role="status">{t("files.working")}</span>{/if}
     </div>
@@ -287,11 +325,12 @@
             <th>{t("files.name")}</th>
             <th class="size">{t("files.size")}</th>
             <th class="date">{t("files.modified")}</th>
+            <th class="more"></th>
           </tr>
         </thead>
         <tbody>
           {#each list as e (e.name)}
-            <tr class={{ on: picked.includes(e.name) }}>
+            <tr class={{ on: picked.includes(e.name) }} oncontextmenu={(ev) => rightClick(ev, e)}>
               <td><input type="checkbox" value={e.name} bind:group={picked} aria-label={t("files.select", { name: e.name })} /></td>
               <td class="name">
                 <svg viewBox="0 0 20 20" width="20" aria-hidden="true">
@@ -301,6 +340,7 @@
               </td>
               <td class="size num">{e.dir ? "" : bytes(e.size)}</td>
               <td class="date num">{when(e.mtime)}</td>
+              <td class="more"><button class="icon" aria-label={t("files.actions", { name: e.name })} title={t("files.actions", { name: e.name })} aria-haspopup="menu" disabled={busy} onclick={(ev) => { const b = ev.currentTarget; toggleMenu(...pickFor(e), b); }}><Icon name="more" /></button></td>
             </tr>
           {/each}
         </tbody>
@@ -412,8 +452,9 @@
     white-space: nowrap;
     color: var(--soft);
   }
-  .date {
-    padding-right: 0;
+  .more {
+    width: 40px;
+    padding: 0;
   }
   @media (max-width: 640px) {
     .date {

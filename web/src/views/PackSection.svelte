@@ -6,7 +6,7 @@
   import type { Project } from "../ui/Finder.svelte";
   import PackPicker from "../ui/PackPicker.svelte";
 
-  let { server, status, idle }: { server: Server; status: Status | null; idle: boolean } = $props();
+  let { server, status, idle, onclose }: { server: Server; status: Status | null; idle: boolean; onclose: () => void } = $props();
   let open = $state(false);
   let project = $state<Project | null>(null);
   let file = $state("");
@@ -25,6 +25,7 @@
         notify(t("pack.started"));
         open = false;
         project = null;
+        onclose();
       }
     } catch (e) {
       notify(explain(e), true);
