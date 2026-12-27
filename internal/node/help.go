@@ -39,7 +39,7 @@ var (
 	// What stands in front of a message: "[12:00:00] [Server thread/INFO]: ".
 	logHead = regexp.MustCompile(`^\[[^\]]*\](?: ?\[[^\]]*\])*:? `)
 	colours = regexp.MustCompile(`§.`)
-	answer  = regexp.MustCompile(`^(?:/\S|- /\S|-{3,}|Usage: |Description: |Aliases: |Alias for |Bukkit: |[^:]+: All commands for |Below is a list of |No help for |Unknown (?:or incomplete )?command|.*<--\[HERE\])`)
+	answer  = regexp.MustCompile(`^(?:/\S|- /\S|-{3,}|Usage: |Description: |Aliases: |Alias for |Bukkit: |[^:]+: All commands for |Below is a list of |No help for |Use /help |Tip: Use the <tab> key |Syntax error: Unexpected .* at "/help |Unknown (?:or incomplete )?command|.*<--\[HERE\])`)
 	page    = regexp.MustCompile(`page 1 of (\d+)`)
 	about   = regexp.MustCompile(`^/([^\s]+): (.+)$`)
 )

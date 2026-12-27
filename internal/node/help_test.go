@@ -68,3 +68,31 @@ func TestReadHelp(t *testing.T) {
 		}
 	}
 }
+
+// Lines that real servers wrote when they were asked for help.
+func TestHelpStaysOutOfTheConsole(t *testing.T) {
+	i := &instance{}
+	i.help.asking = true
+	for _, l := range []string{
+		"[19:40:25 INFO]: Use /help [n] to get page n of help.",
+		"[2026-12-27 19:42:53:809 INFO] §2--- Showing help page 1 of 4 (/help <page>) ---",
+		"/kick <name: target> <reason: message>",
+		"§2Tip: Use the <tab> key while typing a command to auto-complete the command or its arguments",
+		`[2026-12-27 19:41:23:340 ERROR] Syntax error: Unexpected "lp": at "/help >>lp<< user"`,
+		"[2026-12-27 19:42:56:751 ERROR] Unknown command: gamemode. Please check that the command exists and that you have permission to use it.",
+	} {
+		if !i.hear(l) {
+			t.Errorf("shown in the console: %s", l)
+		}
+	}
+	for _, l := range []string{
+		"[19:40:31 INFO]: [Not Secure] [Server] tes konsol",
+		"[19:40:31 INFO]: <Budi> Use /help if you are lost",
+		`[2026-12-27 19:41:23:340 ERROR] Syntax error: Unexpected "x": at "/time set >>x<<"`,
+		"[2026-12-27 19:43:00:062 INFO] Player connected: Budi, xuid: 1",
+	} {
+		if i.hear(l) {
+			t.Errorf("hidden from the console: %s", l)
+		}
+	}
+}
