@@ -6,12 +6,12 @@ import (
 	"bytes"
 	"crypto/md5"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"falcon-panel/internal/fetch"
 	"falcon-panel/internal/software"
@@ -27,6 +27,10 @@ func fakeBedrock() {
 	for in := bufio.NewScanner(os.Stdin); in.Scan(); {
 		fmt.Println("got " + in.Text())
 		switch in.Text() {
+		case "join":
+			fmt.Println("[2026-12-27 12:00:00:000 INFO] Player connected: budi, xuid: 1")
+		case "leave":
+			fmt.Println("[2026-12-27 12:00:00:000 INFO] Player disconnected: budi, xuid: 1, pfid: x")
 		case "save hold":
 			fmt.Println("Saving...")
 		case "save query":
@@ -54,7 +58,7 @@ func bedrockBuild(t *testing.T, w cdn, extra string) software.Build {
 	must(t, err)
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
-	for name, body := range map[string][]byte{bedrockProgram(): program, propsFile: []byte("server-name=Dedicated Server\nserver-port=19132\n"), "allowlist.json": []byte("[]"), "definitions/a.json": []byte(extra)} {
+	for name, body := range map[string][]byte{bedrockProgram(): program, propsFile: []byte("server-name=Dedicated Server\nserver-port=19132\nmax-players=10\nallow-list=true\n"), "allowlist.json": []byte("[]"), "definitions/a.json": []byte(extra)} {
 		f, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
 		must(t, err)
 		f.Write(body)
@@ -82,14 +86,22 @@ func TestBedrockServer(t *testing.T) {
 	if p := w.read(propsFile); !strings.Contains(p, `server-name=Rumah  \u00E9`) {
 		t.Fatal(p)
 	}
-	// Two ports each, so the neighbour is taken too.
-	if next, _ := m.SuggestPort(software.Bedrock, port); next < port+2 {
-		t.Fatalf("offered %d next to %d", next, port)
-	}
 	must(t, i.start())
 	waitFor(t, i, Running)
-	if p := w.read(propsFile); !strings.Contains(p, fmt.Sprintf("server-portv6=%d\n", port+1)) || !strings.Contains(p, "enable-lan-visibility=false") {
+	if p := w.read(propsFile); !strings.Contains(p, fmt.Sprintf("server-port=%d\n", port)) || !strings.Contains(p, "enable-lan-visibility=false") || !strings.Contains(p, "allow-list=false") {
 		t.Fatal(p)
+	}
+	must(t, i.command("join"))
+	must(t, i.command("join"))
+	must(t, i.command("leave"))
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		s := waitFor(t, i, Running)
+		if s.Players != nil && *s.Players == (Players{1, 10}) && strings.Contains(console(i), "got leave") {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("players: %+v", s.Players)
+		}
 	}
 	w.want(204, "", "POST", "/backups", `{"wait":true}`)
 	b := w.backups()[0].ID
@@ -109,24 +121,5 @@ func TestBedrockServer(t *testing.T) {
 	waitFor(t, i, Offline)
 	if got := w.read("worlds/Dunia, saya/db/1.ldb"); got != "lama" || w.read("worlds/Dunia, saya/db/2.ldb") != "" || w.read("worlds/Dunia, saya/level.dat") != "level" {
 		t.Fatalf("the backup is not the world as it was held: %q", got)
-	}
-}
-
-func TestPingBedrock(t *testing.T) {
-	t.Parallel()
-	c, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	must(t, err)
-	defer c.Close()
-	go func() {
-		b := make([]byte, 100)
-		n, from, err := c.ReadFrom(b)
-		if err != nil || n != 33 || string(b[9:25]) != raknetMagic {
-			return
-		}
-		text := "MCPE;Rumah;800;1.26.71;2;10;123;Bedrock level;Survival;1;"
-		c.WriteTo([]byte("\x1c"+strings.Repeat("\x00", 16)+raknetMagic+"\x00"+string(rune(len(text)))+text), from)
-	}()
-	if p, err := pingBedrock(c.LocalAddr().(*net.UDPAddr).Port); err != nil || p != (Players{2, 10}) {
-		t.Fatalf("%+v %v", p, err)
 	}
 }

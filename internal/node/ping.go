@@ -75,7 +75,7 @@ func ping(port int) (Players, error) {
 func portFree(kind string, port int) bool {
 	free := canListen
 	if kind == software.Bedrock {
-		free = canListenUDP
+		free = canListenBedrock
 	}
 	for try := range 5 {
 		if try > 0 {

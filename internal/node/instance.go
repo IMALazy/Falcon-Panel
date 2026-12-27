@@ -569,6 +569,10 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		return fail("files_missing", err)
 	}
 	err = setProps(root, props)
+	settings, perr := readProps(root)
+	if err == nil {
+		err = perr
+	}
 	root.Close()
 	if err != nil {
 		return fail("files_missing", err)
@@ -601,6 +605,9 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		if ready.MatchString(line) {
 			markReady()
 		}
+		if bedrock {
+			i.countPlayers(line)
+		}
 		i.waiting = slices.DeleteFunc(i.waiting, func(w *waiter) bool {
 			hit := w.hit(line)
 			if hit {
@@ -622,11 +629,15 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 	i.publish()
 	i.mu.Unlock()
 
-	ask := ping
+	ask := func() (Players, error) { return ping(spec.Port) }
 	if bedrock {
-		ask = pingBedrock
+		most, _ := strconv.Atoi(settings["max-players"])
+		i.mu.Lock()
+		i.players = &Players{Max: most}
+		i.mu.Unlock()
+		ask = nil
 	}
-	i.watch(p, func() (Players, error) { return ask(spec.Port) }, markReady)
+	i.watch(p, ask, markReady)
 
 	select {
 	case <-loaded:
@@ -670,6 +681,9 @@ func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady
 			i.feed.sample(s)
 			i.mu.Unlock()
 		case <-pings.C:
+			if ask == nil {
+				continue
+			}
 			pl, err := ask()
 			if err != nil {
 				continue

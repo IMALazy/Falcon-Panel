@@ -80,8 +80,9 @@ func (p *Panel) bootstrap(w http.ResponseWriter, r *http.Request, _ *request) er
 	out := struct {
 		Version string    `json:"version"`
 		Setup   bool      `json:"setup"`
+		SFTP    int       `json:"sftp_port"` // 0 when it is off
 		User    *userView `json:"user"`
-	}{Version: p.Version}
+	}{Version: p.Version, SFTP: p.SFTPPort}
 	if u, _, err := p.session(w, r); err == nil {
 		out.User = &userView{u.Username, u.Admin}
 	} else if n, err := p.Store.CountUsers(r.Context()); err != nil {
@@ -93,8 +94,10 @@ func (p *Panel) bootstrap(w http.ResponseWriter, r *http.Request, _ *request) er
 }
 
 // clientKey groups an IPv6 network as one address: a single home has billions.
-func clientKey(r *http.Request) string {
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+func clientKey(r *http.Request) string { return addressKey(r.RemoteAddr) }
+
+func addressKey(address string) string {
+	host, _, _ := net.SplitHostPort(address)
 	a, err := netip.ParseAddr(host)
 	if err != nil {
 		return host

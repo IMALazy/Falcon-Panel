@@ -34,7 +34,7 @@ var version = "dev" // set by the release build
 
 const usage = `Falcon Panel
 
-  falcon [serve] [--data DIR] [--listen ADDR]   run the panel
+  falcon [serve] [--data DIR] [--listen ADDR] [--sftp ADDR]   run the panel
   falcon node join CODE [--data DIR]            add this machine to a panel
   falcon node [--data DIR]                      run a machine that has joined
   falcon reset-password [--data DIR] USERNAME   give a user a new password
@@ -51,6 +51,7 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	data := fs.String("data", "falcon-data", "")
 	listen := fs.String("listen", ":8080", "")
+	sftpAddr := fs.String("sftp", ":2022", "")
 	// Flags may come before or after the other words.
 	var words []string
 	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
@@ -60,7 +61,7 @@ func main() {
 	var err error
 	switch cmd {
 	case "serve":
-		err = serve(*data, *listen)
+		err = serve(*data, *listen, *sftpAddr)
 	case "reset-password":
 		name := ""
 		if len(words) > 0 {
@@ -81,7 +82,7 @@ func main() {
 	}
 }
 
-func serve(dir, addr string) error {
+func serve(dir, addr, sftpAddr string) error {
 	// Falcon should leave the memory to Minecraft.
 	debug.SetGCPercent(50)
 	fetch.UserAgent = "falcon-panel/" + version
@@ -135,6 +136,20 @@ func serve(dir, addr string) error {
 
 	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert)})
 	p.AttachNode(panel.LocalNode, link)
+	if sftpAddr != "" && sftpAddr != "off" {
+		// The panel is useful without SFTP, so a taken port is no reason to stop.
+		key, err := panel.HostKey(dir)
+		if err != nil {
+			return err
+		}
+		if sl, err := net.Listen("tcp", sftpAddr); err != nil {
+			slog.Warn("SFTP is off", "err", err)
+		} else {
+			defer sl.Close()
+			p.SFTPPort = sl.Addr().(*net.TCPAddr).Port
+			go p.ServeSFTP(sl, key)
+		}
+	}
 	srv := &http.Server{Handler: p.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	failed := make(chan error, 1)
 	shared := tunnel.Listen(ln, cert, p.Admit)

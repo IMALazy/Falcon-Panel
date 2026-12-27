@@ -92,7 +92,9 @@ func (i *instance) installBedrock(ctx context.Context, b *software.Build, p fetc
 	i.mu.Lock()
 	name := i.rec.Spec.Name
 	i.mu.Unlock()
-	return setProps(root, map[string]string{"server-name": strings.ReplaceAll(name, ";", " ")})
+	// A new server starts with an empty allow list that is switched on, so
+	// nobody could join. Java servers start open, and so does this one.
+	return setProps(root, map[string]string{"server-name": strings.ReplaceAll(name, ";", " "), "allow-list": "false"})
 }
 
 func unpack(ctx context.Context, file, dir string, limit int64) error {
@@ -109,64 +111,50 @@ func unpack(ctx context.Context, file, dir string, limit int64) error {
 	return archive.Extract(f, root, archive.ExtractOptions{Context: ctx, Limit: limit})
 }
 
-// bedrockProps are the settings Falcon sets at every start. Bedrock listens
-// on a second port for IPv6, and with LAN visibility also on the default
-// ones, which keeps a second server from starting.
+// bedrockProps are the settings Falcon sets at every start. LAN visibility
+// uses one fixed port, so only the server on the usual port has it.
 func bedrockProps(port int) map[string]string {
 	return map[string]string{
 		"server-port":           strconv.Itoa(port),
-		"server-portv6":         strconv.Itoa(port + 1),
-		"enable-lan-visibility": strconv.FormatBool(port == 19132),
+		"enable-lan-visibility": strconv.FormatBool(port == bedrockPort),
 	}
 }
 
-func canListenUDP(port int) bool {
-	for _, p := range []struct {
-		network string
-		port    int
-	}{{"udp4", port}, {"udp6", port + 1}} {
-		c, err := net.ListenPacket(p.network, ":"+strconv.Itoa(p.port))
-		if err != nil {
-			var no *net.AddrError
-			if p.network == "udp6" && (errors.As(err, &no) || strings.Contains(err.Error(), "address family not supported")) {
-				continue // a machine without IPv6
-			}
-			return false
-		}
-		c.Close()
+const bedrockPort = 19132
+
+// canListenBedrock checks both halves of a Bedrock port: players say hello
+// over TCP and then play over UDP on the same number.
+func canListenBedrock(port int) bool {
+	c, err := net.ListenPacket("udp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return false
 	}
-	return true
+	c.Close()
+	return canListen(port)
 }
 
-// raknetMagic marks messages of the network library Bedrock uses.
-const raknetMagic = "\x00\xff\xff\x00\xfe\xfe\xfe\xfe\xfd\xfd\xfd\xfd\x12\x34\x56\x78"
+var (
+	bedrockJoin  = regexp.MustCompile(`INFO\] Player connected: `)
+	bedrockLeave = regexp.MustCompile(`INFO\] Player disconnected: `)
+)
 
-func pingBedrock(port int) (Players, error) {
-	c, err := net.DialTimeout("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 2*time.Second)
-	if err != nil {
-		return Players{}, err
+// countPlayers follows the console, since Bedrock no longer answers status
+// questions over the network. The caller holds the lock.
+func (i *instance) countPlayers(line string) {
+	if i.players == nil {
+		return
 	}
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(2 * time.Second))
-	if _, err := c.Write([]byte("\x01\x00\x00\x00\x00\x00\x00\x00\x00" + raknetMagic + "\x00\x00\x00\x00\x00\x00\x00\x01")); err != nil {
-		return Players{}, err
+	p := *i.players
+	switch {
+	case bedrockJoin.MatchString(line):
+		p.Online++
+	case bedrockLeave.MatchString(line) && p.Online > 0:
+		p.Online--
+	default:
+		return
 	}
-	b := make([]byte, 2048)
-	n, err := c.Read(b)
-	if err != nil {
-		return Players{}, err
-	}
-	// 1 id, 8 time, 8 server id, 16 magic, 2 length, then text with ';'
-	if n < 35 || b[0] != 0x1c || string(b[17:33]) != raknetMagic {
-		return Players{}, errors.New("not a Bedrock answer")
-	}
-	f := strings.Split(string(b[35:n]), ";")
-	if len(f) < 6 {
-		return Players{}, errors.New("not a Bedrock answer")
-	}
-	on, err1 := strconv.Atoi(f[4])
-	most, err2 := strconv.Atoi(f[5])
-	return Players{on, most}, errors.Join(err1, err2)
+	i.players = &p
+	i.publish()
 }
 
 // hold has a Bedrock server freeze its world on disk. While it is held, new

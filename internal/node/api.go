@@ -166,6 +166,7 @@ func (m *Manager) Handler() http.Handler {
 	one("PUT /servers/{id}/file", writeFile)
 	one("GET /servers/{id}/zip", zipFolder)
 	one("GET /servers/{id}/usage", usage)
+	one("GET /servers/{id}/sftp", serveSFTP)
 	one("GET /servers/{id}/backups", listBackups)
 	one("POST /servers/{id}/backups", createBackup)
 	one("POST /servers/{id}/backups/cancel", cancelBackup)

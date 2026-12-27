@@ -31,6 +31,7 @@ type Config struct {
 	SetupCode string // needed to create the first admin
 	HTTP      *http.Client
 	Port      int    // where nodes and browsers connect
+	SFTPPort  int    // 0 when it is off
 	NodePin   string // fingerprint of the certificate nodes see
 }
 
