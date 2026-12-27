@@ -1,0 +1,18 @@
+{
+  "name": "falcon-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run -s check && node clean.js && vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6"
+  }
+}

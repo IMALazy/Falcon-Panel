@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"falcon-panel/internal/auth"
@@ -25,7 +26,7 @@ const (
 )
 
 // dummyHash makes an unknown username take as long as a wrong password.
-var dummyHash = auth.Hash(rand.Text())
+var dummyHash = sync.OnceValue(func() string { return auth.Hash(rand.Text()) })
 
 var errSignedOut = httpx.Err(http.StatusUnauthorized, "signed_out")
 
@@ -185,7 +186,7 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, _ *request) error 
 	u, err := p.Store.UserByName(r.Context(), q.Username)
 	hash := u.PasswordHash
 	if errors.Is(err, store.ErrNotFound) {
-		hash = dummyHash
+		hash = dummyHash()
 	} else if err != nil {
 		return err
 	}

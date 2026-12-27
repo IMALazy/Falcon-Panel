@@ -53,7 +53,7 @@ func (s *Store) Server(ctx context.Context, id string) (Server, error) {
 }
 
 func (s *Store) Servers(ctx context.Context) ([]Server, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+serverCols+" FROM servers ORDER BY created_at, id")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+serverCols+" FROM servers ORDER BY created_at, rowid")
 	if err != nil {
 		return nil, err
 	}

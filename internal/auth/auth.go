@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -27,7 +28,12 @@ var slots = make(chan struct{}, 2)
 
 func derive(pw string, salt []byte, t, m uint32, p uint8, n uint32) []byte {
 	slots <- struct{}{}
-	defer func() { <-slots }()
+	defer func() {
+		<-slots
+		// Hand the working memory back now. Sign-ins are rare, and Go would
+		// otherwise hold on to it for minutes.
+		go debug.FreeOSMemory()
+	}()
 	return argon2.IDKey([]byte(pw), salt, t, m, p, n)
 }
 
