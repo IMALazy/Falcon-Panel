@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, explain, type NodeInfo, type Server } from "../lib/api";
+  import { api, explain, type Machine, type Server } from "../lib/api";
   import { go } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { withPack } from "../lib/pack";
@@ -19,14 +19,17 @@
   let memory = $state(2048);
   let port = $state<number | null>(null);
   let eula = $state(false);
-  let total = $state(0);
+  let machines = $state.raw<Machine[]>([]);
+  let machine = $state("local");
+  const here = $derived(machines.find((m) => m.id === machine));
+  const total = $derived(Math.floor((here?.info?.mem_total ?? 0) / 2 ** 20));
+  const bedrock = $derived(from === "empty" && kind === "bedrock");
   let error = $state("");
   let busy = $state(false);
 
   onMount(async () => {
     try {
-      const n = await api<NodeInfo>("GET", "/node");
-      total = Math.floor(n.mem_total / 2 ** 20);
+      machines = await api<Machine[]>("GET", "/nodes");
       // A quarter of the machine, between 1 and 4 GB.
       memory = Math.min(4096, Math.max(1024, Math.floor(total / 4 / 512) * 512));
     } catch (e) {
@@ -47,7 +50,7 @@
     busy = true;
     error = "";
     try {
-      const common = { name, memory_mb: memory, port: port ?? 0, accept_eula: eula };
+      const common = { node: machine, name, memory_mb: memory, port: port ?? 0, accept_eula: eula };
       const p = project;
       const s =
         from === "pack" && p
@@ -80,7 +83,16 @@
       <input id="name" bind:value={name} oninput={() => (named = true)} required maxlength="50" aria-describedby="name-hint" />
       <p class="hint" id="name-hint">{t("new.name_hint")}</p>
     </div>
-    <Memory bind:value={memory} {total} />
+    {#if machines.length > 1}
+      <div class="field">
+        <label for="machine">{t("new.machine")}</label>
+        <select id="machine" bind:value={machine}>
+          {#each machines as m (m.id)}<option value={m.id} disabled={!m.online}>{m.online ? m.name : t("new.machine_off", { name: m.name })}</option>{/each}
+        </select>
+      </div>
+    {/if}
+    {#if bedrock && here?.info && !here.info.bedrock}<p class="error">{t("new.bedrock_no")}</p>{/if}
+    {#if !bedrock}<Memory bind:value={memory} {total} />{/if}
     <details>
       <summary>{t("new.advanced")}</summary>
       <div class="field">
@@ -94,7 +106,7 @@
       <span>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</span>
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
+    <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
   </form>
 </div>
 

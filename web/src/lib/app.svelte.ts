@@ -26,7 +26,7 @@ export function go(path: string) {
   location.hash = path;
 }
 
-export const session = $state<{ user: User | null; setup: boolean }>({ user: null, setup: false });
+export const session = $state<{ user: User | null; setup: boolean; sftp: number }>({ user: null, setup: false, sftp: 0 });
 
 export const toast = $state({ text: "", bad: false });
 let timer = 0;

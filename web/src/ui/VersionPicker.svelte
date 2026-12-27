@@ -3,10 +3,11 @@
   import { t } from "../lib/i18n.svelte";
 
   // Leaves version empty while a list is loading.
-  let { kind = $bindable("paper"), version = $bindable("") }: { kind: string; version: string } = $props();
+  // only narrows the types down, for servers that cannot become just anything.
+  let { kind = $bindable("paper"), version = $bindable(""), only = () => true }: { kind: string; version: string; only?: (kind: string) => boolean } = $props();
 
-  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about", fabric: "kind.fabric_about", forge: "kind.forge_about", neoforge: "kind.neoforge_about" } as const;
-  const kinds = Object.keys(about) as (keyof typeof about)[];
+  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about", fabric: "kind.fabric_about", forge: "kind.forge_about", neoforge: "kind.neoforge_about", bedrock: "kind.bedrock_about" } as const;
+  const kinds = $derived((Object.keys(about) as (keyof typeof about)[]).filter(only));
   let versions = $state.raw<Version[]>([]);
   let error = $state("");
   let attempt = $state(0);

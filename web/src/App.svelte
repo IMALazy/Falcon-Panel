@@ -8,6 +8,7 @@
   import Account from "./views/Account.svelte";
   import Activity from "./views/Activity.svelte";
   import Login from "./views/Login.svelte";
+  import Machines from "./views/Machines.svelte";
   import NewServer from "./views/NewServer.svelte";
   import Server from "./views/Server.svelte";
   import Servers from "./views/Servers.svelte";
@@ -22,8 +23,9 @@
 
   async function load() {
     try {
-      const b = await api<{ setup: boolean; user: User | null }>("GET", "/bootstrap");
+      const b = await api<{ setup: boolean; user: User | null; sftp_port: number }>("GET", "/bootstrap");
       session.setup = b.setup;
+      session.sftp = b.sftp_port;
       session.user = b.user;
       ready = true;
       failed = "";
@@ -55,8 +57,9 @@
   <header>
     <a class="home" href="#/"><Falcon /> <span>Falcon</span></a>
     <nav>
-      <a href="#/" aria-current={!["account", "users", "activity"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
+      <a href="#/" aria-current={!["account", "users", "activity", "machines"].includes(parts[0]) ? "page" : undefined}>{t("app.servers")}</a>
       {#if session.user.admin}
+        <a href="#/machines" aria-current={parts[0] === "machines" ? "page" : undefined}>{t("app.machines")}</a>
         <a href="#/users" aria-current={parts[0] === "users" ? "page" : undefined}>{t("app.users")}</a>
         <a href="#/activity" aria-current={parts[0] === "activity" ? "page" : undefined}>{t("app.activity")}</a>
       {/if}
@@ -67,6 +70,8 @@
   <main>
     {#if parts[0] === "account"}
       <Account />
+    {:else if parts[0] === "machines" && session.user.admin}
+      <Machines />
     {:else if parts[0] === "users" && session.user.admin}
       <Users />
     {:else if parts[0] === "activity" && session.user.admin}

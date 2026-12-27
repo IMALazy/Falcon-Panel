@@ -12,6 +12,7 @@
   import Access from "./Access.svelte";
   import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
+  import Databases from "./Databases.svelte";
   import Files from "./Files.svelte";
   import Schedules from "./Schedules.svelte";
   import ServerSettings from "./ServerSettings.svelte";
@@ -49,10 +50,11 @@
     (
       [
         ["console", true],
-        ["addons", can("addons") && (status?.kind ?? server?.kind) !== "vanilla"],
+        ["addons", can("addons") && !["vanilla", "bedrock"].includes(status?.kind ?? server?.kind ?? "")],
         ["files", can("files_read")],
         ["backups", can("backups")],
         ["schedules", can("schedules")],
+        ["databases", can("databases")],
         ["access", can("admin")],
         ["settings", can("settings")],
       ] as const
@@ -71,7 +73,7 @@
   }
 
   async function copyAddress() {
-    if (server && (await copy(address(server.port)))) notify(t("app.copied"));
+    if (server && (await copy(address(server)))) notify(t("app.copied"));
   }
 
   async function reinstall() {
@@ -148,6 +150,8 @@
       <Backups {server} {status} />
     {:else if tab === "schedules"}
       <Schedules {server} />
+    {:else if tab === "databases"}
+      <Databases {server} />
     {:else if tab === "access"}
       <Access {server} />
     {:else if tab === "settings"}
@@ -162,7 +166,8 @@
         <aside>
           <div>
             <p class="soft">{t("stat.address")}</p>
-            <p class="address"><strong>{address(server.port)}</strong> <button class="link" onclick={copyAddress}>{t("app.copy")}</button></p>
+            <p class="address"><strong>{address(server)}</strong> <button class="link" onclick={copyAddress}>{t("app.copy")}</button></p>
+            {#if server.kind === "bedrock"}<p class="num">{t("stat.port", { port: server.port })}</p>{/if}
           </div>
           <div class="pair">
             <div>
@@ -180,7 +185,7 @@
             points={live.stats.map((s) => ({ t: s.t, v: s.mem }))}
             max={Math.max(server.memory_mb * 2 ** 20, ...live.stats.map((s) => s.mem))}
             format={bytes}
-            note={t("stat.memory_of", { total: gb(server.memory_mb) })}
+            note={server.kind === "bedrock" ? "" : t("stat.memory_of", { total: gb(server.memory_mb) })}
           />
           <div>
             <p class="soft">{t("stat.version")}</p>

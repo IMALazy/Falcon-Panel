@@ -19,6 +19,8 @@
     }
   }
 
+  const several = $derived(new Set(servers?.map((s) => s.node)).size > 1);
+
   onMount(() => {
     refresh();
     const timer = setInterval(() => document.hidden || refresh(), 3000);
@@ -63,7 +65,8 @@
             {/if}
           </div>
           <div class="use small num">
-            <p>{address(s.port)}</p>
+            <p>{address(s)}{#if s.kind === "bedrock"}, {t("stat.port", { port: s.port }).toLowerCase()}{/if}</p>
+            {#if several}<p class="soft">{s.node_name}</p>{/if}
             {#if s.status?.state === "running" && s.status.mem}
               <p class="soft">{t("list.memory", { used: bytes(s.status.mem) })}</p>
             {/if}
@@ -82,7 +85,7 @@
     <p role="status">{t("app.loading")}</p>
   {/if}
 
-  {#if node && servers?.length}
+  {#if node && servers?.length && !several}
     <footer class="small soft num">
       <span class="label">{t("list.machine")}</span>
       <span>{t("list.machine_mem", { used: bytes(node.mem_used), total: bytes(node.mem_total) })}</span>

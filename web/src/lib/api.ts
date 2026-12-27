@@ -31,6 +31,9 @@ export interface Status {
 
 export interface Server {
   id: string;
+  node: string;
+  node_name: string;
+  host: string;
   name: string;
   kind: string;
   version: string;
@@ -42,12 +45,32 @@ export interface Server {
   status: Status | null;
 }
 
-export const perms = ["console_view", "console_send", "power", "files_read", "files_write", "addons", "backups", "schedules", "settings"] as const;
+export const perms = ["console_view", "console_send", "power", "files_read", "files_write", "addons", "backups", "schedules", "databases", "settings"] as const;
 export type Perm = (typeof perms)[number] | "admin";
 
 export interface Version {
   id: string;
   stable: boolean;
+}
+
+export interface DatabaseHost {
+  id: number;
+  name: string;
+  address?: string;
+  public_address: string;
+  username?: string;
+}
+
+export interface Machine {
+  id: string;
+  name: string;
+  address: string;
+  local: boolean;
+  online: boolean;
+  version: string;
+  last_seen: number;
+  servers: number;
+  info: (NodeInfo & { bedrock: boolean }) | null;
 }
 
 export interface NodeInfo {
@@ -103,6 +126,9 @@ export function explain(e: unknown): string {
 
 export const kindName = (kind: string) => (has("kind." + kind) ? t(("kind." + kind) as Key) : kind);
 
-export function address(port: number): string {
-  return port === 25565 ? location.hostname : `${location.hostname}:${port}`;
+// address is what a player types. Bedrock has separate boxes for the two parts.
+export function address(s: Server): string {
+  const host = s.host || location.hostname;
+  if (s.kind === "bedrock") return host;
+  return s.port === 25565 ? host : `${host.includes(":") ? `[${host}]` : host}:${s.port}`;
 }

@@ -10,13 +10,18 @@
   // and adds some between versions.
   const fields = [
     { key: "motd", type: "text" },
+    { key: "server-name", type: "text" },
+    { key: "server-public-ip", type: "text" },
     { key: "gamemode", type: "select", options: ["survival", "creative", "adventure", "spectator"] },
     { key: "difficulty", type: "select", options: ["peaceful", "easy", "normal", "hard"] },
     { key: "max-players", type: "number", min: 1, max: 1000 },
     { key: "view-distance", type: "number", min: 2, max: 32 },
     { key: "spawn-protection", type: "number", min: 0, max: 1000 },
     { key: "level-seed", type: "text" },
+    { key: "default-player-permission-level", type: "select", options: ["visitor", "member", "operator"] },
     { key: "online-mode", type: "bool" },
+    { key: "allow-list", type: "bool" },
+    { key: "allow-cheats", type: "bool" },
     { key: "white-list", type: "bool" },
     { key: "pvp", type: "bool" },
     { key: "hardcore", type: "bool" },
@@ -36,6 +41,8 @@
   async function load() {
     try {
       saved = await api("GET", `/servers/${server.id}/props`);
+      // Commented out in a fresh file, but the one thing a home server needs.
+      if (server.kind === "bedrock") saved = { "server-public-ip": "", ...saved };
       values = { ...saved };
       ready = true;
     } catch (e) {

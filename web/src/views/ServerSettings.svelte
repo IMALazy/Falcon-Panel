@@ -28,7 +28,7 @@
   const installed = $derived({ kind: status?.kind ?? server.kind, version: status?.version ?? server.version });
 
   onMount(async () => {
-    total = await api<NodeInfo>("GET", "/node").then((n) => Math.floor(n.mem_total / 2 ** 20), () => 0);
+    total = await api<NodeInfo>("GET", `/servers/${server.id}/node`).then((n) => Math.floor(n.mem_total / 2 ** 20), () => 0);
   });
 
   async function save(e: SubmitEvent) {
@@ -73,7 +73,7 @@
       <label for="name">{t("new.name")}</label>
       <input id="name" bind:value={name} required maxlength="50" />
     </div>
-    <Memory bind:value={memory} total={total || memory + 1024} />
+    {#if server.kind !== "bedrock"}<Memory bind:value={memory} total={total || memory + 1024} />{/if}
     <div class="field">
       <label for="port">{t("new.port")}</label>
       <input id="port" type="number" min="1024" max="65535" required bind:value={port} />
@@ -98,7 +98,7 @@
       <p class="soft">{t("settings.version_now", { kind: kindName(installed.kind), version: installed.version })}</p>
     </div>
     {#if idle}
-      <VersionPicker bind:kind bind:version />
+      <VersionPicker bind:kind bind:version only={(k) => (k === "bedrock") === (server.kind === "bedrock")} />
       <p>{t("settings.version_warn")}</p>
       <button class="button" onclick={install} disabled={!version}>{t("settings.install", { kind: kindName(kind), version })}</button>
     {:else}
@@ -106,7 +106,7 @@
     {/if}
   </section>
 
-  {#if server.perms.includes("addons")}<PackSection {server} {status} {idle} />{/if}
+  {#if server.perms.includes("addons") && server.kind !== "bedrock"}<PackSection {server} {status} {idle} />{/if}
 
   {#if session.user?.admin}
     <section class="stack">

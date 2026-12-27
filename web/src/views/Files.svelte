@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, ApiError, explain, type Server } from "../lib/api";
-  import { go, leaving, notify, route } from "../lib/app.svelte";
+  import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
   import Editor from "../ui/Editor.svelte";
@@ -185,7 +185,7 @@
         // Ask first, instead of sending a big file only to have it refused.
         const exists = list?.some((e) => e.name === f.name);
         if (exists && (await ask({ title: t("files.overwrite_title", { name: f.name }), body: t("files.overwrite_body"), action: t("files.overwrite") })) === null) continue;
-        const node = await api<{ disk_free: number }>("GET", "/node");
+        const node = await api<{ disk_free: number }>("GET", `${base}/node`);
         if (f.size > node.disk_free) throw new ApiError("disk_full");
         await send(f, exists ? { overwrite: "1" } : {});
         n++;
@@ -309,9 +309,42 @@
       <p role="status">{t("app.loading")}</p>
     {/if}
   </div>
+  {#if session.sftp}
+    <details>
+      <summary>{t("sftp.title")}</summary>
+      <p class="soft">{t("sftp.lead")}</p>
+      <dl>
+        <dt>{t("sftp.host")}</dt>
+        <dd class="mono">{location.hostname}</dd>
+        <dt>{t("sftp.port")}</dt>
+        <dd class="mono">{session.sftp}</dd>
+        <dt>{t("field.username")}</dt>
+        <dd class="mono">{session.user?.username}.{server.id}</dd>
+      </dl>
+    </details>
+  {/if}
 {/if}
 
 <style>
+  details {
+    margin-top: 1.75rem;
+  }
+  summary {
+    font-weight: 650;
+    cursor: pointer;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1.2rem;
+    margin: 0.6rem 0 0;
+  }
+  dt {
+    color: var(--soft);
+  }
+  dd {
+    margin: 0;
+  }
   .crumbs {
     display: flex;
     flex-wrap: wrap;
