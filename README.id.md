@@ -187,6 +187,13 @@ Butuh prosesor Intel atau AMD, dan tidak jalan di Alpine. Bila server ada di bal
 </details>
 
 <details>
+<summary><b>Berbagi log</b></summary>
+
+**Bagikan** di atas konsol menaruh log di [mclo.gs](https://mclo.gs), supaya orang lain bisa membantu. Isinya terlihat dulu sebelum dikirim, dan alamat IP disembunyikan. Nama pemain dan obrolan tidak disembunyikan. Log bisa dihapus lagi dari jendela yang sama.
+
+</details>
+
+<details>
 <summary><b>Pemberitahuan crash</b></summary>
 
 Opsional dan mati sampai Anda mengisi alamat webhook di pengaturan server. Falcon lalu mengirim pesan ke sana saat server itu berhenti mendadak. Webhook Discord langsung bisa dipakai; layanan lain menerima JSON dengan kolom `event`, `server`, `text`, `reason`, `detail`, `restarting`, dan `at`. Alamatnya harus https dan berada di internet umum.

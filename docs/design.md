@@ -55,6 +55,8 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Alerts.svelte` | Pemberitahuan webhook per server, mati sampai diisi |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
+| `ui/Hits.svelte` | Hasil pencarian file, menurut nama atau isi |
+| `ui/ShareLog.svelte`, `lib/share.ts` | Berbagi log lewat mclo.gs, dengan alamat IP yang disembunyikan |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |
 | `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts`, `lib/nbt.ts`, `lib/pages.ts`, `lib/sort.ts` | Logika murni yang diuji di `web/tests/` |
 | `lib/i18n.svelte.ts` | Terjemahan dan pemformatan angka, waktu serta ukuran |
@@ -127,6 +129,7 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Halaman mod | Kepala halaman berupa satu bidang `--raised` dengan potongan falcon di kanan, berisi ikon, nama, dan satu aksi utama. `Segments` memilih Deskripsi, Galeri, atau Versi. Fakta dan tautan ada di kolom kanan, dan pindah ke bawah mulai lebar 900px. Kembali ke daftar mengembalikan pencarian dan posisi gulir. |
 | Tulisan orang luar | Tampilkan lewat `Rich`. Isinya dibangun ulang dari daftar elemen yang diizinkan, tanpa gaya, kelas, atau skrip bawaan. Jangan pernah memakai `{@html}`. Gambar dari situs lain lewat `/api/picture`. |
 | Galeri | Gambar 16:9 dalam kisi. Yang ditekan terbuka di `Dialog` `large` dengan latar hitam, dan panah kiri atau kanan berpindah gambar. |
+| Mengirim ke luar Falcon | Sebutkan ke mana dan siapa yang bisa membacanya, tampilkan persis apa yang akan dikirim, lalu tunggu tombolnya ditekan. Sediakan cara menghapusnya lagi. |
 | Pilih banyak | Kotak centang hanya tampil saat tindakan bisa dijalankan. Tombol tindakan muncul di baris yang sama dengan *Pilih semua*. Kolom cari tampil bila isinya lebih dari delapan. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
 | Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |
@@ -217,7 +220,7 @@ File dikenali dari isinya, bukan hanya dari namanya. Teks dibuka di editor, data
 
 ## Contoh penambahan kecil
 
-Pencarian log menempatkan tombol **Cari** di pojok konsol. Setelah dibuka, tampil input, tingkat log, jumlah hasil, Sebelumnya, Berikutnya dan Tutup. Gunakan garis bawah atau inversi monokrom untuk hasil terpilih. Escape menutup pencarian dan mengembalikan fokus. Saat ditutup, susunan awal konsol tetap sama.
+Tombol konsol punya barisnya sendiri di atas log, supaya tidak ada yang menutupi teks. **Cari** ada di ujung kanan baris itu. Setelah dibuka, tampil input, tingkat log, jumlah hasil, Sebelumnya, Berikutnya dan Tutup. Gunakan garis bawah atau inversi monokrom untuk hasil terpilih. Escape menutup pencarian dan mengembalikan fokus. Saat ditutup, susunan awal konsol tetap sama.
 
 Cari teks yang sudah ada di `web/src/i18n/` sebelum menulis yang baru. Teks berikut adalah yang dipakai aplikasi.
 

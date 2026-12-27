@@ -66,7 +66,7 @@ Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, in English 
 <td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mods, plugins and modpacks</b><br>From Modrinth and CurseForge, already matched to your server's version, with everything they need.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>Files</b><br>Edit in the browser, upload in a queue, unpack zip and tar, open Minecraft's own data files, or connect over SFTP.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>Files</b><br>Search by name or contents, edit in the browser, upload in a queue, unpack zip and tar, open Minecraft's own data files, or connect over SFTP.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backups</b><br>The whole server, made while people play and restored with one button.</td>
 </tr>
 <tr>
@@ -183,6 +183,13 @@ Modrinth works right away. CurseForge needs a free API key from https://console.
 <summary><b>Bedrock</b></summary>
 
 Needs an Intel or AMD processor, and does not run on Alpine. If the server is behind a router, fill in **Public IP address** in its settings, and forward its port for both TCP and UDP.
+
+</details>
+
+<details>
+<summary><b>Sharing a log</b></summary>
+
+**Share** above the console puts the log on [mclo.gs](https://mclo.gs), so that others can help you. You see what is sent before it is, and IP addresses are hidden. Player names and chat are not. The same window deletes the log again.
 
 </details>
 
