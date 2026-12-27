@@ -50,7 +50,8 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Pager.svelte`, `ui/Address.svelte` | Nomor halaman dan alamat satu baris |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
-| `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts`, `lib/nbt.ts`, `lib/pages.ts` | Logika murni yang diuji di `web/tests/` |
+| `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |
+| `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts`, `lib/nbt.ts`, `lib/pages.ts`, `lib/sort.ts` | Logika murni yang diuji di `web/tests/` |
 | `lib/i18n.svelte.ts` | Terjemahan dan pemformatan angka, waktu serta ukuran |
 
 ## Warna dan kontras
@@ -143,7 +144,7 @@ Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog da
 | Garis tab dan `Segments` bergeser | Pilihan berpindah dari sana ke sini | 0,2 detik |
 | Warna keadaan menyapu miring (`Tone`) | Keadaan server baru saja berubah | 0,32 detik |
 | Dialog dan pesan masuk lalu keluar (`pop`) | Muncul di atas halaman, lalu selesai | 0,17 detik |
-| Baris pudar, baris lain merapat (`row`, `shift`) | Ada yang ditambah, dihapus atau disaring | 0,15 dan 0,2 detik |
+| Baris pudar, baris lain bergeser (`row`, `shift`, dan `glide` untuk tabel) | Ada yang ditambah, dihapus, disaring atau diurutkan | 0,15 dan 0,2 detik |
 | Garis bawah isian tergambar | Isian ini yang sedang dipakai | 0,2 detik |
 | Kerangka memudar menjadi isi (`waiting`, `reveal`) | Data yang ditunggu sudah datang | 0,3 detik |
 | Teks pencarian larut (`dissolve`) | Pencarian dikosongkan | 0,2 detik |
@@ -172,13 +173,17 @@ Pada desktop, area utama fleksibel dan kolom statistik 17rem. Pertahankan grafik
 
 ### Konsol
 
-Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah.
+Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke atas, biarkan posisi baca tetap. Tombol menuju log terbaru mengaktifkan kembali mode mengikuti log. Riwayat perintah tetap bekerja saat input memiliki fokus. Jika pencarian ditambahkan, tampilkan secara lokal tanpa menggeser seluruh navigasi. Pisahkan tombol pencarian dari pengiriman perintah. Kotak perintah dan tombol Kirim terbaca sebagai satu bentuk: garis bawah dan permukaannya berlanjut sampai ke sisi miring tombol, tanpa kotak fokus.
 
 Garis miring atau Tab membuka daftar perintah. Isinya jawaban server atas perintah `help`, jadi perintah mod dan plugin ikut tampil, dan jawaban itu tidak ditulis ke konsol. Jangan menulis daftar perintah sendiri di frontend. Pengecualiannya nama pemain, `@a` dan sejenisnya, serta mode permainan. Tab pada kotak kosong tetap memindahkan fokus.
 
 ### File dan backup
 
 Pertahankan path, nama file, status perubahan dan tombol simpan dalam satu konteks. Aksi massal mencantumkan jumlah pilihan. Ekstrak arsip (zip, tar, tar.gz, tar.xz) menyebut file yang akan tertimpa dan menunggu jawaban sebelum mengubah apa pun. Jika ada konflik, tawarkan cara melihat perbedaan sebelum menimpa. Dialog pemulihan menyebut server, backup, dan dampak terhadap data. Gunakan waktu lengkap agar dua backup pada hari yang sama dapat dibedakan.
+
+Judul kolom mengurutkan daftar, dengan folder selalu di atas. Baris hanya bergeser bila daftarnya paling banyak 100 baris. Pada layar sempit urutan dipilih lewat `Select`, dan kolom yang tampil mengikuti urutan itu.
+
+File yang diseret ditandai garis putus-putus dan satu pesan di bawah layar, tanpa menggeser daftar. Setiap unggahan punya barisnya sendiri di `Queue`. File yang gagal atau namanya sudah ada menunggu jawaban di baris itu, dan file lain tetap berjalan. Antrean yang selesai tanpa masalah menutup sendiri, tanpa toast.
 
 File dikenali dari isinya, bukan hanya dari namanya. Teks dibuka di editor, data Minecraft (`.dat`, `.nbt`, `.schem`) sebagai pohon yang bisa diedit, gambar dan isi arsip untuk dilihat, dan `.log.gz` untuk dibaca. File lain menyebut alasannya di tempat dan menawarkan unduhan. Data Minecraft hanya boleh diedit bila hasil tulis ulangnya sama persis dengan aslinya.
 

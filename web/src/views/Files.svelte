@@ -3,7 +3,9 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
-  import { reveal } from "../lib/motion";
+  import { glide, pop, reveal } from "../lib/motion";
+  import { asText, fromText, sorted, turn, type By, type Entry } from "../lib/sort";
+  import { uploads } from "../lib/uploads.svelte";
   import { look, MOST, type Look } from "../lib/look";
   import { menu, openMenu, toggleMenu, type Item } from "../lib/menu.svelte";
   import Submit from "../ui/Submit.svelte";
@@ -17,17 +19,11 @@
   import Icon from "../ui/Icon.svelte";
   import Loading from "../ui/Loading.svelte";
   import Picture from "../ui/Picture.svelte";
-  import Progress from "../ui/Progress.svelte";
+  import Queue from "../ui/Queue.svelte";
+  import Select from "../ui/Select.svelte";
   import DataFile from "./DataFile.svelte";
 
   let { server, running }: { server: Server; running: boolean } = $props();
-
-  interface Entry {
-    name: string;
-    dir: boolean;
-    size: number;
-    mtime: number;
-  }
 
   const MAX_EDIT = 2 * 2 ** 20;
   const MAX_READ = 8 * 2 ** 20;
@@ -48,7 +44,6 @@
   let busy = $state(false);
   let saving = $state(false);
   let unsaved = $state(false);
-  let upload = $state<{ name: string; done: number; total: number } | null>(null);
   let over = $state(false);
   let chooser = $state.raw<HTMLInputElement>();
 
@@ -68,11 +63,18 @@
   let dataDirty = $state(false);
   const dirty = $derived(dataDirty || (doc !== null && draft !== doc.text));
 
+  // The chosen order is kept on this device, for every server.
+  const ORDER = "falcon.files.order";
+  let order = $state(asText(fromText(localStorage.getItem(ORDER))));
+  const sort = $derived(fromText(order));
+  const rows = $derived(list && sorted(list, sort));
+  $effect(() => localStorage.setItem(ORDER, order));
+
   async function load(folder: string) {
     try {
       const got = await api<Entry[]>("GET", `${base}/files?${new URLSearchParams({ path: folder })}`);
       if (folder !== dir) return;
-      list = got.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+      list = got;
       error = "";
     } catch (e) {
       list = null;
@@ -290,46 +292,49 @@
     if ((await ask({ title, body: t("files.delete_body"), action: t("files.delete"), danger: true })) !== null) await change("delete", { names });
   }
 
-  // XMLHttpRequest, because fetch cannot report upload progress.
-  function send(f: File, how: Record<string, string>): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest();
-      x.open("PUT", `/api${base}/file?${new URLSearchParams({ path: join(f.name), ...how })}`);
-      x.responseType = "json";
-      x.upload.onprogress = (e) => (upload = { name: f.name, done: e.loaded, total: e.total });
-      x.onload = () => (x.status < 300 ? resolve() : reject(new ApiError(x.response?.error ?? "internal", x.response?.detail)));
-      x.onerror = () => reject(new ApiError("network"));
-      x.send(f);
-    });
+  // The queue outlives this page, and so does its answer to a single archive.
+  const queue = $derived(uploads(server.id));
+  let landed: string[] = [];
+  let soon = 0;
+  $effect(() => {
+    const q = queue;
+    q.onland = (u) => {
+      landed.push(u.path);
+      // Many small files arrive faster than the list needs to follow.
+      if (u.folder === dir) soon ||= window.setTimeout(refresh, 700);
+    };
+    q.onend = async () => {
+      const [only, ...rest] = landed;
+      landed = [];
+      const name = only?.split("/").at(-1) ?? "";
+      if (!only || rest.length || only !== join(name) || !isArchive(name)) return;
+      if ((await ask({ title: t("files.unzip_title", { name }), body: t("files.unzip_body"), action: t("files.unzip"), cancel: t("files.unzip_later") })) !== null && only === join(name)) await unzip(name);
+    };
+    return () => {
+      q.onland = q.onend = undefined;
+      clearTimeout(soon);
+      soon = 0;
+    };
+  });
+  function refresh() {
+    soon = 0;
+    load(dir);
   }
 
-  async function uploadAll(files: Iterable<File>) {
-    const sent: string[] = [];
-    for (const f of files) {
-      upload = { name: f.name, done: 0, total: f.size };
-      try {
-        // Ask first, instead of sending a big file only to have it refused.
-        const exists = list?.some((e) => e.name === f.name);
-        if (exists && (await ask({ title: t("files.overwrite_title", { name: f.name }), body: t("files.overwrite_body"), action: t("files.overwrite") })) === null) continue;
-        const node = await api<{ disk_free: number }>("GET", `${base}/node`);
-        if (f.size > node.disk_free) throw new ApiError("disk_full");
-        await send(f, exists ? { overwrite: "1" } : {});
-        sent.push(f.name);
-      } catch (e) {
-        notify(`${f.name}: ${explain(e)}`, true);
-        break;
-      }
-    }
-    upload = null;
-    if (sent.length) notify(t("files.uploaded", { n: sent.length }));
-    await load(dir);
-    if (sent.length === 1 && isArchive(sent[0]) && (await ask({ title: t("files.unzip_title", { name: sent[0] }), body: t("files.unzip_body"), action: t("files.unzip"), cancel: t("files.unzip_later") })) !== null) await unzip(sent[0]);
-  }
+  const send = (files: File[]) => files.length && queue.add(files, dir, list?.map((e) => e.name) ?? []);
+
+  // Only files from outside count, not a piece of text or a link of this page.
+  const brings = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 
   function drop(e: DragEvent) {
-    e.preventDefault();
     over = false;
-    if (canWrite && e.dataTransfer?.files.length) uploadAll([...e.dataTransfer.files]);
+    if (!canWrite || !e.dataTransfer || !brings(e)) return;
+    e.preventDefault();
+    // A folder cannot be read as a file.
+    const all = [...e.dataTransfer.items].filter((i) => i.kind === "file");
+    const files = all.filter((i) => !i.webkitGetAsEntry()?.isDirectory).flatMap((i) => i.getAsFile() ?? []);
+    if (files.length < all.length) notify(t("upload.no_folder"), true);
+    send(files);
   }
 
   const isArchive = (name: string) => /\.(zip|tar|tar\.gz|tgz|tar\.xz|txz)$/i.test(name);
@@ -369,7 +374,7 @@
   // A right click, a long press or the menu key. With Shift the browser's own
   // menu still opens.
   function context(ev: MouseEvent) {
-    if (ev.shiftKey || busy || upload || !(ev.target instanceof Element)) return;
+    if (ev.shiftKey || busy || !(ev.target instanceof Element)) return;
     const at = { x: ev.clientX, y: ev.clientY };
     const line = ev.target.closest<HTMLElement>("tr[data-name]");
     const e = line && list?.find((x) => x.name === line.dataset.name);
@@ -382,7 +387,14 @@
 
 <svelte:window
   onbeforeunload={(e) => {
-    if (dirty || upload) e.preventDefault();
+    if (dirty) e.preventDefault();
+  }}
+  ondragover={(e) => {
+    // Beside the list, the browser would leave the page to show the file.
+    if (brings(e)) e.preventDefault();
+  }}
+  ondrop={(e) => {
+    if (brings(e)) e.preventDefault();
   }}
 />
 
@@ -423,10 +435,16 @@
     <Conflict name={file} theirs={conflict.text} mine={draft} again={conflict.again} {busy} onsave={() => conflict && save({ mtime: conflict.mtime })} onload={loadTheirs} onclose={() => (conflict = null)} />
   {/if}
 {:else}
+  {#snippet column(by: By, label: string)}
+    <th class={by === "mtime" ? "date" : by} aria-sort={sort.by === by ? (sort.down ? "descending" : "ascending") : undefined}>
+      <button type="button" class={{ on: sort.by === by }} onclick={() => (order = asText(turn(sort, by)))}>{label}<svg class={{ down: sort.down }} viewBox="0 0 12 12" width="11" aria-hidden="true"><path fill="currentColor" d="M6 2l5 8H1z" /></svg></button>
+    </th>
+  {/snippet}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={["drop", { over }]}
     ondragover={(e) => {
+      if (!brings(e)) return;
       e.preventDefault();
       over = canWrite;
     }}
@@ -443,37 +461,39 @@
           {#if a.href}<a class="button small-button" href={a.href} download>{a.label}</a>{:else}<button class={["button small-button", { danger: a.danger }]} disabled={busy} onclick={a.run}>{a.label}</button>{/if}
         {/each}
       {:else if canWrite}
-        {#each adding as a, i (a.label)}<button class={["button small-button", { main: i === 0 }]} disabled={!!upload} onclick={a.run}>{a.label}</button>{/each}
+        {#each adding as a, i (a.label)}<button class={["button small-button", { main: i === 0 }]} onclick={a.run}>{a.label}</button>{/each}
       {/if}
       {#if busy}<span role="status">{t("files.working")}</span>{/if}
     </div>
-    <input type="file" multiple hidden bind:this={chooser} onchange={(e) => (uploadAll([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ""))} />
+    <input type="file" multiple hidden bind:this={chooser} onchange={(e) => (send([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ""))} />
 
-    {#if upload}
-      <div class="note" role="status">
-        <Progress value={upload} label={t("files.uploading", { name: upload.name })} />
-      </div>
-    {:else if over}
-      <p class="note">{t("files.drop")}</p>
-    {/if}
+    <Queue {queue} {dir} />
+    {#if over}<p class="here" transition:pop><Icon name="up" />{t("files.drop")}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     {#if list?.length === 0}
       <Empty title={t("files.empty")} about={canWrite ? t("files.empty_about") : ""} />
-    {:else if list}
-      <table in:reveal>
+    {:else if rows && list}
+      <div class="order">
+        <Select
+          label={t("files.order")}
+          bind:value={order}
+          options={(["name", "name-down", "mtime-down", "mtime", "size-down", "size"] as const).map((value) => ({ value: value as string, label: t(`files.order_${value}`) }))}
+        />
+      </div>
+      <table class={{ dated: sort.by === "mtime" }} in:reveal>
         <thead>
           <tr>
             <th><Check label={t("files.select_all")} checked={picked.length === list.length} some={picked.length > 0 && picked.length < list.length} onchange={(on) => (picked = on ? list!.map((x) => x.name) : [])} /></th>
-            <th>{t("files.name")}</th>
-            <th class="size">{t("files.size")}</th>
-            <th class="date">{t("files.modified")}</th>
+            {@render column("name", t("files.name"))}
+            {@render column("size", t("files.size"))}
+            {@render column("mtime", t("files.modified"))}
             <td></td>
           </tr>
         </thead>
         <tbody>
-          {#each list as e (e.name)}
-            <tr class={{ on: picked.includes(e.name) || e.name === pointed }} data-name={e.name}>
+          {#each rows as e (e.name)}
+            <tr animate:glide={{ count: rows.length }} class={{ on: picked.includes(e.name) || e.name === pointed }} data-name={e.name}>
               <td><Check label={t("files.select", { name: e.name })} checked={picked.includes(e.name)} onchange={(on) => (picked = on ? [...picked, e.name] : picked.filter((x) => x !== e.name))} /></td>
               <td class="name">
                 <svg viewBox="0 0 20 20" width="20" aria-hidden="true">
@@ -542,6 +562,7 @@
   }
   .drop {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     align-content: start;
     min-height: 12rem;
@@ -552,6 +573,27 @@
   }
   .tools {
     min-height: 40px;
+  }
+  /* Over the page, so the list under the pointer stays where it is. */
+  .here {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: calc(100% - 2rem);
+    padding: 0.8rem 1.6rem 0.8rem 1.2rem;
+    translate: -50%;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-weight: 650;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+    pointer-events: none;
+  }
+  .order {
+    display: none;
   }
   table {
     width: 100%;
@@ -566,6 +608,39 @@
   td {
     padding: 0.55rem 0.8rem 0.55rem 0;
     border-bottom: 1px solid var(--line);
+  }
+  th button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  th button:hover,
+  th .on {
+    color: var(--ink);
+  }
+  /* Its room is always there, so the words do not move. */
+  th svg {
+    opacity: 0;
+    transition:
+      transform var(--smooth) var(--ease),
+      opacity var(--quick);
+  }
+  th .on svg {
+    opacity: 1;
+  }
+  .down {
+    transform: rotate(180deg);
+  }
+  .size button,
+  .date button {
+    flex-direction: row-reverse;
   }
   th:first-child,
   td:first-child {
@@ -599,9 +674,23 @@
     width: 44px;
     padding: 0;
   }
+  /* There is room for one column more: the one the list is ordered by. The
+     order is chosen from a list, as a column that is not there has no head. */
   @media (max-width: 640px) {
-    .date {
+    .date,
+    .dated .size {
       display: none;
+    }
+    .dated .date {
+      display: table-cell;
+      width: 6.8rem;
+      white-space: normal; /* the day above the time leaves room for names */
+    }
+    .order {
+      display: block;
+    }
+    th button {
+      min-height: 44px;
     }
   }
 </style>

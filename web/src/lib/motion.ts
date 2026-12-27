@@ -29,6 +29,14 @@ export const row = (_: Element) => ({ duration: ms(150), css: (t: number) => `op
 // The rows around it closing the gap. For animate:flip.
 export const shift = { duration: () => ms(200), easing: cubicOut };
 
+// The same for table rows, whose height may change with the order: flip would
+// squeeze their text on the way. Hundreds of rows on the move are only slow,
+// and nobody can follow them, so a long list changes at once.
+export function glide(_: Element, { from, to }: { from: DOMRect; to: DOMRect }, { count }: { count: number }) {
+  const by = from.top - to.top;
+  return { duration: by && count <= 100 ? ms(200) : 0, easing: cubicOut, css: (_t: number, u: number) => `transform: translateY(${u * by}px)` };
+}
+
 // A number giving way to the next one.
 export const swap = (_: Element) => ({ duration: ms(200), css: (t: number) => `opacity: ${t}` });
 
