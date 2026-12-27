@@ -7,6 +7,7 @@
   import { lang, t, when } from "../lib/i18n.svelte";
   import { row, shift } from "../lib/motion";
   import { flip } from "svelte/animate";
+  import Submit from "../ui/Submit.svelte";
   import Empty from "../ui/Empty.svelte";
   import Field from "../ui/Field.svelte";
   import Loading from "../ui/Loading.svelte";
@@ -47,6 +48,7 @@
   let day = $state(1);
   let cron = $state("");
   let formError = $state("");
+  let busy = $state(false);
 
   const base = $derived(`/servers/${server.id}/schedules`);
   const elsewhere = $derived(offset !== -new Date().getTimezoneOffset());
@@ -83,6 +85,7 @@
   async function save(e: SubmitEvent) {
     e.preventDefault();
     const at: When = kind === "hours" ? { kind, every } : kind === "day" ? { kind, time } : kind === "week" ? { kind, day, time } : { kind, cron };
+    busy = true;
     try {
       await api(editing ? "PUT" : "POST", editing ? `${base}/${editing}` : base, { ...form, cron: toCron(at) });
       editing = null;
@@ -91,6 +94,7 @@
     } catch (e) {
       formError = explain(e);
     }
+    busy = false;
   }
 
   async function run(s: Schedule) {
@@ -168,7 +172,7 @@
       <Switch bind:checked={form.enabled}>{t("sched.enabled")}</Switch>
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
       <div class="row">
-        <button class="button main">{t("sched.save")}</button>
+        <Submit {busy}>{t("sched.save")}</Submit>
         <button class="button" type="button" onclick={() => (editing = null)}>{t("app.cancel")}</button>
       </div>
     </form>

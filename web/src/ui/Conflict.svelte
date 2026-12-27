@@ -2,6 +2,7 @@
   import { diff } from "../lib/diff";
   import { t } from "../lib/i18n.svelte";
   import Dialog from "./Dialog.svelte";
+  import Submit from "./Submit.svelte";
 
   // Shows how the person's text differs from the one on the server.
   let { name, theirs, mine, again, busy, onsave, onload, onclose }: { name: string; theirs: string; mine: string; again: boolean; busy: boolean; onsave: () => void; onload: () => void; onclose: () => void } = $props();
@@ -31,7 +32,7 @@
       <p>{t("files.diff_none")}</p>
     {/if}
     <div class="row">
-      <button class="button main" disabled={busy} onclick={onsave}>{t("files.save_mine")}</button>
+      <Submit type="button" {busy} onclick={onsave}>{t("files.save_mine")}</Submit>
       <button class="button" disabled={busy} onclick={onclose}>{t("files.keep_editing")}</button>
       <button class="button danger" disabled={busy} onclick={onload}>{t("files.load_theirs")}</button>
     </div>

@@ -6,6 +6,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { t } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Field from "../ui/Field.svelte";
   import Password from "../ui/Password.svelte";
 
@@ -76,7 +77,7 @@
       </Field>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row">
-        <button class="button main" disabled={busy}>{t("dbhost.save")}</button>
+        <Submit {busy}>{t("dbhost.save")}</Submit>
         <button class="button" type="button" onclick={() => (form = null)}>{t("app.cancel")}</button>
       </div>
     </form>

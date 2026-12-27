@@ -4,6 +4,7 @@
   import { t } from "../lib/i18n.svelte";
   import { withPack } from "../lib/pack";
   import type { Project } from "../ui/Finder.svelte";
+  import Submit from "../ui/Submit.svelte";
   import PackPicker from "../ui/PackPicker.svelte";
 
   let { server, status, idle, onclose }: { server: Server; status: Status | null; idle: boolean; onclose: () => void } = $props();
@@ -44,7 +45,7 @@
     <p>{t("settings.version_offline")}</p>
   {:else if open}
     <PackPicker bind:project bind:file />
-    {#if project}<button class="button" disabled={!file || busy} onclick={install}>{t(busy ? "new.pack_busy" : "pack.install")}</button>{/if}
+    {#if project}<Submit type="button" class="" {busy} wait={t("new.pack_busy")} disabled={!file} onclick={install}>{t("pack.install")}</Submit>{/if}
   {:else}
     <button class="button" onclick={() => (open = true)}>{t("pack.open")}</button>
   {/if}
@@ -56,7 +57,7 @@
     padding-top: 1.75rem;
     border-top: 1px solid var(--line);
   }
-  .button {
+  section > :global(.button) {
     justify-self: start;
   }
 </style>

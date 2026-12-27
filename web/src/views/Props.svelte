@@ -3,6 +3,7 @@
   import { api, explain, type Server } from "../lib/api";
   import { notify } from "../lib/app.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Field from "../ui/Field.svelte";
   import Loading from "../ui/Loading.svelte";
   import NumberInput from "../ui/NumberInput.svelte";
@@ -63,7 +64,6 @@
     error = "";
     try {
       await api("PATCH", `/servers/${server.id}/props`, changed);
-      notify(running ? `${t("app.saved")}. ${t("props.lead")}` : t("app.saved"));
       await load();
     } catch (e) {
       error = explain(e);
@@ -94,7 +94,7 @@
   {/each}
   {#if !ready && !error}<Loading />{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  {#if shown.length}<button class="button" disabled={busy}>{t("props.save")}</button>{/if}
+  {#if shown.length}<Submit {busy} class="" failed={!!error} told={t("app.saved")}>{t("props.save")}</Submit>{/if}
 </form>
 
 <style>

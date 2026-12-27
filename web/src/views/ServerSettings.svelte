@@ -4,6 +4,7 @@
   import { go, notify, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { ask } from "../lib/ask.svelte";
+  import Submit from "../ui/Submit.svelte";
   import PackSection from "./PackSection.svelte";
   import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
@@ -40,7 +41,6 @@
     error = "";
     try {
       onchange(await api<Server>("PATCH", `/servers/${server.id}`, { name, memory_mb: memory, port, auto_start: autoStart, auto_restart: autoRestart }));
-      notify(t("app.saved"));
     } catch (e) {
       error = explain(e);
     }
@@ -83,7 +83,7 @@
     <Switch bind:checked={autoStart}>{t("settings.auto_start")}<br /><span class="soft small">{t("settings.auto_start_hint")}</span></Switch>
     <Switch bind:checked={autoRestart}>{t("settings.auto_restart")}<br /><span class="soft small">{t("settings.auto_restart_hint")}</span></Switch>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button class="button main" disabled={busy}>{t("app.save")}</button>
+    <Submit {busy} failed={!!error} told={t("app.saved")}>{t("app.save")}</Submit>
   </form>
 
   <Props {server} running={status?.state === "running"} />

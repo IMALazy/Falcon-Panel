@@ -12,7 +12,7 @@
 <Dialog titled={id} {wide} sheet {onclose}>
   <header>
     <h2 {id} tabindex="-1">{title}</h2>
-    <button class="icon" type="button" aria-label={t("app.close")} title={t("app.close")} onclick={onclose}><Icon name="close" /></button>
+    <button class="icon" type="button" aria-label={t("app.close")} onclick={onclose}><Icon name="close" /></button>
   </header>
   <div class="body">{@render children()}</div>
 </Dialog>

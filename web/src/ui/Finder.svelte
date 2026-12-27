@@ -12,14 +12,16 @@
 </script>
 
 <script lang="ts">
-  import { onMount, type Snippet } from "svelte";
+  import { onMount, tick, type Snippet } from "svelte";
   import { api, explain } from "../lib/api";
   import { notify, session } from "../lib/app.svelte";
   import { lang, t } from "../lib/i18n.svelte";
+  import { reveal } from "../lib/motion";
   import CurseForgeKey from "./CurseForgeKey.svelte";
-  import Loading from "./Loading.svelte";
+  import Pager from "./Pager.svelte";
   import Search from "./Search.svelte";
   import Segments from "./Segments.svelte";
+  import Skeleton from "./Skeleton.svelte";
 
   // Searches one of the sites. path is the search address without its query.
   let { path, label, actions }: { path: string; label: string; actions: Snippet<[Project]> } = $props();
@@ -29,26 +31,35 @@
   let asked = $state("");
   let list = $state.raw<Project[] | null>(null);
   let total = $state(0);
+  let page = $state(1);
+  let top = $state.raw<HTMLElement>();
   let error = $state("");
   let busy = $state(false);
   let hasKey = $state(true);
   let editKey = $state(false);
 
   let turn = 0;
-  async function load(more = false) {
+  // Each site answers with this many at a time.
+  const SIZE = 20;
+  async function load(to = 0) {
     const mine = ++turn;
     busy = true;
     error = "";
-    if (!more) {
+    if (!to) {
       asked = query;
       list = null;
     }
     try {
-      const q = new URLSearchParams({ provider, q: asked, offset: String(more ? (list?.length ?? 0) : 0) });
+      const q = new URLSearchParams({ provider, q: asked, offset: String((Math.max(1, to) - 1) * SIZE) });
       const r = await api<{ projects: Project[]; total: number }>("GET", `${path}?${q}`);
       if (mine !== turn) return;
-      list = more ? [...(list ?? []), ...r.projects] : r.projects;
+      list = r.projects;
       total = r.total;
+      page = to || 1;
+      if (to) {
+        await tick();
+        top?.focus(); // the new page starts at its top
+      }
     } catch (e) {
       if (mine !== turn) return;
       error = explain(e);
@@ -85,6 +96,7 @@
     }
   }
 
+  const count = (n: number) => new Intl.NumberFormat(lang.value).format(n);
   const compact = (n: number) => new Intl.NumberFormat(lang.value, { notation: "compact", maximumFractionDigits: 1 }).format(n);
 </script>
 
@@ -122,7 +134,8 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if list?.length === 0}<p class="soft">{t("addon.no_results")}</p>{/if}
     {#if list?.length}
-      <ul class="rows">
+      <p class="small soft num" tabindex="-1" bind:this={top}>{t("pager.range", { from: count((page - 1) * SIZE + 1), to: count((page - 1) * SIZE + list.length), total: count(total) })}</p>
+      <ul class={["rows", { old: busy }]} in:reveal>
         {#each list as p (p.provider + p.id)}
           <li>
             <div class="what">
@@ -137,9 +150,9 @@
           </li>
         {/each}
       </ul>
-      {#if list.length < total}<button type="button" class="button more" disabled={busy} onclick={() => load(true)}>{t("app.more_results")}</button>{/if}
+      {#if total > SIZE}<Pager {page} count={Math.ceil(total / SIZE)} disabled={busy} onchange={load} />{/if}
     {/if}
-    {#if busy && !list}<Loading />{/if}
+    {#if busy && !list}<Skeleton rows={6} />{/if}
     {#if provider === "curseforge" && session.user?.admin}<button type="button" class="link small" onclick={() => (editKey = true)}>{t("cf.change")}</button>{/if}
   {/if}
 </div>
@@ -170,7 +183,15 @@
     background: var(--raised);
     object-fit: cover;
   }
-  .more,
+  ul {
+    transition: opacity var(--smooth);
+  }
+  .old {
+    opacity: 0.45;
+  }
+  [tabindex] {
+    scroll-margin-top: 1rem;
+  }
   .link {
     justify-self: start;
   }

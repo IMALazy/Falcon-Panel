@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { refuse } from "../lib/motion";
   import { complain } from "../lib/valid";
 
   // For choosing and agreeing. Something that is on or off is a Switch.
@@ -8,7 +9,7 @@
   let error = $state("");
 </script>
 
-<div oninvalidcapture={(e) => (error = complain(e))}>
+<div oninvalidcapture={(e) => ((error = complain(e)), refuse(e.currentTarget))}>
   <label class={{ alone: !children }}>
     <input type="checkbox" bind:checked indeterminate={some} {required} aria-label={label} aria-invalid={error ? "true" : undefined} onchange={(e) => ((error = ""), onchange?.(e.currentTarget.checked))} />
     {#if children}<span>{@render children()}</span>{/if}

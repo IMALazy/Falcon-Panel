@@ -1,17 +1,19 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { flip } from "svelte/animate";
-  import { row, shift } from "../lib/motion";
+  import { reveal, row, shift } from "../lib/motion";
   import { address, api, explain, kindName, type NodeInfo, type Server } from "../lib/api";
   import { session } from "../lib/app.svelte";
   import { matches } from "../lib/filter";
   import { bytes, t } from "../lib/i18n.svelte";
   import { tone } from "../ui/power";
-  import Loading from "../ui/Loading.svelte";
+  import Address from "../ui/Address.svelte";
+  import Count from "../ui/Count.svelte";
   import Popup from "../ui/Popup.svelte";
   import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Search from "../ui/Search.svelte";
+  import Skeleton from "../ui/Skeleton.svelte";
   import Tone from "../ui/Tone.svelte";
   import NewServer from "./NewServer.svelte";
 
@@ -62,7 +64,7 @@
     {#if !shown.length}
       <p class="none" role="status">{t("list.no_match")} <button class="link" onclick={() => (query = "")}>{t("list.clear")}</button></p>
     {/if}
-    <ul>
+    <ul in:reveal>
       {#each shown as s (s.id)}
         <li transition:row animate:flip={shift}>
           <span class="feather"><Tone tone={tone(s.status?.state)} /></span>
@@ -74,11 +76,11 @@
             {#if s.status?.progress ?? s.status?.backup ?? s.status?.task}
               <Progress value={(s.status?.progress ?? s.status?.backup ?? s.status?.task)!} />
             {:else if s.status?.players}
-              <p class="soft small num">{t("list.players", s.status.players)}</p>
+              <p class="soft small num"><Count text={t("list.players", s.status.players)} /></p>
             {/if}
           </div>
           <div class="use small num">
-            <p>{address(s)}{#if s.kind === "bedrock"}, {t("stat.port", { port: s.port }).toLowerCase()}{/if}</p>
+            <p><Address text={address(s)} />{#if s.kind === "bedrock"}, {t("stat.port", { port: s.port }).toLowerCase()}{/if}</p>
             {#if several}<p class="soft">{s.node_name}</p>{/if}
             {#if s.status?.state === "running" && s.status.mem}
               <p class="soft">{t("list.memory", { used: bytes(s.status.mem) })}</p>
@@ -91,7 +93,7 @@
       {/each}
     </ul>
   {:else if !error}
-    <Loading />
+    <Skeleton rows={4} tall />
   {/if}
 
   {#if node && servers?.length && !several}
@@ -161,6 +163,7 @@
     text-decoration: underline;
   }
   .use {
+    min-width: 0;
     overflow-wrap: anywhere;
   }
   .act {

@@ -4,6 +4,7 @@
   import { go } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
   import { withPack } from "../lib/pack";
+  import Submit from "../ui/Submit.svelte";
   import Check from "../ui/Check.svelte";
   import Choices from "../ui/Choices.svelte";
   import Disclosure from "../ui/Disclosure.svelte";
@@ -103,5 +104,5 @@
   </Disclosure>
   <Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button class="button main" disabled={busy || (bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{busy ? t(from === "pack" ? "new.pack_busy" : "new.busy") : t("new.submit")}</button>
+  <Submit {busy} wait={t(from === "pack" ? "new.pack_busy" : "new.busy")} disabled={(bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{t("new.submit")}</Submit>
 </form>

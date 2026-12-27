@@ -6,7 +6,10 @@
   import type { Line } from "../lib/live.svelte";
   import Search from "./Search.svelte";
   import Select from "./Select.svelte";
+  import Suggest from "./Suggest.svelte";
+  import { online } from "../lib/commands";
   import { found, level, passes, pieces, step, type Level } from "../lib/logs";
+  import { remember } from "../lib/recall";
 
   // full is the address of the whole log file, if the person may read files.
   let { id, lines, running, starting, canSend, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; full: string } = $props();
@@ -16,6 +19,22 @@
   let text = $state("");
   const past: string[] = [];
   let at = 0;
+
+  // What the server understands is shown after a slash, or on Tab. Escape
+  // hides it until something else is typed.
+  let helping = $state(false);
+  let hidden = $state(false);
+  let chosen = $state(-1);
+  let suggest = $state<ReturnType<typeof Suggest>>();
+  let command = $state.raw<HTMLInputElement>();
+  const open = $derived(running && !hidden && (helping || text.startsWith("/")));
+  const players = $derived(open ? online(lines.map((l) => l.s)) : []);
+
+  function pick(to: string) {
+    text = to;
+    helping = true;
+    command?.focus();
+  }
 
   // The search only looks at what is loaded, and is forgotten when closed.
   let finding = $state(false);
@@ -91,6 +110,10 @@
 
   async function send(e: SubmitEvent) {
     e.preventDefault();
+    if (open && chosen >= 0) {
+      suggest?.take();
+      return;
+    }
     const command = text.trim().replace(/^\//, "");
     if (!command) return;
     try {
@@ -98,6 +121,8 @@
       if (past.at(-1) !== command) past.push(command);
       at = past.length;
       text = "";
+      helping = false;
+      remember(id, command);
       current = null;
       follow = true;
     } catch (e) {
@@ -105,11 +130,27 @@
     }
   }
 
-  function recall(e: KeyboardEvent) {
+  function typing(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if (e.key === "Escape" && open) hidden = true;
+    else if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !hidden && text.trim()) {
+      // With nothing to finish, Tab leaves the box as it does everywhere.
+      if (!open) helping = true;
+      else if (!suggest?.take()) return;
+    } else if (open && suggest?.count() && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      // One place between the last and the first is the box itself.
+      const n = suggest.count() + 1;
+      chosen = ((chosen + 1 + (e.key === "ArrowDown" ? 1 : -1) + n) % n) - 1;
+    } else return earlier(e);
+    e.preventDefault();
+  }
+
+  function earlier(e: KeyboardEvent) {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     e.preventDefault();
     at = Math.max(0, Math.min(past.length, at + (e.key === "ArrowUp" ? -1 : 1)));
     text = past[at] ?? "";
+    helping = false;
   }
 </script>
 
@@ -151,12 +192,25 @@
     <button class="latest" onclick={latest}>{t("console.latest")}</button>
   {/if}
   {#if canSend}<form onsubmit={send}>
+    {#if open}<Suggest {id} {text} {players} bind:at={chosen} bind:this={suggest} onpick={pick} />{/if}
     <input
+      bind:this={command}
+      role="combobox"
+      aria-expanded={open}
+      aria-controls="suggest"
+      aria-autocomplete="list"
+      aria-activedescendant={open && chosen >= 0 ? `suggest-${chosen}` : undefined}
       class="mono"
       aria-label={t("console.placeholder")}
       placeholder={t(running ? "console.placeholder" : starting ? "console.starting" : "console.placeholder_off")}
       bind:value={text}
-      onkeydown={recall}
+      onkeydown={typing}
+      oninput={() => {
+        hidden = false;
+        if (!text) helping = false;
+      }}
+      onblur={() => (hidden = true)}
+      onfocus={() => (hidden = false)}
       disabled={!running}
       autocomplete="off"
       autocapitalize="none"
@@ -297,6 +351,7 @@
     right: 1.25rem;
   }
   form {
+    position: relative;
     display: flex;
     gap: 0;
     border-top: 1px solid #3a3a3a;
@@ -315,7 +370,6 @@
   form input:not([type="checkbox"], [type="radio"], [type="range"]):focus-visible {
     outline: 2px solid #fff;
     outline-offset: -3px;
-    filter: none;
   }
   form input::placeholder {
     color: #a3a3a3;

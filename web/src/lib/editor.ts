@@ -1,5 +1,7 @@
+import { redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { openSearchPanel } from "@codemirror/search";
 import { EditorView, keymap } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
@@ -81,8 +83,34 @@ const words = () => ({
   go: t("editor.go"),
 });
 
-export async function open(parent: HTMLElement, o: { name: string; text: string; readonly: boolean; onchange: (text: string) => void; onsave: () => void }): Promise<EditorView> {
-  return new EditorView({
+export interface Place {
+  line: number;
+  column: number;
+  lines: number;
+  picked: number;
+  undo: boolean;
+  redo: boolean;
+}
+
+// What the buttons above the text can do.
+export interface Handle {
+  undo: () => void;
+  redo: () => void;
+  find: () => void;
+  wrap: (on: boolean) => void;
+  close: () => void;
+}
+
+function place(s: EditorState): Place {
+  const { head } = s.selection.main;
+  const line = s.doc.lineAt(head);
+  return { line: line.number, column: head - line.from + 1, lines: s.doc.lines, picked: s.selection.ranges.reduce((n, r) => n + r.to - r.from, 0), undo: undoDepth(s) > 0, redo: redoDepth(s) > 0 };
+}
+
+export async function open(parent: HTMLElement, o: { name: string; text: string; readonly: boolean; wrap: boolean; onchange: (text: string) => void; onsave: () => void; onmove: (now: Place) => void }): Promise<Handle> {
+  const wrapping = new Compartment();
+  const wrap = (on: boolean) => (on ? EditorView.lineWrapping : []);
+  const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: o.text,
@@ -95,8 +123,24 @@ export async function open(parent: HTMLElement, o: { name: string; text: string;
         EditorState.readOnly.of(o.readonly),
         EditorState.phrases.of(words()),
         EditorView.contentAttributes.of({ "aria-label": o.name }),
-        EditorView.updateListener.of((u) => u.docChanged && o.onchange(u.state.doc.toString())),
+        wrapping.of(wrap(o.wrap)),
+        EditorView.updateListener.of((u) => {
+          if (u.docChanged) o.onchange(u.state.doc.toString());
+          if (u.docChanged || u.selectionSet) o.onmove(place(u.state));
+        }),
       ],
     }),
   });
+  o.onmove(place(view.state));
+  const then = (run: (v: EditorView) => unknown) => () => {
+    run(view);
+    view.focus();
+  };
+  return {
+    undo: then(undo),
+    redo: then(redo),
+    find: () => void openSearchPanel(view),
+    wrap: (on) => view.dispatch({ effects: wrapping.reconfigure(wrap(on)) }),
+    close: () => view.destroy(),
+  };
 }

@@ -4,11 +4,19 @@
   let { value, label: own }: { value: Pick<Progress, "done" | "total"> & { step?: Progress["step"] }; label?: string } = $props();
   const label = $derived(own ?? (value.step ? t(`progress.${value.step}`) : ""));
   const share = $derived(value.total ? Math.min(100, (value.done / value.total) * 100) : null);
+  // The next step starts at nothing again. The bar jumps there: draining would
+  // look like work being undone.
+  let last = 0;
+  const jump = $derived.by(() => {
+    const back = (share ?? 0) < last;
+    last = share ?? 0;
+    return back;
+  });
 </script>
 
 <div class="progress">
   <div class={["bar", { unknown: share === null }]} role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={share === null ? undefined : Math.round(share)}>
-    <span style:transform={share === null ? undefined : `translateX(${share - 100}%)`}></span>
+    <span class={{ jump }} style:transform={share === null ? undefined : `translateX(${share - 100}%)`}></span>
   </div>
   <p class="small num">{label} {value.total ? `${bytes(value.done)} / ${bytes(value.total)}` : ""}</p>
 </div>
@@ -26,19 +34,30 @@
     height: 100%;
     background: var(--busy-fill);
     clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
-    transition: transform 0.4s linear;
+    transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  /* The end is not known, so it only shows that work goes on. */
+  .jump {
+    transition: none;
+  }
+  /* The end is not known, so a piece crosses the bar for as long as work goes on. */
   .unknown span {
-    width: calc(100% + 28px);
-    margin-left: -28px;
-    background: repeating-linear-gradient(120deg, var(--busy-fill) 0 12px, transparent 12px 24.25px);
-    clip-path: none;
-    animation: on 1.2s linear infinite;
+    width: 40%;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    animation: cross 1.4s ease-in-out infinite;
   }
-  @keyframes on {
+  @keyframes cross {
+    from {
+      transform: translateX(-100%);
+    }
     to {
-      transform: translateX(28px);
+      transform: translateX(250%);
+    }
+  }
+  /* Standing still, a piece would look like a share that is done. */
+  @media (prefers-reduced-motion: reduce) {
+    .unknown span {
+      width: 100%;
+      opacity: 0.5;
     }
   }
 </style>

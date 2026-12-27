@@ -4,6 +4,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Check from "../ui/Check.svelte";
   import Field from "../ui/Field.svelte";
 
@@ -18,6 +19,7 @@
   let domain = $state("");
   let agree = $state(false);
   let error = $state("");
+  let busy = $state(false);
 
   const load = async () => (status = await api<Status>("GET", "/https").catch(() => status));
   onMount(() => {
@@ -28,6 +30,7 @@
 
   async function send(name: string) {
     error = "";
+    busy = true;
     try {
       await api("PUT", "/https", { domain: name, agree: true });
       editing = false;
@@ -37,6 +40,7 @@
       error = explain(e);
       if (!editing) notify(error, true);
     }
+    busy = false;
   }
 
   async function off() {
@@ -69,7 +73,7 @@
       <Check bind:checked={agree} required>{t("domain.agree_before")} <a href="https://letsencrypt.org/repository/" target="_blank" rel="noreferrer">{t("domain.agree_link")}</a>.</Check>
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <div class="row">
-        <button class="button main">{t("domain.save")}</button>
+        <Submit {busy}>{t("domain.save")}</Submit>
         {#if editing}<button class="button" type="button" onclick={() => (editing = false)}>{t("app.cancel")}</button>{/if}
       </div>
     </form>

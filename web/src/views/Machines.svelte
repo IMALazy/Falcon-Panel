@@ -6,6 +6,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import Submit from "../ui/Submit.svelte";
   import Domain from "./Domain.svelte";
   import DatabaseHosts from "./DatabaseHosts.svelte";
   import Copy from "../ui/Copy.svelte";
@@ -17,6 +18,7 @@
   let adding = $state(false);
   let name = $state("");
   let formError = $state("");
+  let busy = $state(false);
   let join = $state.raw<{ name: string; commands: { label: string; text: string }[]; known: string[] } | null>(null);
   let editing = $state<{ id: string; name: string; address: string } | null>(null);
 
@@ -41,6 +43,7 @@
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
+    busy = true;
     try {
       const r = await api<{ code: string; release: string }>("POST", "/nodes/join", { name });
       const commands = r.release
@@ -55,11 +58,13 @@
     } catch (e) {
       formError = explain(e);
     }
+    busy = false;
   }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (!editing) return;
+    busy = true;
     try {
       await api("PATCH", `/nodes/${editing.id}`, { name: editing.name, address: editing.address });
       editing = null;
@@ -68,6 +73,7 @@
     } catch (e) {
       formError = explain(e);
     }
+    busy = false;
   }
 
   async function remove(n: Machine) {
@@ -98,7 +104,7 @@
       </Field>
       {#if formError}<p class="error" role="alert">{formError}</p>{/if}
       <div class="row">
-        <button class="button main">{t("node.make")}</button>
+        <Submit {busy}>{t("node.make")}</Submit>
         <button class="button" type="button" onclick={() => (adding = false)}>{t("app.cancel")}</button>
       </div>
     </form>
@@ -132,7 +138,7 @@
               </Field>
               {#if formError}<p class="error" role="alert">{formError}</p>{/if}
               <div class="row">
-                <button class="button main">{t("app.save")}</button>
+                <Submit {busy}>{t("app.save")}</Submit>
                 <button class="button" type="button" onclick={() => (editing = null)}>{t("app.cancel")}</button>
               </div>
             </form>
