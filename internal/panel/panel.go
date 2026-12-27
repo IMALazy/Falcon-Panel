@@ -120,6 +120,20 @@ func (p *Panel) routes() []route {
 		{"GET /api/servers/{id}/props", onServer, editSettings, "", p.pass("props")},
 		{"PATCH /api/servers/{id}/props", onServer, editSettings, "props", p.pass("props")},
 
+		{"GET /api/servers/{id}/usage", onServer, seeServer, "", p.pass("usage")},
+		{"GET /api/servers/{id}/backups", onServer, useBackups, "", p.pass("backups")},
+		{"POST /api/servers/{id}/backups", onServer, useBackups, "backup", p.createBackup},
+		{"POST /api/servers/{id}/backups/cancel", onServer, useBackups, "backup_cancel", p.pass("backups/cancel")},
+		{"GET /api/servers/{id}/backups/{backup}", onServer, useBackups, "backup_download", p.downloadBackup},
+		{"DELETE /api/servers/{id}/backups/{backup}", onServer, useBackups, "backup_delete", p.onBackup("")},
+		{"POST /api/servers/{id}/backups/{backup}/restore", onServer, useBackups, "backup_restore", p.onBackup("/restore")},
+
+		{"GET /api/servers/{id}/schedules", onServer, editSchedules, "", p.listSchedules},
+		{"POST /api/servers/{id}/schedules", onServer, editSchedules, "schedule_create", p.createSchedule},
+		{"PUT /api/servers/{id}/schedules/{schedule}", onServer, editSchedules, "schedule_update", p.updateSchedule},
+		{"DELETE /api/servers/{id}/schedules/{schedule}", onServer, editSchedules, "schedule_delete", p.deleteSchedule},
+		{"POST /api/servers/{id}/schedules/{schedule}/run", onServer, editSchedules, "", p.runScheduleNow},
+
 		{"GET /api/servers/{id}/access", onServer, adminOnly, "", p.listAccess},
 		{"PUT /api/servers/{id}/access/{user}", onServer, adminOnly, "access", p.setAccess},
 	}

@@ -36,6 +36,7 @@ type env struct {
 	mu     sync.Mutex
 	calls  []string
 	refuse *httpx.Error // the node answers PUT with this
+	state  string       // of every server
 }
 
 func setup(t *testing.T) *env {
@@ -63,6 +64,11 @@ func setup(t *testing.T) *env {
 	n.HandleFunc("GET /info", func(w http.ResponseWriter, _ *http.Request) { httpx.OK(w, node.Info{MemTotal: 8 << 30}) })
 	n.HandleFunc("GET /ports/suggest", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"port":25566}`) })
 	n.HandleFunc("GET /servers", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `[]`) })
+	n.HandleFunc("GET /servers/{id}", func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		httpx.OK(w, node.Status{ID: r.PathValue("id"), State: node.State(e.state)})
+	})
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {
 			ws.Write(r.Context(), websocket.MessageText, []byte(strconv.Quote(r.URL.RawQuery)))

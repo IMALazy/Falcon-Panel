@@ -5,6 +5,7 @@ go 1.27.4
 require (
 	github.com/coder/websocket v1.8.17
 	github.com/hashicorp/yamux v0.1.2
+	github.com/robfig/cron/v3 v3.0.1
 	github.com/shirou/gopsutil/v4 v4.26.11
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0

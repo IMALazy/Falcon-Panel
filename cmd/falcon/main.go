@@ -129,6 +129,10 @@ func serve(dir, addr string) error {
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()
 	servers.Resume()
+	timer, stopTimer := context.WithCancel(context.Background())
+	scheduled := make(chan struct{})
+	go func() { defer close(scheduled); p.RunSchedules(timer) }()
+	defer func() { stopTimer(); <-scheduled }()
 	announce(ln.Addr(), code)
 
 	select {
@@ -137,7 +141,8 @@ func serve(dir, addr string) error {
 		return err
 	case <-ctx.Done():
 	}
-	stop() // a second Ctrl+C ends Falcon at once
+	stop()      // a second Ctrl+C ends Falcon at once
+	stopTimer() // nothing new may start now
 	fmt.Println("Stopping. Saving worlds, please wait...")
 	end, cancel := context.WithTimeout(context.Background(), 2*servers.StopTimeout+10*time.Second)
 	defer cancel()

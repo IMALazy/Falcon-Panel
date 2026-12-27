@@ -32,7 +32,7 @@ func scanSchedule(r scanner) (Schedule, error) {
 
 // Schedules lists one server's schedules, or all of them for an empty id.
 func (s *Store) Schedules(ctx context.Context, serverID string) ([]Schedule, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT "+scheduleCols+" FROM schedules WHERE ? IN ('', server_id) ORDER BY id", serverID)
+	rows, err := s.db.QueryContext(ctx, "SELECT "+scheduleCols+" FROM schedules WHERE (?1 = '' OR server_id = ?1) ORDER BY id", serverID)
 	if err != nil {
 		return nil, err
 	}
