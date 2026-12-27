@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { api, explain, type Machine, type Server } from "../lib/api";
   import { go } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
@@ -31,6 +31,13 @@
   const here = $derived(machines.find((m) => m.id === machine));
   const total = $derived(Math.floor((here?.info?.mem_total ?? 0) / 2 ** 20));
   const bedrock = $derived(from === "empty" && kind === "bedrock");
+  const proxy = $derived(from === "empty" && kind === "velocity");
+  // A proxy only passes things on, so it needs little.
+  let before = 0;
+  $effect(() => {
+    if (proxy) [before, memory] = [untrack(() => memory), 512];
+    else if (before) [memory, before] = [before, 0];
+  });
   let error = $state("");
   let busy = $state(false);
 
@@ -102,7 +109,7 @@
       <NumberInput id="port" min={1024} max={65535} bind:value={() => port, (v) => (port = v === null ? null : Number(v))} />
     </Field>
   </Disclosure>
-  <Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>
+  {#if !proxy}<Check bind:checked={eula} required>{t("new.eula_before")} <a href="https://aka.ms/MinecraftEULA" target="_blank" rel="noreferrer">{t("new.eula_link")}</a> {t("new.eula_after")}</Check>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <Submit {busy} wait={t(from === "pack" ? "new.pack_busy" : "new.busy")} disabled={(bedrock && !here?.info?.bedrock) || (from === "pack" ? !file : !version)}>{t("new.submit")}</Submit>
 </form>

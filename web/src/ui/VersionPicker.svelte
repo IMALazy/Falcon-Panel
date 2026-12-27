@@ -9,7 +9,7 @@
   // only narrows the types down, for servers that cannot become just anything.
   let { kind = $bindable("paper"), version = $bindable(""), only = () => true }: { kind: string; version: string; only?: (kind: string) => boolean } = $props();
 
-  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about", fabric: "kind.fabric_about", forge: "kind.forge_about", neoforge: "kind.neoforge_about", bedrock: "kind.bedrock_about" } as const;
+  const about = { paper: "kind.paper_about", purpur: "kind.purpur_about", vanilla: "kind.vanilla_about", fabric: "kind.fabric_about", forge: "kind.forge_about", neoforge: "kind.neoforge_about", bedrock: "kind.bedrock_about", velocity: "kind.velocity_about" } as const;
   const kinds = $derived((Object.keys(about) as (keyof typeof about)[]).filter(only).map((k) => ({ value: k as string, label: kindName(k), about: t(about[k]) })));
   let versions = $state.raw<Version[]>([]);
   let error = $state("");
@@ -39,12 +39,12 @@
 
 {#if error}
   <div class="field">
-    <span class="label">{t("new.version")}</span>
+    <span class="label">{t(kind === "velocity" ? "new.version_own" : "new.version")}</span>
     <p class="error" role="alert">{error}</p>
     <button type="button" class="link" onclick={() => attempt++}>{t("reason.retry")}</button>
   </div>
 {:else}
-  <Field id="version" label={t("new.version")} hint={t(beta ? "new.version_beta_hint" : "new.version_hint")} warn={beta}>
+  <Field id="version" label={t(kind === "velocity" ? "new.version_own" : "new.version")} hint={kind === "velocity" ? t("new.version_proxy") : t(beta ? "new.version_beta_hint" : "new.version_hint")} warn={beta}>
     <Select id="version" bind:value={version} disabled={!versions.length} placeholder={t("app.loading")} options={versions.map((v) => ({ value: v.id, label: v.stable ? v.id : t("new.version_beta", { id: v.id }) }))} />
   </Field>
 {/if}

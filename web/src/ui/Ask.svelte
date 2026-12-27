@@ -36,7 +36,7 @@
       {#if q.input}
         <Field id="ask-text" label={q.input.label} hint={q.input.hint}>
           {#if q.input.type === "password"}
-            <Password id="ask-text" bind:value={text} required={!q.input.optional} minlength={q.input.minlength} autocomplete="new-password" />
+            <Password id="ask-text" bind:value={text} required={!q.input.optional} minlength={q.input.minlength} autocomplete={q.input.known ? "current-password" : "new-password"} />
           {:else}
             <input id="ask-text" bind:value={text} required={!q.input.optional} autocomplete="off" spellcheck="false" />
           {/if}

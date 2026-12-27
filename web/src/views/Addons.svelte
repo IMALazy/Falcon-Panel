@@ -36,7 +36,7 @@
 
   const base = $derived(`/servers/${server.id}/addons`);
   const plugins = $derived(["paper", "purpur"].includes(status?.kind ?? server.kind));
-  const idle = $derived(["offline", "crashed"].includes(status?.state ?? "") && !status?.task && !status?.backup);
+  const idle = $derived(["offline", "crashed", "asleep"].includes(status?.state ?? "") && !status?.task && !status?.backup);
 
   let finding = $state(false);
   let rows = $state.raw<Row[] | null>(null);

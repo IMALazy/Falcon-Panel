@@ -16,6 +16,7 @@
     id: number;
     username: string;
     admin: boolean;
+    two_step: boolean;
   }
   let list = $state.raw<User[] | null>(null);
   let error = $state("");
@@ -71,6 +72,10 @@
     await change(api("PATCH", `/users/${u.id}`, { admin: !u.admin }), t("users.changed", { name: u.username }));
   }
 
+  async function twoStepOff(u: User) {
+    if ((await ask({ title: t("users.two_step_title", { name: u.username }), body: t("users.two_step_body"), action: t("two.off"), danger: true })) !== null) await change(api("PATCH", `/users/${u.id}`, { two_step: false }), t("users.changed", { name: u.username }));
+  }
+
   async function remove(u: User) {
     if ((await ask({ title: t("users.delete_title", { name: u.username }), body: t("users.delete_body"), action: t("app.delete"), danger: true })) !== null) await change(api("DELETE", `/users/${u.id}`), t("users.deleted", { name: u.username }));
   }
@@ -107,11 +112,12 @@
         <li transition:row animate:flip={shift}>
           <div>
             <strong>{u.username}</strong>{#if me}&nbsp;<span class="soft">({t("users.you")})</span>{/if}
-            <p class="small soft">{t(u.admin ? "users.admin" : "users.member")}</p>
+            <p class="small soft">{t(u.admin ? "users.admin" : "users.member")}{#if u.two_step}, {t("users.two_step")}{/if}</p>
           </div>
           {#if !me}
             <div class="row">
               <button class="button small-button" onclick={() => setPassword(u)}>{t("users.reset")}</button>
+              {#if u.two_step}<button class="button small-button" onclick={() => twoStepOff(u)}>{t("two.off")}</button>{/if}
               <button class="button small-button" onclick={() => setAdmin(u)}>{t(u.admin ? "users.remove_admin" : "users.make_admin")}</button>
               <button class="button small-button danger" onclick={() => remove(u)}>{t("app.delete")}</button>
             </div>

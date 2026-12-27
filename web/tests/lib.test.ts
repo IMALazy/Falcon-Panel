@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { known, next, online, typed } from "../src/lib/commands.ts";
+import { device } from "../src/lib/device.ts";
 import { diff, type Row } from "../src/lib/diff.ts";
 import { recent, SPAN } from "../src/lib/events.ts";
 import { matches } from "../src/lib/filter.ts";
@@ -328,4 +329,13 @@ test("every language has every text, with the same blanks", () => {
       assert.equal(blanks(s), blanks(en[k]), `${f} ${k}`);
     }
   }
+});
+
+test("what a browser calls itself, for people", () => {
+  assert.equal(device("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"), "Chrome, Windows");
+  assert.equal(device("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0"), "Edge, Windows");
+  assert.equal(device("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Version/18.0 Mobile Safari/604.1"), "Safari, iPhone");
+  assert.equal(device("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36"), "Chrome, Android");
+  assert.equal(device("a-script/1.0"), "a-script/1.0");
+  assert.equal(device(""), "");
 });

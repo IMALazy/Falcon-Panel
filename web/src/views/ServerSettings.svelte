@@ -1,11 +1,15 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { api, explain, kindName, type NodeInfo, type Server, type Status } from "../lib/api";
+  import { api, explain, isIdle, kindName, type Machine, type NodeInfo, type Server, type Status } from "../lib/api";
   import { go, notify, session } from "../lib/app.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import { lang, t } from "../lib/i18n.svelte";
   import { ask } from "../lib/ask.svelte";
   import Submit from "../ui/Submit.svelte";
   import Alerts from "../ui/Alerts.svelte";
+  import CopyServer from "../ui/CopyServer.svelte";
+  import Disclosure from "../ui/Disclosure.svelte";
+  import Move from "../ui/Move.svelte";
+  import ServerIcon from "../ui/ServerIcon.svelte";
   import PackSection from "./PackSection.svelte";
   import Props from "./Props.svelte";
   import Memory from "../ui/Memory.svelte";
@@ -26,14 +30,25 @@
   let kind = $state(first.kind);
   let version = $state(first.version);
   let total = $state(0);
+  let node = $state.raw<NodeInfo | null>(null);
+  let machines = $state.raw<Machine[]>([]);
+  let cpu = $state<number | null>(first.cpu_limit || null);
+  let disk = $state<number | null>(first.disk_mb ? Math.round(first.disk_mb / 1024) : null);
+  let sleeps = $state(first.sleep_minutes > 0);
+  let sleep = $state<number | null>(first.sleep_minutes || 15);
+  const admin = !!session.user?.admin;
+  const java = first.kind !== "bedrock" && first.kind !== "velocity";
+  const num = (v: number | string | null) => (v === null || v === "" ? null : Number(v));
   let error = $state("");
   let busy = $state(false);
 
-  const idle = $derived(status?.state === "offline" || status?.state === "crashed" || status?.state === "install_failed");
+  const idle = $derived(isIdle(status));
   const installed = $derived({ kind: status?.kind ?? server.kind, version: status?.version ?? server.version });
 
   onMount(async () => {
-    total = await api<NodeInfo>("GET", `/servers/${server.id}/node`).then((n) => Math.floor(n.mem_total / 2 ** 20), () => 0);
+    if (admin) api<Machine[]>("GET", "/nodes").then((m) => (machines = m), () => {});
+    node = await api<NodeInfo>("GET", `/servers/${server.id}/node`).catch(() => null);
+    total = Math.floor((node?.mem_total ?? 0) / 2 ** 20);
   });
 
   async function save(e: SubmitEvent) {
@@ -41,7 +56,10 @@
     busy = true;
     error = "";
     try {
-      onchange(await api<Server>("PATCH", `/servers/${server.id}`, { name, memory_mb: memory, port, auto_start: autoStart, auto_restart: autoRestart }));
+      const body = { name, memory_mb: memory, port, auto_start: autoStart, auto_restart: autoRestart };
+      const limits = admin ? { cpu_limit: cpu ?? 0, disk_mb: (disk ?? 0) * 1024 } : {};
+      const rest = java ? { sleep_minutes: sleeps ? (sleep ?? 15) : 0, lang: lang.value } : {};
+      onchange(await api<Server>("PATCH", `/servers/${server.id}`, { ...body, ...limits, ...rest }));
     } catch (e) {
       error = explain(e);
     }
@@ -83,11 +101,33 @@
     </Field>
     <Switch bind:checked={autoStart}>{t("settings.auto_start")}<br /><span class="soft small">{t("settings.auto_start_hint")}</span></Switch>
     <Switch bind:checked={autoRestart}>{t("settings.auto_restart")}<br /><span class="soft small">{t("settings.auto_restart_hint")}</span></Switch>
+    {#if java}
+      <Switch bind:checked={sleeps}>{t("sleep.switch")}<br /><span class="soft small">{t("sleep.hint")}</span></Switch>
+      {#if sleeps}
+        <Field id="sleep" label={t("sleep.after")}>
+          <NumberInput id="sleep" min={1} max={1440} required bind:value={() => sleep, (v) => (sleep = num(v))} />
+        </Field>
+      {/if}
+    {/if}
+    {#if admin}
+      <Disclosure title={t("limit.title")}>
+        <div class="stack">
+          <Field id="cpu" label={t("limit.cpu")} hint={t(node && node.cpu_limit === false ? "limit.cpu_soft" : "limit.cpu_hint", { n: (node?.cpus ?? 1) * 100 })} warn={!!cpu && node?.cpu_limit === false}>
+            <NumberInput id="cpu" by={10} min={10} max={(node?.cpus ?? 1024) * 100} bind:value={() => cpu, (v) => (cpu = num(v))} />
+          </Field>
+          <Field id="disk" label={t("limit.disk")} hint={t("limit.disk_hint")}>
+            <NumberInput id="disk" min={1} max={100000} bind:value={() => disk, (v) => (disk = num(v))} />
+          </Field>
+        </div>
+      </Disclosure>
+    {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Submit {busy} failed={!!error} told={t("app.saved")}>{t("app.save")}</Submit>
   </form>
 
-  <Props {server} running={status?.state === "running"} />
+  {#if server.kind !== "bedrock"}<ServerIcon {server} {status} />{/if}
+
+  {#if server.kind !== "velocity"}<Props {server} running={status?.state === "running"} />{/if}
 
   <section class="stack">
     <div>
@@ -95,7 +135,7 @@
       <p class="soft">{t("settings.version_now", { kind: kindName(installed.kind), version: installed.version })}</p>
     </div>
     {#if idle}
-      <VersionPicker bind:kind bind:version only={(k) => (k === "bedrock") === (server.kind === "bedrock")} />
+      <VersionPicker bind:kind bind:version only={(k) => (["bedrock", "velocity"].includes(server.kind) ? k === server.kind : k !== "bedrock" && k !== "velocity")} />
       <p>{t("settings.version_warn")}</p>
       <button class="button" onclick={install} disabled={!version}>{t("settings.install", { kind: kindName(kind), version })}</button>
     {:else}
@@ -103,11 +143,29 @@
     {/if}
   </section>
 
-  {#if server.perms.includes("addons") && server.kind !== "bedrock"}<PackSection {server} {status} {idle} {onclose} />{/if}
+  {#if server.perms.includes("addons") && java}<PackSection {server} {status} {idle} {onclose} />{/if}
 
   <Alerts id={server.id} />
 
-  {#if session.user?.admin}
+  {#if admin}
+    <section class="stack">
+      <div>
+        <h2>{t("copy.title")}</h2>
+        <p class="soft">{t(idle ? "copy.about" : "copy.offline")}</p>
+      </div>
+      {#if idle}<Disclosure title={t("copy.open")}><CopyServer from={{ server: server.id }} name={server.name} kind={server.kind} memory={server.memory_mb} node={server.node} /></Disclosure>{/if}
+    </section>
+    {#if machines.length > 1}
+      <Move
+        {server}
+        {machines}
+        {idle}
+        onstart={async () => {
+          onchange(await api<Server>("GET", `/servers/${server.id}`));
+          onclose();
+        }}
+      />
+    {/if}
     <section class="stack">
       <div>
         <h2>{t("settings.delete")}</h2>

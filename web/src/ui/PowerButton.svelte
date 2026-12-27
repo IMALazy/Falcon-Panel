@@ -30,6 +30,8 @@
       case "offline":
       case "crashed":
         return [start];
+      case "asleep":
+        return [{ ...start, label: t("power.wake") }, { ...stop, label: t("power.turn_off") }];
       case "starting":
         return [stop, force];
       case "running":

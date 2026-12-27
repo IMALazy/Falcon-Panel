@@ -69,7 +69,7 @@
         <li transition:row animate:flip={shift}>
           <span class="feather"><Tone tone={tone(s.status?.state)} /></span>
           <div class="who">
-            <a href="#/server/{s.id}">{s.name}</a>
+            <a href="#/server/{s.id}">{#if s.status?.icon}<img src="/api/servers/{s.id}/icon?v={s.status.icon}" alt="" width="28" height="28" />{/if}{s.name}</a>
             <p class="soft small">{kindName(s.kind)} {s.version}</p>
           </div>
           <div class="state">
@@ -152,6 +152,12 @@
     line-height: 1.3;
     text-decoration: none;
     overflow-wrap: anywhere;
+  }
+  .who img {
+    margin-right: 0.6rem;
+    border-radius: 4px;
+    vertical-align: -0.4rem;
+    image-rendering: pixelated;
   }
   /* The whole row opens the server; buttons sit above this layer. */
   .who a::after {

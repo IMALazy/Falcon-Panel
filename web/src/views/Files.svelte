@@ -571,7 +571,7 @@
   </div>
   {#if session.sftp}
     <div class="sftp"><Disclosure title={t("sftp.title")}>
-      <p class="soft">{t("sftp.lead")}</p>
+      <p class="soft">{t("sftp.lead")} {t("sftp.key")}</p>
       <dl>
         <dt>{t("sftp.host")}</dt>
         <dd class="mono">{location.hostname}</dd>

@@ -1,9 +1,9 @@
 import { has, t, type Key } from "./i18n.svelte";
 
-export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring";
+export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring" | "asleep";
 
 export interface Progress {
-  step: "java" | "server" | "loader" | "pack" | "addons" | "save" | "backup" | "restore";
+  step: "java" | "server" | "loader" | "pack" | "addons" | "save" | "backup" | "restore" | "upload" | "download" | "copy" | "move";
   done: number;
   total: number;
 }
@@ -27,6 +27,7 @@ export interface Status {
   cpu: number;
   mem: number;
   restart_needed: boolean;
+  icon?: number; // changes with the picture
 }
 
 export interface Server {
@@ -42,6 +43,11 @@ export interface Server {
   auto_start: boolean;
   auto_restart: boolean;
   perms: Perm[];
+  cpu_limit: number; // percent of one core; 0 for no limit
+  disk_mb: number;
+  sleep_minutes: number;
+  backup_skip: string[];
+  move: { to: string; error?: string } | null;
   status: Status | null;
 }
 
@@ -78,6 +84,16 @@ export interface NodeInfo {
   mem_used: number;
   disk_total: number;
   disk_free: number;
+  cpus?: number;
+  cpu_limit?: boolean; // whether a limit is more than advice
+}
+
+export interface Account {
+  two_step: boolean;
+  recovery_left: number;
+  sessions: { id: string; current: boolean; created_at: number; seen_at: number; address: string; agent: string }[];
+  passkeys: { id: number; name: string; host: string; created_at: number; used_at: number }[];
+  keys: { id: number; name: string; read_only: boolean; created_at: number; used_at: number; expires_at: number }[];
 }
 
 export interface User {
@@ -123,6 +139,9 @@ export function explain(e: unknown): string {
   const state = "state." + e.detail;
   return t(has(key) ? key : "err.internal", { detail: e.detail, state: has(state) ? t(state).toLowerCase() : e.detail });
 }
+
+// isIdle says that the server's program is not there, so its files hold still.
+export const isIdle = (s?: Status | null) => !!s && ["offline", "crashed", "install_failed", "asleep"].includes(s.state);
 
 export const kindName = (kind: string) => (has("kind." + kind) ? t(("kind." + kind) as Key) : kind);
 
