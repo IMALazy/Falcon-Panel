@@ -109,6 +109,11 @@
             <pre tabindex="0"><code>curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh</code></pre>
             <button type="button" class="copy" data-done="Tersalin" hidden>Salin</button>
           </div>
+          <p>Di Alpine Linux, jalankan ini sebagai root:</p>
+          <div class="command">
+            <pre tabindex="0"><code>wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh</code></pre>
+            <button type="button" class="copy" data-done="Tersalin" hidden>Salin</button>
+          </div>
           <p class="fine">Untuk x64 dan ARM64. Versi ARM64 belum diuji di perangkat nyata.</p>
         </div>
       </div>
@@ -139,7 +144,7 @@
       <h2>Tanya jawab</h2>
       <div class="faq">
         <details><summary>Apakah teman bisa masuk dari rumah mereka?</summary><p>Bisa. Buka port server, biasanya 25565, di router dan arahkan ke komputer Anda. Falcon menawarkan membuka firewall komputer, tetapi tidak bisa mengatur router.</p></details>
-        <details><summary>Komputer seperti apa yang dibutuhkan?</summary><p>Windows 64-bit, atau Linux dengan systemd seperti Ubuntu dan Debian. Falcon sendiri memakai sekitar 30&nbsp;MB RAM saat diam. Yang butuh banyak RAM adalah server Minecraft: siapkan sekitar 2&nbsp;GB, atau lebih kalau memakai modpack.</p></details>
+        <details><summary>Komputer seperti apa yang dibutuhkan?</summary><p>Windows 64-bit, atau Linux seperti Ubuntu, Debian, dan Alpine. Falcon sendiri memakai sekitar 30&nbsp;MB RAM saat diam. Yang butuh banyak RAM adalah server Minecraft: siapkan sekitar 2&nbsp;GB, atau lebih kalau memakai modpack.</p></details>
         <details><summary>Kenapa Windows menampilkan peringatan saat memasang?</summary><p>Karena programnya belum ditandatangani secara digital. Pilih <b>More info</b>, lalu <b>Run anyway</b>. Kode programnya bisa Anda periksa di GitHub.</p></details>
         <details><summary>Apa bedanya dengan Pterodactyl?</summary><p>Falcon tidak memerlukan Docker, PHP, atau database terpisah, jadi jauh lebih singkat dipasang. Sebagai gantinya, server tidak diisolasi satu sama lain. Untuk menjual hosting, Pterodactyl lebih tepat.</p></details>
         <details><summary>Apakah CurseForge langsung bisa dipakai?</summary><p>Modrinth langsung bisa. CurseForge meminta API key gratis dari situs mereka, yang cukup dimasukkan sekali di panel.</p></details>

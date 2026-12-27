@@ -109,6 +109,11 @@
             <pre tabindex="0"><code>curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh</code></pre>
             <button type="button" class="copy" data-done="Copied" hidden>Copy</button>
           </div>
+          <p>On Alpine Linux, run this as root:</p>
+          <div class="command">
+            <pre tabindex="0"><code>wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh</code></pre>
+            <button type="button" class="copy" data-done="Copied" hidden>Copy</button>
+          </div>
           <p class="fine">For x64 and ARM64. The ARM64 version has not been tested on real hardware yet.</p>
         </div>
       </div>
@@ -139,7 +144,7 @@
       <h2>Questions</h2>
       <div class="faq">
         <details><summary>Can friends join from their own homes?</summary><p>Yes. Forward the server's port, usually 25565, in your router to your computer. Falcon offers to open the computer's firewall, but it cannot configure your router.</p></details>
-        <details><summary>What kind of computer do I need?</summary><p>64-bit Windows, or Linux with systemd such as Ubuntu and Debian. Falcon itself uses about 30&nbsp;MB of RAM when idle. The Minecraft server is what needs memory: plan for about 2&nbsp;GB, or more with a modpack.</p></details>
+        <details><summary>What kind of computer do I need?</summary><p>64-bit Windows, or Linux such as Ubuntu, Debian and Alpine. Falcon itself uses about 30&nbsp;MB of RAM when idle. The Minecraft server is what needs memory: plan for about 2&nbsp;GB, or more with a modpack.</p></details>
         <details><summary>Why does Windows warn me during installation?</summary><p>Because the program is not digitally signed yet. Choose <b>More info</b>, then <b>Run anyway</b>. You can inspect the source code on GitHub.</p></details>
         <details><summary>How is it different from Pterodactyl?</summary><p>Falcon needs no Docker, PHP or separate database, so it is much quicker to set up. In exchange, servers are not isolated from each other. For selling hosting, Pterodactyl is the better choice.</p></details>
         <details><summary>Does CurseForge work right away?</summary><p>Modrinth does. CurseForge asks for a free API key from their site, which you enter in the panel once.</p></details>

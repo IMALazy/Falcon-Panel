@@ -64,6 +64,47 @@ jobs:
           sudo ./new install --yes
           sudo ./new uninstall --yes --delete-data
           test ! -e /var/lib/falcon && test ! -e /usr/local/bin/falcon && ! systemctl is-active falcon
+  # Alpine starts its services with OpenRC, and has only BusyBox's commands.
+  install-alpine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: |
+          mkdir files
+          CGO_ENABLED=0 go build -ldflags "-X main.version=0.0.1" -o files/old ./cmd/falcon
+          CGO_ENABLED=0 go build -ldflags "-X main.version=9.9.9" -o files/falcon-linux-amd64 ./cmd/falcon
+          (cd files && sha256sum falcon-linux-amd64 > checksums.txt)
+          cp scripts/install.sh files/
+      - run: |
+          set -eu
+          docker run -d --privileged --name alpine -v "$PWD/files:/files" alpine:3 sh -c 'apk add -q openrc && sed -i /getty/d /etc/inittab && exec /sbin/init'
+          for i in $(seq 30); do docker exec alpine test -e /run/openrc/softlevel && break; sleep 1; done
+          cat > check.sh <<'EOF'
+          set -eu
+          answers() { wget -qO- http://127.0.0.1:8080/api/bootstrap; }
+          serving() { pgrep -f '^/usr/local/bin/falcon serve'; }
+          if command -v curl || command -v useradd; then echo "this is not a plain Alpine"; exit 1; fi
+          /files/old install --yes
+          answers | grep '"version":"0.0.1"'
+          rc-service falcon status
+          rc-update show default | grep falcon
+          test "$(stat -c %U /proc/$(serving))" = falcon
+          kill -9 "$(serving)"; sleep 9
+          answers | grep '"version":"0.0.1"'
+          # The command from the README, with the files of this build.
+          cat /files/install.sh | sed 's#wget -O "$2" "$1"#cp "$1" "$2"#' | FALCON_FROM=/files sh -s -- --yes
+          answers | grep '"version":"9.9.9"'
+          rc-service falcon restart; sleep 3
+          answers | grep '"version":"9.9.9"'
+          falcon uninstall --yes --delete-data
+          if pgrep -f supervise-daemon; then echo "still running"; exit 1; fi
+          for f in /etc/init.d/falcon /etc/runlevels/default/falcon /usr/local/bin/falcon /var/lib/falcon; do test ! -e $f; done
+          EOF
+          docker cp check.sh alpine:/check.sh
+          docker exec alpine sh /check.sh
   install-windows:
     runs-on: windows-latest
     steps:

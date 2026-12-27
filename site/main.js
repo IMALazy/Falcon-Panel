@@ -36,12 +36,11 @@ for (const [i, tab] of tabs.entries()) {
 }
 choose(tabs[0]);
 
-const copy = document.querySelector(".copy");
-if (navigator.clipboard) {
+for (const copy of navigator.clipboard ? document.querySelectorAll(".copy") : []) {
   const label = copy.textContent;
   copy.hidden = false;
   copy.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(document.querySelector(".command code").textContent);
+    await navigator.clipboard.writeText(copy.closest(".command").querySelector("code").textContent);
     copy.textContent = copy.dataset.done;
     setTimeout(() => (copy.textContent = label), 2000);
   });

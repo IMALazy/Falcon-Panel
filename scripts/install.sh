@@ -2,6 +2,8 @@
 # Installs or updates Falcon Panel as a service. Usage:
 #   curl -fsSL URL/install.sh | sudo sh
 #   curl -fsSL URL/install.sh | sudo sh -s -- --join CODE
+# On Alpine, which has neither curl nor sudo, as root:
+#   wget -qO- URL/install.sh | sh
 # The release script fills in the address.
 set -eu
 FROM="${FALCON_FROM:-@RELEASE@}"
@@ -11,7 +13,7 @@ fail() { echo "falcon: $1" >&2; exit 1; }
 # Everything is in a function, so a download that breaks off runs nothing.
 main() {
 	[ "$(uname -s)" = Linux ] || fail "this installer is for Linux; on Windows use install.ps1"
-	[ "$(id -u)" = 0 ] || fail "run this with sudo"
+	[ "$(id -u)" = 0 ] || fail "run this as root, for example with sudo"
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;

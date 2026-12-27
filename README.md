@@ -23,6 +23,19 @@ Windows mungkin menampilkan peringatan SmartScreen karena programnya belum ditan
 curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
 ```
 
+**Alpine Linux** (dengan OpenRC), sebagai root:
+
+```
+wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh
+```
+
+Di Alpine, Falcon berjalan sebagai service OpenRC:
+
+```
+rc-service falcon status      # juga: start, stop, restart
+rc-update del falcon          # jangan menyala otomatis; add untuk mengembalikan
+```
+
 Installer mencetak alamat panel dan kode setup. Cocok untuk prosesor x64 dan ARM64.
 
 Windows juga bisa lewat PowerShell: 
@@ -39,7 +52,7 @@ irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1
 |---|---|---|
 | Program | `C:\Program Files\Falcon` | `/usr/local/bin/falcon` |
 | Dunia, backup, akun | `C:\ProgramData\Falcon` | `/var/lib/falcon` |
-| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon` |
+| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon`; Alpine: `/var/lib/falcon/falcon.log` |
 
 Lupa password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: terminal sebagai administrator).
 
@@ -109,7 +122,7 @@ sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel      # semua paket rilis ke dis
 | `internal/node` | Proses server, file, backup |
 | `internal/software`, `internal/addons` | Versi server; mod, plugin, modpack |
 | `internal/tunnel` | Sambungan panel ke mesin lain |
-| `internal/service`, `internal/https` | Service Windows dan systemd; sertifikat |
+| `internal/service`, `internal/https` | Service Windows, systemd, dan OpenRC; sertifikat |
 | `web` | Tampilan (Svelte) |
 | `site` | Web perkenalan, HTML biasa tanpa build |
 

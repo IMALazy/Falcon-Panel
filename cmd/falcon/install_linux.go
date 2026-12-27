@@ -2,10 +2,29 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
+
+	"falcon-panel/internal/service"
 )
 
-const logHint = "sudo journalctl -u falcon -e"
+func logHint() string {
+	if service.Journal() {
+		return "sudo journalctl -u falcon -e"
+	}
+	return filepath.Join(service.DataDir, "falcon.log")
+}
+
+// asRoot is how to run a command with full rights here.
+func asRoot(command string) string {
+	for _, p := range []string{"sudo", "doas"} {
+		if _, err := exec.LookPath(p); err == nil {
+			return p + " " + command
+		}
+	}
+	return command
+}
 
 const canElevate = false
 

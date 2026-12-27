@@ -14,7 +14,10 @@ import (
 	"falcon-panel/internal/service"
 )
 
-var logHint = filepath.Join(service.DataDir, "falcon.log")
+func logHint() string { return filepath.Join(service.DataDir, "falcon.log") }
+
+// asRoot is for Linux: Windows asks by itself.
+func asRoot(command string) string { return command }
 
 const canElevate = true // Windows can ask for more rights later on
 

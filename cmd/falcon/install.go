@@ -141,7 +141,7 @@ func confirm(o options, question string) bool {
 func install(o options) error {
 	if o.join == "" && !o.yes && !o.chosen && console.real() {
 		if !canElevate && !service.Elevated() {
-			return errors.New(say("sudo", os.Args[0]+" install"))
+			return errors.New(say("root", asRoot(os.Args[0]+" install")))
 		}
 		cmd, err := menu(&o)
 		if cmd == "" || err != nil {
@@ -192,7 +192,7 @@ func install(o options) error {
 	node := s.Args[0] == "node"
 	if err := service.Install(s); err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(say("sudo", os.Args[0]+" install"))
+			return errors.New(say("root", asRoot(os.Args[0]+" install")))
 		}
 		return err
 	}
@@ -218,7 +218,7 @@ func install(o options) error {
 	up := answersSoon(at.Panel)
 	console.stop(up)
 	if !up {
-		fmt.Println("\n" + say("silent") + " " + logHint)
+		fmt.Println("\n" + say("silent") + " " + logHint())
 		return nil
 	}
 	code := ""
@@ -288,7 +288,7 @@ func uninstall(o options) error {
 	console.stop(err == nil)
 	if err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(say("sudo", os.Args[0]+" uninstall"))
+			return errors.New(say("root", asRoot(os.Args[0]+" uninstall")))
 		}
 		return err
 	}

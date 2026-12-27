@@ -23,6 +23,19 @@ Windows may show a SmartScreen warning because the program is not signed yet. Ch
 curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
 ```
 
+**Alpine Linux** (with OpenRC), as root:
+
+```
+wget -qO- https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sh
+```
+
+On Alpine, Falcon runs as an OpenRC service:
+
+```
+rc-service falcon status      # also: start, stop, restart
+rc-update del falcon          # do not start with the machine; add puts it back
+```
+
 The installer prints the panel's address and a setup code. It works on x64 and ARM64 processors.
 
 Windows can also be installed from PowerShell: `irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex`
@@ -35,7 +48,7 @@ Windows can also be installed from PowerShell: `irm https://github.com/IMALazy/F
 |---|---|---|
 | Program | `C:\Program Files\Falcon` | `/usr/local/bin/falcon` |
 | Worlds, backups, accounts | `C:\ProgramData\Falcon` | `/var/lib/falcon` |
-| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon` |
+| Log | `C:\ProgramData\Falcon\falcon.log` | `journalctl -u falcon`; Alpine: `/var/lib/falcon/falcon.log` |
 
 Forgot a password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: a terminal as administrator).
 

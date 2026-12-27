@@ -38,7 +38,7 @@ var texts = map[string][2]string{
 	"copying":    {"Menyalin program.", "Copying the program."},
 	"starting":   {"Menyalakan Falcon.", "Starting Falcon."},
 	"rights":     {"Windows akan meminta izin administrator.", "Windows will ask for administrator permission."},
-	"sudo":       {"Jalankan dengan sudo: sudo %s", "Run it with sudo: sudo %s"},
+	"root":       {"Perintah ini perlu dijalankan sebagai root: %s", "This has to be run as root: %s"},
 	"firewall":   {"Buka firewall supaya panel dan server Minecraft bisa dijangkau dari komputer lain?", "Open the firewall so that other computers can reach the panel and the Minecraft servers?"},
 	"fw_failed":  {"Firewall tidak bisa diubah:", "The firewall could not be changed:"},
 	"done":       {"Falcon %s terpasang. Buka salah satu alamat ini di browser:", "Falcon %s is installed. Open one of these in your browser:"},

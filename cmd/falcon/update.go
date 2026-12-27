@@ -90,7 +90,7 @@ func update(o options) error {
 		return nil
 	}
 	if !canElevate && !service.Elevated() {
-		return errors.New(say("sudo", os.Args[0]+" update"))
+		return errors.New(say("root", asRoot(os.Args[0]+" update")))
 	}
 	if !o.chosen && !confirm(o, say("u_ask", now, next.version)) {
 		fmt.Println(say("cancelled"))

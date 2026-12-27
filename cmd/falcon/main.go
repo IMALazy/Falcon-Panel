@@ -58,6 +58,7 @@ type options struct {
 	join               string
 	yes, pause, purge  bool
 	chosen             bool // the person has picked from the menu already
+	log                bool // write to a file in the data folder
 	check              bool // only look for a new version
 	updating           bool // "falcon update" runs this
 }
@@ -83,6 +84,7 @@ func main() {
 	fs.BoolVar(&o.pause, "pause", false, "")
 	fs.BoolVar(&o.purge, "delete-data", false, "")
 	fs.BoolVar(&o.chosen, "chosen", false, "")
+	fs.BoolVar(&o.log, "log", false, "")
 	fs.BoolVar(&o.check, "check", false, "")
 	fs.BoolVar(&o.updating, "updating", false, "")
 	// Flags may come before or after the other words.
@@ -144,7 +146,7 @@ func (o options) folder() string {
 // running calls f with a context that ends when Falcon should stop: at Ctrl+C,
 // or when the service manager says so.
 func running(o options, f func(context.Context) error) error {
-	is, err := service.Run(func(ctx context.Context) error {
+	logged := func(ctx context.Context) error {
 		// Nobody sees a service's output, so it goes to a file.
 		if w, err := newLog(filepath.Join(o.folder(), "falcon.log")); err == nil {
 			defer w.Close()
@@ -155,13 +157,16 @@ func running(o options, f func(context.Context) error) error {
 			slog.Error("Falcon stopped", "err", err)
 		}
 		return err
-	})
-	if is || err != nil {
+	}
+	if is, err := service.Run(logged); is || err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop) // a second Ctrl+C ends Falcon at once
+	if o.log {
+		return logged(ctx)
+	}
 	return f(ctx)
 }
 
