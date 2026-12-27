@@ -13,18 +13,19 @@ Panel server Minecraft yang ringan untuk Windows dan Linux. Satu program, tanpa 
 
 ## Memasang
 
-**Windows** (64-bit): unduh `falcon-windows-amd64.exe` dari halaman rilis, klik dua kali, lalu setujui izin administrator. Browser terbuka sendiri untuk membuat akun admin.
+**Windows** (64-bit): unduh `falcon-windows-amd64.exe` dari [halaman rilis](https://github.com/IMALazy/Falcon-Panel/releases/latest), klik dua kali, lalu setujui izin administrator. Browser terbuka sendiri untuk membuat akun admin.
 
 Windows mungkin menampilkan peringatan SmartScreen karena programnya belum ditandatangani. Pilih *More info*, lalu *Run anyway*.
 
 **Linux** (dengan systemd: Ubuntu, Debian, Fedora, dan sejenisnya):
 
 ```
-chmod +x falcon-linux-amd64
-sudo ./falcon-linux-amd64 install
+curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
 ```
 
-Installer mencetak alamat panel dan kode setup. Kalau rilisnya sudah dipublikasikan, `install.sh` dan `install.ps1` di halaman rilis mengerjakan semuanya dalam satu baris.
+Installer mencetak alamat panel dan kode setup. Cocok untuk prosesor x64 dan ARM64.
+
+Windows juga bisa lewat PowerShell: `irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex`
 
 **Memperbarui:** jalankan installer versi baru dengan cara yang sama. Dunia disimpan dulu, dan database panel disalin sebelum diubah.
 
@@ -94,7 +95,7 @@ Butuh Go 1.27+ dan Node.js 22+.
 cd web && npm ci && npm run build && cd ..
 go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/falcon
-sh scripts/release.sh 1.0.0 PEMILIK/REPO      # semua paket rilis ke dist/, tanpa mengunggah
+sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel      # semua paket rilis ke dist/, tanpa mengunggah
 ```
 
 | Folder | Isi |

@@ -13,18 +13,19 @@ A light Minecraft server panel for Windows and Linux. One program, no Docker or 
 
 ## Installing
 
-**Windows** (64-bit): download `falcon-windows-amd64.exe` from the releases page, double-click it, and allow administrator rights. Your browser opens by itself to create the admin account.
+**Windows** (64-bit): download `falcon-windows-amd64.exe` from the [releases page](https://github.com/IMALazy/Falcon-Panel/releases/latest), double-click it, and allow administrator rights. Your browser opens by itself to create the admin account.
 
 Windows may show a SmartScreen warning because the program is not signed yet. Choose *More info*, then *Run anyway*.
 
 **Linux** (with systemd: Ubuntu, Debian, Fedora and the like):
 
 ```
-chmod +x falcon-linux-amd64
-sudo ./falcon-linux-amd64 install
+curl -fsSL https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.sh | sudo sh
 ```
 
-The installer prints the panel's address and a setup code. Once a release is published, `install.sh` and `install.ps1` on the releases page do all of this in one line.
+The installer prints the panel's address and a setup code. It works on x64 and ARM64 processors.
+
+Windows can also be installed from PowerShell: `irm https://github.com/IMALazy/Falcon-Panel/releases/latest/download/install.ps1 | iex`
 
 **Updating:** run the installer of the new version the same way. Worlds are saved first, and the panel's database is copied before it is changed.
 
@@ -94,7 +95,7 @@ Needs Go 1.27+ and Node.js 22+.
 cd web && npm ci && npm run build && cd ..
 go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/ ./cmd/falcon
-sh scripts/release.sh 1.0.0 OWNER/REPO        # all release files into dist/, uploads nothing
+sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel        # all release files into dist/, uploads nothing
 ```
 
 Falcon is not affiliated with Mojang or Microsoft. Creating a server means accepting the [Minecraft EULA](https://aka.ms/MinecraftEULA).

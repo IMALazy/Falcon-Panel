@@ -8,3 +8,7 @@ node_modules/
 !/web/dist/.gitkeep
 *.exe
 *.test
+*.out
+coverage.*
+*.coverprofile
+.env
