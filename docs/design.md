@@ -48,6 +48,9 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
 | `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, angka yang berganti |
 | `ui/Pager.svelte`, `ui/Address.svelte`, `ui/Cover.svelte` | Nomor halaman, alamat satu baris, dan gambar mod atau huruf depannya bila tidak ada gambar |
+| `ui/VersionDialog.svelte`, `lib/notes.ts` | Daftar versi satu mod, catatan perubahan, dan sakelar tahan versi |
+| `ui/Players.svelte`, `lib/players.ts` | Pemain yang sedang bermain dan menu tindakannya, dipakai juga oleh nama di konsol |
+| `ui/Alerts.svelte` | Pemberitahuan webhook per server, mati sampai diisi |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |
@@ -118,6 +121,8 @@ Pakai `.top` untuk judul dan aksi, `.stack` untuk jarak antarbagian 1.4rem, `.ro
 | Tombol ikon | `.icon` 44px dengan `aria-label`. `Tip` menampilkan nama itu saat ditunjuk atau difokus, jadi jangan menambah `title`. Tambahkan gambar baru di `Icon`, jangan memasang pustaka ikon. |
 | Popup | `Popup` untuk formulir yang dibuka sesekali. Judul dan tombol tutup tetap terlihat, isinya yang bergulir. Fokus awal ada di judul. Klik di luar tidak menutupnya supaya isian tidak hilang. |
 | Menu aksi | Panggil `openMenu()` atau `toggleMenu()`. Di daftar file, menu terbuka lewat klik kanan, tekan lama, tombol menu keyboard, atau tombol ⋯ di baris. Klik kanan tidak boleh menjadi satu-satunya jalan. Shift dan klik kanan tetap membuka menu browser. |
+| Daftar versi | Baris pilihan setinggi 44 px. Baris terpilih memakai warna tinta penuh dengan potongan di sisi kanannya, tanpa bingkai atau tanda tambahan. Catatan perubahan tampil sebagai teks biasa, tidak pernah sebagai HTML. |
+| Pilih banyak | Kotak centang hanya tampil saat tindakan bisa dijalankan. Tombol tindakan muncul di baris yang sama dengan *Pilih semua*. Kolom cari tampil bila isinya lebih dari delapan. |
 | Salin | `Copy` mengganti tulisannya menjadi "Disalin" di tempat, tanpa pesan terpisah. Di samping sebuah nilai pakai `picture`: hanya ikon, yang berubah menjadi centang. |
 | Simpan dan buat | `Submit`. Lebarnya tetap sementara tulisan berganti menjadi tanda proses lalu centang. Tombol yang sudah memberi tahu hasilnya tidak ditemani toast. |
 | Alamat | `Address` memotong nama yang panjang dengan … dan selalu menyisakan port. |
@@ -177,6 +182,8 @@ Prioritaskan ruang baca log dan kolom perintah. Ketika pengguna menggulir ke ata
 Log tetap teks polos dari server, bukan Markdown. `lib/logs.ts` memecah tiap baris menjadi waktu, thread, tingkat dan isi, lalu waktu sampai tingkat ditampilkan redup. Pada layar sempit nama thread disembunyikan. Rincian error Java dilipat, dengan pesan dan penyebab terakhirnya tetap terlihat. Baris yang sama berturut-turut dihitung (`×48`), tetapi baris tanpa waktu tidak, karena sering berupa gambar. Saat mencari, baris tampil utuh dan lipatan yang berisi hasil terbuka.
 
 Garis miring atau Tab membuka daftar perintah. Isinya jawaban server atas perintah `help`, jadi perintah mod dan plugin ikut tampil, dan jawaban itu tidak ditulis ke konsol. Jangan menulis daftar perintah sendiri di frontend. Pengecualiannya nama pemain, `@a` dan sejenisnya, serta mode permainan. Tab pada kotak kosong tetap memindahkan fokus.
+
+Nama pemain dicetak tebal dan membuka menu tindakan. Alamat web bisa dibuka di tab baru. Satu tombol salin berpindah ke baris yang sedang ditunjuk atau disentuh. Nama di konsol tidak masuk urutan Tab, karena daftar pemain di sampingnya punya menu yang sama.
 
 ### File dan backup
 
