@@ -22,6 +22,7 @@ type Options struct {
 	// Args are what the service runs falcon with, besides --data.
 	Args []string
 	Say  func(string) // progress, as a key for the messages
+	URL  string       // for the start menu; "" for a machine without a panel
 	// Version is shown in the list of installed programs.
 	Version string
 }

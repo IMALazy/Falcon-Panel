@@ -151,8 +151,13 @@ func Install(o Options) error {
 			return err
 		}
 	}
-	if err := errors.Join(changePath(true), register(o.Version), os.WriteFile(menu, []byte("[InternetShortcut]\r\nURL=http://localhost:8080\r\n"), 0o644)); err != nil {
+	if err := errors.Join(changePath(true), register(o.Version)); err != nil {
 		return err
+	}
+	if o.URL != "" {
+		if err := os.WriteFile(menu, []byte("[InternetShortcut]\r\nURL="+o.URL+"\r\n"), 0o644); err != nil {
+			return err
+		}
 	}
 	o.Say("starting")
 	return s.Start()

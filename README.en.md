@@ -48,7 +48,7 @@ Forgot a password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: a t
 | 25565-25665 TCP | Java servers |
 | 19132-19232 TCP and UDP | Bedrock servers |
 
-The installer offers to open these in the computer's firewall. On a home network, the ports you use must also be forwarded in the router.
+If another program uses 8080 or 2022, the installer picks the next free port. It also offers to open all of these in the computer's firewall. On a home network, the ports you use must also be forwarded in the router.
 
 ## HTTPS
 

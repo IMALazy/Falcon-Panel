@@ -3,12 +3,15 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,10 +20,54 @@ import (
 	"falcon-panel/internal/store"
 )
 
-var (
-	gamePorts  = []service.Port{{From: 25565, To: 25665, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "udp"}}
-	panelPorts = append([]service.Port{{From: 80, Protocol: "tcp"}, {From: 443, Protocol: "tcp"}, {From: 2022, Protocol: "tcp"}, {From: 8080, Protocol: "tcp"}}, gamePorts...)
-)
+var gamePorts = []service.Port{{From: 25565, To: 25665, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "udp"}}
+
+// ports are the two an installed panel listens on. They are remembered, so an
+// update does not move the panel to another address.
+type ports struct {
+	Panel int `json:"panel"`
+	SFTP  int `json:"sftp"`
+}
+
+func (p ports) open() []service.Port {
+	return append([]service.Port{{From: 80, Protocol: "tcp"}, {From: 443, Protocol: "tcp"}, {From: p.SFTP, Protocol: "tcp"}, {From: p.Panel, Protocol: "tcp"}}, gamePorts...)
+}
+
+func portsFile() string { return filepath.Join(service.DataDir, "ports.json") }
+
+func savedPorts() (p ports, ok bool) {
+	b, err := os.ReadFile(portsFile())
+	return p, err == nil && json.Unmarshal(b, &p) == nil && p.Panel > 0 && p.SFTP > 0
+}
+
+// pickPorts takes the usual ports, or the next free ones if other programs
+// have those already.
+func pickPorts() ports {
+	if p, ok := savedPorts(); ok {
+		return p
+	}
+	return ports{Panel: freePort(8080), SFTP: freePort(2022)}
+}
+
+func freePort(from int) int {
+	for p := from; p < from+100; p++ {
+		free := true
+		// A program that listens on this machine only still gets in the way:
+		// "localhost" would lead to it.
+		for _, a := range []string{"127.0.0.1", ""} {
+			l, err := net.Listen("tcp", net.JoinHostPort(a, strconv.Itoa(p)))
+			if err != nil {
+				free = false
+				break
+			}
+			l.Close()
+		}
+		if free {
+			return p
+		}
+	}
+	return from
+}
 
 var answers *bufio.Reader
 
@@ -62,8 +109,20 @@ func install(o options) error {
 		return errors.New(say("is_panel"))
 	}
 	s := service.Options{Args: []string{"serve"}, Say: progress, Version: version}
+	var at ports
 	if o.join != "" || isNode {
 		s.Args = []string{"node"}
+	} else {
+		at = pickPorts()
+		s.Args = append(s.Args, "--listen", fmt.Sprintf(":%d", at.Panel), "--sftp", fmt.Sprintf(":%d", at.SFTP))
+		s.URL = fmt.Sprintf("http://localhost:%d", at.Panel)
+		s.Prepare = func(string) error {
+			b, err := json.Marshal(at)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(portsFile(), b, 0o600)
+		}
 	}
 	if o.join != "" {
 		s.Prepare = func(dir string) error {
@@ -83,12 +142,12 @@ func install(o options) error {
 		}
 		return err
 	}
-	ports := panelPorts
-	if node {
-		ports = gamePorts
+	list := gamePorts
+	if !node {
+		list = at.open()
 	}
 	if service.FirewallActive() && confirm(o, "\n"+say("firewall")) {
-		if err := service.OpenPorts(ports); err != nil {
+		if err := service.OpenPorts(list); err != nil {
 			fmt.Println(say("fw_failed"), err)
 		}
 	}
@@ -96,7 +155,7 @@ func install(o options) error {
 		fmt.Println("\n" + say("done_node"))
 		return nil
 	}
-	if !answersSoon() {
+	if !answersSoon(at.Panel) {
 		fmt.Println("\n" + say("silent") + " " + logHint)
 		return nil
 	}
@@ -106,7 +165,7 @@ func install(o options) error {
 		db.Close()
 	}
 	link := func(host string) string {
-		u := "http://" + host + ":8080"
+		u := "http://" + net.JoinHostPort(host, strconv.Itoa(at.Panel))
 		if code != "" {
 			u += "/#/setup?code=" + code
 		}
@@ -129,10 +188,10 @@ func exists(path string) (os.FileInfo, bool) {
 }
 
 // answersSoon waits for the new service to come up.
-func answersSoon() bool {
+func answersSoon(port int) bool {
 	c := http.Client{Timeout: 2 * time.Second}
 	for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(500 * time.Millisecond) {
-		if res, err := c.Get("http://127.0.0.1:8080/api/bootstrap"); err == nil {
+		if res, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/bootstrap", port)); err == nil {
 			res.Body.Close()
 			if res.StatusCode == http.StatusOK {
 				return true
@@ -153,13 +212,14 @@ func uninstall(o options) error {
 		fmt.Println(say("cancelled"))
 		return nil
 	}
+	at, _ := savedPorts()
 	if err := service.Uninstall(progress); err != nil {
 		if errors.Is(err, service.ErrRights) {
 			return errors.New(strings.Replace(say("sudo"), "install", "uninstall", 1))
 		}
 		return err
 	}
-	if err := service.ClosePorts(panelPorts); err != nil {
+	if err := service.ClosePorts(at.open()); err != nil {
 		fmt.Println(say("fw_failed"), err)
 	}
 	fmt.Println(say("gone"))

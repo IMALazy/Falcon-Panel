@@ -48,7 +48,7 @@ Lupa password: `falcon reset-password USERNAME` (Linux: `sudo`; Windows: termina
 | 25565-25665 TCP | Server Java |
 | 19132-19232 TCP dan UDP | Server Bedrock |
 
-Installer menawarkan membuka semuanya di firewall komputer. Di jaringan rumah, port yang dipakai juga perlu diteruskan di router.
+Kalau 8080 atau 2022 sudah dipakai program lain, installer memilih port berikutnya yang bebas. Installer juga menawarkan membuka semuanya di firewall komputer. Di jaringan rumah, port yang dipakai juga perlu diteruskan di router.
 
 ## HTTPS
 
