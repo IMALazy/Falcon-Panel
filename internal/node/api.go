@@ -161,6 +161,13 @@ func (m *Manager) Handler() http.Handler {
 	one("GET /servers/{id}/file", readFile)
 	one("PUT /servers/{id}/file", writeFile)
 	one("GET /servers/{id}/zip", zipFolder)
+	one("GET /servers/{id}/usage", usage)
+	one("GET /servers/{id}/backups", listBackups)
+	one("POST /servers/{id}/backups", createBackup)
+	one("POST /servers/{id}/backups/cancel", cancelBackup)
+	one("GET /servers/{id}/backups/{backup}", downloadBackup)
+	one("DELETE /servers/{id}/backups/{backup}", deleteBackup)
+	one("POST /servers/{id}/backups/{backup}/restore", restoreBackup)
 	one("GET /servers/{id}/props", getProps)
 	one("PATCH /servers/{id}/props", patchProps)
 	return mux

@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,8 +23,9 @@ var (
 )
 
 type ExtractOptions struct {
-	Strip    bool  // drop the single top folder release archives usually have
-	Limit    int64 // most bytes to write; 0 means no limit
+	Context  context.Context // stops the work when done; may be nil
+	Strip    bool            // drop the single top folder release archives usually have
+	Limit    int64           // most bytes to write; 0 means no limit
 	Progress func(bytes int64)
 }
 
@@ -52,6 +54,9 @@ func Extract(f *os.File, root *os.Root, o ExtractOptions) error {
 }
 
 func (x *extraction) Write(b []byte) (int, error) {
+	if err := cancelled(x.Context); err != nil {
+		return 0, err
+	}
 	x.done += int64(len(b))
 	if x.Limit > 0 && x.done > x.Limit {
 		return 0, ErrTooBig

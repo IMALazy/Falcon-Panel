@@ -5,6 +5,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -33,7 +34,7 @@ type Manager struct {
 	SampleEvery  time.Duration
 	PingEvery    time.Duration
 
-	files, records string
+	files, records, backups string
 
 	closed atomic.Bool
 
@@ -52,7 +53,7 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 		Java: java, HTTP: c,
 		StopTimeout: 2 * time.Minute, RestartDelay: 5 * time.Second,
 		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second,
-		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"),
+		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"),
 		list: map[string]*instance{},
 	}
 	if err := os.MkdirAll(m.files, 0o755); err != nil {
@@ -76,6 +77,9 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 			continue
 		}
 		i.dir = filepath.Join(m.files, i.rec.ID)
+		if err := m.finishRestore(i); err != nil {
+			return nil, err
+		}
 		if i.rec.Build == nil {
 			i.state, i.reason = InstallFailed, "interrupted"
 		}
@@ -113,7 +117,8 @@ func (m *Manager) get(id string) (*instance, error) {
 
 // Resume starts the servers that were running when Falcon last stopped.
 func (m *Manager) Resume() {
-	go m.cleanTrash()
+	// Before anything can start a restore of its own.
+	m.cleanTrash()
 	for _, i := range m.all() {
 		i.mu.Lock()
 		on := i.rec.Wanted && i.rec.Spec.AutoStart && i.rec.Build != nil
@@ -132,9 +137,10 @@ func (m *Manager) Shutdown(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, i := range m.all() {
 		wg.Go(func() {
+			i.endBackup()
 			if i.stop(false, true) != nil {
 				i.mu.Lock()
-				if i.state == Installing {
+				if i.state == Installing || i.state == Restoring {
 					i.cancel()
 				}
 				i.mu.Unlock()
@@ -259,6 +265,10 @@ func (m *Manager) Delete(id string) error {
 		return err
 	}
 	i.mu.Lock()
+	if i.backup != nil {
+		defer i.mu.Unlock()
+		return errBackupRunning
+	}
 	if i.state == Installing {
 		i.cancel()
 	} else if !i.idle() {
@@ -287,17 +297,18 @@ func (m *Manager) Delete(id string) error {
 	i.mu.Lock()
 	i.feed.closeAll()
 	i.mu.Unlock()
-	if err := os.RemoveAll(trash); err != nil {
+	if err := errors.Join(os.RemoveAll(trash), os.RemoveAll(filepath.Join(m.backups, id))); err != nil {
 		return fmt.Errorf("remove server files: %w", err)
 	}
 	return nil
 }
 
-// cleanTrash finishes deletions that were interrupted.
+// cleanTrash finishes deletions and restores that were interrupted. It runs
+// after finishRestore, so an ".old-" folder is no longer needed by then.
 func (m *Manager) cleanTrash() {
 	e, _ := os.ReadDir(m.files)
 	for _, d := range e {
-		if strings.HasPrefix(d.Name(), ".deleted-") {
+		if strings.HasPrefix(d.Name(), ".deleted-") || strings.HasPrefix(d.Name(), ".restore-") || strings.HasPrefix(d.Name(), ".old-") {
 			os.RemoveAll(filepath.Join(m.files, d.Name()))
 		}
 	}

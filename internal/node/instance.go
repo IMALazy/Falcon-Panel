@@ -57,7 +57,7 @@ type record struct {
 }
 
 type Progress struct {
-	Step  string `json:"step"` // java or server
+	Step  string `json:"step"` // java, server, save, backup or restore
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 }
@@ -72,10 +72,13 @@ type Status struct {
 	Reason    string    `json:"reason,omitempty"` // code: why it crashed or failed
 	Detail    string    `json:"detail,omitempty"`
 	Progress  *Progress `json:"progress,omitempty"`
-	StartedAt int64     `json:"started_at,omitempty"`
-	Players   *Players  `json:"players,omitempty"`
-	CPU       float64   `json:"cpu"`
-	Memory    uint64    `json:"mem"`
+	// A backup runs next to the server's own state.
+	Backup      *Progress `json:"backup,omitempty"`
+	BackupError string    `json:"backup_error,omitempty"` // code of the last one, if it failed
+	StartedAt   int64     `json:"started_at,omitempty"`
+	Players     *Players  `json:"players,omitempty"`
+	CPU         float64   `json:"cpu"`
+	Memory      uint64    `json:"mem"`
 	// Settings were changed and take effect at the next start.
 	RestartNeeded bool `json:"restart_needed"`
 }
@@ -103,12 +106,25 @@ type instance struct {
 	again    bool // start again after stopping
 	deleted  bool
 
+	backup       *Progress // set while a backup is being made
+	backupError  string
+	cancelBackup context.CancelFunc
+	backupDone   chan struct{}
+	waiting      []*waiter
+
 	reap sync.Once
+}
+
+// waiter is told when the server prints a matching line.
+type waiter struct {
+	re   *regexp.Regexp
+	seen chan struct{}
 }
 
 func (i *instance) status() Status {
 	s := Status{
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
+		Backup: i.backup, BackupError: i.backupError,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
 		RestartNeeded: i.proc != nil && (i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
@@ -157,6 +173,8 @@ func busy(s State) *httpx.Error {
 	return &httpx.Error{Status: 409, Code: "wrong_state", Detail: string(s)}
 }
 
+var errBackupRunning = httpx.Err(409, "backup_running")
+
 func (i *instance) idle() bool {
 	return i.state == Offline || i.state == Crashed || i.state == InstallFailed
 }
@@ -177,6 +195,9 @@ func (i *instance) install(b software.Build, start bool) error {
 	defer i.mu.Unlock()
 	if !i.idle() || i.deleted {
 		return busy(i.state)
+	}
+	if i.backup != nil {
+		return errBackupRunning
 	}
 	ctx, end := i.begin()
 	i.progress = &Progress{Step: "java"}
@@ -275,6 +296,9 @@ func (i *instance) start() error {
 	if i.state != Offline && i.state != Crashed || i.rec.Build == nil || i.deleted || i.m.closed.Load() {
 		return busy(i.state)
 	}
+	if i.backup != nil {
+		return errBackupRunning
+	}
 	ctx, end := i.begin()
 	i.rec.Wanted = true
 	i.mustSave()
@@ -297,6 +321,10 @@ func (i *instance) stop(again, keepWanted bool) error {
 			return nil
 		}
 		return busy(i.state)
+	}
+	if i.backup != nil {
+		// Stopping writes the world while it is being copied.
+		return errBackupRunning
 	}
 	i.stopping, i.again = true, again
 	if !again && !keepWanted {
@@ -513,6 +541,13 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		if ready.MatchString(line) {
 			markReady()
 		}
+		i.waiting = slices.DeleteFunc(i.waiting, func(w *waiter) bool {
+			hit := w.re.MatchString(line)
+			if hit {
+				close(w.seen)
+			}
+			return hit
+		})
 	})
 	if err != nil {
 		i.mu.Unlock()

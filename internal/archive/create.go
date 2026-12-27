@@ -3,6 +3,7 @@ package archive
 import (
 	"archive/zip"
 	"compress/flate"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -13,6 +14,7 @@ import (
 )
 
 type CreateOptions struct {
+	Context context.Context // stops the work when done; may be nil
 	// Skip leaves an entry out, a folder with everything in it.
 	Skip func(name string) bool
 	// Tolerate decides what to do with a file that cannot be read: true lists
@@ -43,7 +45,7 @@ func Create(w io.Writer, root *os.Root, dir string, names []string, o CreateOpti
 				return nil
 			}
 			if err == nil {
-				err = add(z, root, p, rel, d, buf, o.Progress)
+				err = add(z, root, p, rel, d, buf, o)
 			}
 			var w writeError
 			if err == nil || errors.As(err, &w) {
@@ -68,12 +70,19 @@ func Create(w io.Writer, root *os.Root, dir string, names []string, o CreateOpti
 	return skipped, z.Close()
 }
 
+func cancelled(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	return ctx.Err()
+}
+
 // writeError is a failure of the archive itself, never of one source file.
 type writeError struct{ error }
 
 func (e writeError) Unwrap() error { return e.error }
 
-func add(z *zip.Writer, root *os.Root, p, rel string, d fs.DirEntry, buf []byte, progress func(int64)) error {
+func add(z *zip.Writer, root *os.Root, p, rel string, d fs.DirEntry, buf []byte, o CreateOptions) error {
 	if !d.IsDir() && !d.Type().IsRegular() {
 		return nil
 	}
@@ -112,11 +121,14 @@ func add(z *zip.Writer, root *os.Root, p, rel string, d fs.DirEntry, buf []byte,
 		return writeError{werr}
 	}
 	for n > 0 {
+		if err := cancelled(o.Context); err != nil {
+			return writeError{err}
+		}
 		if _, err := w.Write(buf[:n]); err != nil {
 			return writeError{err}
 		}
-		if progress != nil {
-			progress(int64(n))
+		if o.Progress != nil {
+			o.Progress(int64(n))
 		}
 		if n, err = f.Read(buf); err != nil && err != io.EOF {
 			// Half a file is worse than none, but the entry has begun.

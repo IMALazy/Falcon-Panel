@@ -88,6 +88,8 @@ func fakeServer() {
 	for in.Scan() {
 		fmt.Println("got " + in.Text())
 		switch {
+		case in.Text() == "save-all flush" && mode != "nosave":
+			fmt.Println("[12:00:02] [Server thread/INFO]: Saved the game")
 		case in.Text() == "die":
 			os.Exit(1)
 		case in.Text() == "stop" && mode != "hang":
