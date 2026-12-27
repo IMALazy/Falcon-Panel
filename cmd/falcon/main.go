@@ -35,6 +35,8 @@ var version = "dev" // set by the release build
 const usage = `Falcon Panel
 
   falcon [serve] [--data DIR] [--listen ADDR]   run the panel
+  falcon node join CODE [--data DIR]            add this machine to a panel
+  falcon node [--data DIR]                      run a machine that has joined
   falcon reset-password [--data DIR] USERNAME   give a user a new password
   falcon version
 `
@@ -49,14 +51,24 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	data := fs.String("data", "falcon-data", "")
 	listen := fs.String("listen", ":8080", "")
-	fs.Parse(args)
+	// Flags may come before or after the other words.
+	var words []string
+	for fs.Parse(args); fs.NArg() > 0; fs.Parse(args) {
+		words, args = append(words, fs.Arg(0)), fs.Args()[1:]
+	}
 
 	var err error
 	switch cmd {
 	case "serve":
 		err = serve(*data, *listen)
 	case "reset-password":
-		err = resetPassword(*data, fs.Arg(0))
+		name := ""
+		if len(words) > 0 {
+			name = words[0]
+		}
+		err = resetPassword(*data, name)
+	case "node":
+		err = nodeCommand(*data, words)
 	case "version":
 		fmt.Println(version)
 	default:
@@ -98,17 +110,15 @@ func serve(dir, addr string) error {
 	}
 	defer ln.Close()
 
+	cert, err := tunnel.Identity(dir)
+	if err != nil {
+		return err
+	}
 	code, err := setupCode(ctx, db)
 	if err != nil {
 		return err
 	}
-	web1 := &http.Client{Transport: &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		ResponseHeaderTimeout: 30 * time.Second,
-		TLSHandshakeTimeout:   15 * time.Second,
-		IdleConnTimeout:       30 * time.Second,
-		ForceAttemptHTTP2:     true,
-	}}
+	web1 := webClient()
 	servers, err := node.New(dir, javart.New(filepath.Join(dir, "java"), web1), web1)
 	if err != nil {
 		return err
@@ -123,11 +133,12 @@ func serve(dir, addr string) error {
 	}
 	defer link.Close()
 
-	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1})
+	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert)})
 	p.AttachNode(panel.LocalNode, link)
 	srv := &http.Server{Handler: p.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.Serve(ln) }()
+	shared := tunnel.Listen(ln, cert, p.Admit)
+	go func() { failed <- srv.Serve(shared) }()
 	servers.Resume()
 	timer, stopTimer := context.WithCancel(context.Background())
 	scheduled := make(chan struct{})
@@ -143,10 +154,7 @@ func serve(dir, addr string) error {
 	}
 	stop()      // a second Ctrl+C ends Falcon at once
 	stopTimer() // nothing new may start now
-	fmt.Println("Stopping. Saving worlds, please wait...")
-	end, cancel := context.WithTimeout(context.Background(), 2*servers.StopTimeout+10*time.Second)
-	defer cancel()
-	servers.Shutdown(end)
+	shutdown(servers)
 	quick, cancel2 := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel2()
 	if srv.Shutdown(quick) != nil {
@@ -175,7 +183,7 @@ func announce(addr net.Addr, code string) {
 	port := addr.(*net.TCPAddr).Port
 	hosts := []string{"localhost"}
 	if ip := addr.(*net.TCPAddr).IP; !ip.IsLoopback() {
-		hosts = append(hosts, lanAddresses()...)
+		hosts = append(hosts, panel.LANAddresses()...)
 	}
 	fmt.Println("\nFalcon Panel is running. Open one of these in your browser:")
 	for _, h := range hosts {
@@ -191,20 +199,23 @@ func announce(addr net.Addr, code string) {
 	fmt.Println()
 }
 
-func lanAddresses() (out []string) {
-	ifs, _ := net.Interfaces()
-	for _, i := range ifs {
-		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addrs, _ := i.Addrs()
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLinkLocalUnicast() {
-				out = append(out, n.IP.String())
-			}
-		}
-	}
-	return
+func webClient() *http.Client {
+	return &http.Client{Transport: &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ResponseHeaderTimeout: 30 * time.Second,
+		TLSHandshakeTimeout:   15 * time.Second,
+		IdleConnTimeout:       30 * time.Second,
+		ForceAttemptHTTP2:     true,
+	}}
+}
+
+// shutdown saves and stops every server on this machine.
+func shutdown(servers *node.Manager) error {
+	fmt.Println("Stopping. Saving worlds, please wait...")
+	end, cancel := context.WithTimeout(context.Background(), 2*servers.StopTimeout+10*time.Second)
+	defer cancel()
+	servers.Shutdown(end)
+	return nil
 }
 
 func resetPassword(dir, username string) error {

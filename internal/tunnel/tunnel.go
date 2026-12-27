@@ -18,6 +18,8 @@ func config() *yamux.Config {
 	c.LogOutput = io.Discard
 	c.KeepAliveInterval = 15 * time.Second
 	c.ConnectionWriteTimeout = 20 * time.Second
+	// Uploads to a far machine would otherwise wait for every 256 KB.
+	c.MaxStreamWindowSize = 4 << 20
 	return c
 }
 

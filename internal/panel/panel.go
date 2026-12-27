@@ -30,6 +30,8 @@ type Config struct {
 	Version   string
 	SetupCode string // needed to create the first admin
 	HTTP      *http.Client
+	Port      int    // where nodes and browsers connect
+	NodePin   string // fingerprint of the certificate nodes see
 }
 
 type Panel struct {
@@ -58,12 +60,6 @@ func New(c Config) *Panel {
 	}
 	p.CurseForge = addons.NewCurseForge(c.HTTP, p.Key)
 	return p
-}
-
-func (p *Panel) AttachNode(id string, c *tunnel.Client) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.nodes[id] = c
 }
 
 type access int
@@ -111,6 +107,10 @@ func (p *Panel) routes() []route {
 		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
 		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},
 
+		{"GET /api/nodes", admin, "", "", p.listNodes},
+		{"POST /api/nodes/join", admin, "", "node_code", p.joinNode},
+		{"PATCH /api/nodes/{node}", admin, "", "node_update", p.updateNode},
+		{"DELETE /api/nodes/{node}", admin, "", "node_delete", p.deleteNode},
 		{"GET /api/node", member, "", "", p.nodeInfo},
 		{"GET /api/software", member, "", "", p.kinds},
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
@@ -145,6 +145,7 @@ func (p *Panel) routes() []route {
 		{"POST /api/servers/{id}/addons/update", onServer, useAddons, "addon_update", p.updateAddons},
 		{"POST /api/servers/{id}/addons/change", onServer, useAddons, "addon_change", p.changeAddons},
 
+		{"GET /api/servers/{id}/node", onServer, seeServer, "", p.serverNode},
 		{"GET /api/servers/{id}/usage", onServer, seeServer, "", p.pass("usage")},
 		{"GET /api/servers/{id}/backups", onServer, useBackups, "", p.pass("backups")},
 		{"POST /api/servers/{id}/backups", onServer, useBackups, "backup", p.createBackup},

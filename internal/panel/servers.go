@@ -12,6 +12,7 @@ import (
 	"net/http/httputil"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -76,7 +77,7 @@ func (p *Panel) call(ctx context.Context, nodeID, method, path string, in, out a
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(out)
 }
 
 // forward passes a request on to the server's node as it is.
@@ -101,9 +102,20 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 			}
 		},
 	}
-	if len(change) > 0 {
-		rp.ModifyResponse = change[0]
+	rp.ModifyResponse = func(res *http.Response) error {
+		// A node is another machine. Whatever it answers must not be able to
+		// act as the panel: no cookies, and nothing a browser would run.
+		res.Header.Del("Set-Cookie")
+		res.Header.Set("X-Content-Type-Options", "nosniff")
+		if len(change) > 0 {
+			return change[0](res)
+		}
+		if res.StatusCode != http.StatusSwitchingProtocols {
+			res.Header.Set("Content-Type", "application/json")
+		}
+		return nil
 	}
+	w.Header().Del("X-Content-Type-Options") // or it would be sent twice
 	rp.ServeHTTP(w, r)
 	return nil
 }
@@ -146,14 +158,6 @@ func (p *Panel) watch(w http.ResponseWriter, r *http.Request, q *request) error 
 	return p.forward(w, r.WithContext(ctx), q.server, "ws", query)
 }
 
-func (p *Panel) nodeInfo(w http.ResponseWriter, r *http.Request, _ *request) error {
-	var n node.Info
-	if err := p.call(r.Context(), LocalNode, "GET", "/info", nil, &n); err != nil {
-		return err
-	}
-	return httpx.OK(w, map[string]uint64{"mem_total": n.MemTotal, "mem_used": n.MemUsed, "disk_total": n.DiskTotal, "disk_free": n.DiskFree})
-}
-
 func (p *Panel) kinds(w http.ResponseWriter, _ *http.Request, _ *request) error {
 	return httpx.OK(w, software.Kinds)
 }
@@ -179,6 +183,9 @@ func (p *Panel) versions(w http.ResponseWriter, r *http.Request, _ *request) err
 
 type serverView struct {
 	ID          string       `json:"id"`
+	Node        string       `json:"node"`
+	NodeName    string       `json:"node_name"`
+	Host        string       `json:"host"` // for players; empty means the panel's address
 	Name        string       `json:"name"`
 	Kind        string       `json:"kind"`
 	Version     string       `json:"version"`
@@ -190,8 +197,8 @@ type serverView struct {
 	Status      *node.Status `json:"status"` // null while the node is offline
 }
 
-func view(v store.Server, perms []string, s *node.Status) serverView {
-	out := serverView{v.ID, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, perms, s}
+func view(v store.Server, n store.Node, perms []string, s *node.Status) serverView {
+	out := serverView{v.ID, v.NodeID, n.Name, n.Address, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, perms, s}
 	if s != nil && s.Installed {
 		// The node knows what is really installed, also after a failed update.
 		out.Kind, out.Version = s.Kind, s.Version
@@ -209,34 +216,61 @@ func (p *Panel) listServers(w http.ResponseWriter, r *http.Request, q *request) 
 		return err
 	}
 	list = slices.DeleteFunc(list, func(v store.Server) bool { return len(perms(v.ID)) == 0 })
+	nodes, err := p.nodesByID(r.Context())
+	if err != nil {
+		return err
+	}
+	// Ask all machines at once: one that hangs must not hide the others.
+	ctx, cancel := context.WithTimeout(r.Context(), quick)
+	defer cancel()
 	status := map[string]*node.Status{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	asked := map[string]bool{}
 	for _, v := range list {
 		if asked[v.NodeID] {
 			continue
 		}
 		asked[v.NodeID] = true
-		var all []node.Status
-		if err := p.call(r.Context(), v.NodeID, "GET", "/servers", nil, &all); err != nil {
-			continue // shown as offline
-		}
-		for i := range all {
-			status[all[i].ID] = &all[i]
-		}
+		wg.Go(func() {
+			var all []node.Status
+			if p.call(ctx, v.NodeID, "GET", "/servers", nil, &all) != nil {
+				return // shown as offline
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for i := range all {
+				status[all[i].ID] = &all[i]
+			}
+		})
 	}
+	wg.Wait()
 	out := make([]serverView, 0, len(list))
 	for _, v := range list {
-		out = append(out, view(v, perms(v.ID), status[v.ID]))
+		out = append(out, view(v, nodes[v.NodeID], perms(v.ID), status[v.ID]))
 	}
 	return httpx.OK(w, out)
 }
 
+func (p *Panel) nodesByID(ctx context.Context) (map[string]store.Node, error) {
+	list, err := p.Store.Nodes(ctx)
+	out := map[string]store.Node{}
+	for _, n := range list {
+		out[n.ID] = n
+	}
+	return out, err
+}
+
 func (p *Panel) getServer(w http.ResponseWriter, r *http.Request, q *request) error {
+	n, err := p.Store.Node(r.Context(), q.server.NodeID)
+	if err != nil {
+		return err
+	}
 	var s node.Status
 	if err := p.call(r.Context(), q.server.NodeID, "GET", "/servers/"+q.server.ID, nil, &s); err != nil {
-		return httpx.OK(w, view(q.server, q.perms, nil))
+		return httpx.OK(w, view(q.server, n, q.perms, nil))
 	}
-	return httpx.OK(w, view(q.server, q.perms, &s))
+	return httpx.OK(w, view(q.server, n, q.perms, &s))
 }
 
 func newID() string { return strings.ToLower(rand.Text()[:8]) }
@@ -275,6 +309,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		AcceptEULA bool   `json:"accept_eula"`
 		// A modpack decides type and version itself.
 		Pack *packChoice `json:"pack"`
+		Node string      `json:"node"` // empty for the panel's own machine
 	}
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -290,10 +325,20 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if q.Pack == nil && !slices.Contains(software.Kinds, q.Kind) {
 		return httpx.Bad("unknown_version")
 	}
-	if err := p.checkMemory(ctx, LocalNode, q.MemoryMB); err != nil {
+	if q.Node == "" {
+		q.Node = LocalNode
+	}
+	n, err := p.Store.Node(ctx, q.Node)
+	if errors.Is(err, store.ErrNotFound) {
+		return httpx.Err(http.StatusNotFound, "no_such_node")
+	}
+	if err != nil {
 		return err
 	}
-	v := store.Server{ID: newID(), NodeID: LocalNode, Name: name, Kind: q.Kind, Version: q.Version, MemoryMB: q.MemoryMB, AutoStart: true, AutoRestart: true}
+	if err := p.checkMemory(ctx, n.ID, q.MemoryMB); err != nil {
+		return err
+	}
+	v := store.Server{ID: newID(), NodeID: n.ID, Name: name, Kind: q.Kind, Version: q.Version, MemoryMB: q.MemoryMB, AutoStart: true, AutoRestart: true}
 	var pack *node.PackInstall
 	var b software.Build
 	if q.Pack != nil {
@@ -308,7 +353,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	}
 	if q.Port == 0 {
 		var free struct{ Port int }
-		if err := p.call(ctx, LocalNode, "GET", "/ports/suggest?from=25565", nil, &free); err != nil {
+		if err := p.call(ctx, n.ID, "GET", "/ports/suggest?from=25565", nil, &free); err != nil {
 			return err
 		}
 		q.Port = free.Port
@@ -324,7 +369,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		return err
 	}
 	rq.server, rq.note = v, v.Kind+" "+v.Version
-	return httpx.JSON(w, http.StatusCreated, view(v, allPerms, nil))
+	return httpx.JSON(w, http.StatusCreated, view(v, n, allPerms, nil))
 }
 
 func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request) error {

@@ -76,6 +76,31 @@ var migrations = []string{
 		enabled INTEGER NOT NULL,
 		last_run INTEGER NOT NULL DEFAULT 0,
 		last_error TEXT NOT NULL DEFAULT '');`,
+	`ALTER TABLE nodes ADD COLUMN secret_hash TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE nodes ADD COLUMN address TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE nodes ADD COLUMN os TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE nodes ADD COLUMN arch TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE nodes ADD COLUMN version TEXT NOT NULL DEFAULT '';
+	 ALTER TABLE nodes ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0;
+	 CREATE TABLE joins (
+		token_hash TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		expires_at INTEGER NOT NULL);
+	 CREATE TABLE db_hosts (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		address TEXT NOT NULL,
+		public_address TEXT NOT NULL,
+		username TEXT NOT NULL,
+		password TEXT NOT NULL);
+	 CREATE TABLE databases (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		server_id TEXT NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+		host_id INTEGER NOT NULL REFERENCES db_hosts(id),
+		name TEXT NOT NULL,
+		username TEXT NOT NULL,
+		password TEXT NOT NULL,
+		UNIQUE (host_id, name));`,
 }
 
 func Open(path string) (*Store, error) {
