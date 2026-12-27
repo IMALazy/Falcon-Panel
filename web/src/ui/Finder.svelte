@@ -20,6 +20,7 @@
   import Pager from "./Pager.svelte";
   import Search from "./Search.svelte";
   import Segments from "./Segments.svelte";
+  import Cover from "./Cover.svelte";
   import Loading from "./Loading.svelte";
 
   // Searches one of the sites. path is the search address without its query.
@@ -138,7 +139,7 @@
         {#each list as p (p.provider + p.id)}
           <li>
             <div class="what">
-              {#if p.icon}<img src={p.icon} alt="" width="44" height="44" loading="lazy" />{:else}<span class="blank"></span>{/if}
+              <Cover src={p.icon} name={p.title} />
               <div>
                 <a href={p.page} target="_blank" rel="noreferrer"><strong>{p.title}</strong></a>
                 <p class="small">{p.summary}</p>
@@ -172,15 +173,6 @@
   }
   .what > div {
     min-width: 0;
-  }
-  img,
-  .blank {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    border-radius: 6px;
-    background: var(--raised);
-    object-fit: cover;
   }
   ul {
     transition: opacity var(--smooth);

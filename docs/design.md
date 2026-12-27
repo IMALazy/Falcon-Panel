@@ -47,7 +47,7 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Dialog.svelte`, `Tabs`, `Disclosure`, `Progress`, `Toast`, `Empty`, `Loading`, `Tone` | Kerangka dan umpan balik |
 | `lib/motion.ts`, `lib/marker.ts` | Seluruh gerak, di satu tempat |
 | `ui/Submit.svelte`, `ui/Tip.svelte`, `ui/Count.svelte` | Tombol simpan, keterangan ikon, angka yang berganti |
-| `ui/Pager.svelte`, `ui/Address.svelte` | Nomor halaman dan alamat satu baris |
+| `ui/Pager.svelte`, `ui/Address.svelte`, `ui/Cover.svelte` | Nomor halaman, alamat satu baris, dan gambar mod atau huruf depannya bila tidak ada gambar |
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |

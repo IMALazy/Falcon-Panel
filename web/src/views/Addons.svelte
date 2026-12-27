@@ -6,6 +6,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t } from "../lib/i18n.svelte";
+  import Cover from "../ui/Cover.svelte";
   import Empty from "../ui/Empty.svelte";
   import Finder, { type Project } from "../ui/Finder.svelte";
   import Loading from "../ui/Loading.svelte";
@@ -139,9 +140,9 @@
       {#if status?.state === "running" || status?.state === "starting"}<p class="soft">{t("addon.running")}</p>{:else if updates && !pending}<p class="soft">{t("addon.current")}</p>{/if}
       <ul class="rows">
         {#each rows as r (r.name)}
-          <li class={{ off: !r.enabled }} transition:row animate:flip={shift}>
+          <li transition:row animate:flip={shift}>
             <div class="what">
-              {#if r.project?.icon}<img src={r.project.icon} alt="" width="44" height="44" loading="lazy" />{:else}<span class="blank"></span>{/if}
+              <Cover src={r.project?.icon} name={r.project?.title ?? r.name} off={!r.enabled} />
               <div>
                 {#if r.project}<a href={r.project.page} target="_blank" rel="noreferrer"><strong>{r.project.title}</strong></a>{:else}<strong>{r.name}</strong>{/if}
                 {#if !r.enabled}<span class="small">({t("addon.off")})</span>{/if}
@@ -175,19 +176,6 @@
   }
   .what > div {
     min-width: 0;
-  }
-  img,
-  .blank {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    border-radius: 6px;
-    background: var(--raised);
-    object-fit: cover;
-  }
-  .off img {
-    filter: grayscale(1);
-    opacity: 0.6;
   }
   .act {
     display: flex;
