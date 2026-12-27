@@ -1,0 +1,101 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+var ctx = context.Background()
+
+func open(t *testing.T) *Store {
+	t.Helper()
+	// The space and '#' check that the path is escaped in the DSN.
+	s, err := Open(filepath.Join(t.TempDir(), "my data #1", "falcon.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+
+func TestUsernameIsUniqueIgnoringCase(t *testing.T) {
+	s := open(t)
+	if _, err := s.CreateUser(ctx, "Budi", "h", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateUser(ctx, "budi", "h", false); !errors.Is(err, ErrConflict) {
+		t.Fatalf("got %v, want ErrConflict", err)
+	}
+	if u, err := s.UserByName(ctx, "BUDI"); err != nil || u.Username != "Budi" {
+		t.Fatalf("got %+v, %v", u, err)
+	}
+}
+
+func TestOnlyOneFirstAdmin(t *testing.T) {
+	s := open(t)
+	var won atomic.Int32
+	var wg sync.WaitGroup
+	for _, n := range []string{"a", "b", "c", "d"} {
+		wg.Go(func() {
+			if _, err := s.CreateFirstAdmin(ctx, n, "h"); err == nil {
+				won.Add(1)
+			} else if !errors.Is(err, ErrConflict) {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if won.Load() != 1 {
+		t.Fatalf("%d setups won, want 1", won.Load())
+	}
+}
+
+func TestSessions(t *testing.T) {
+	s := open(t)
+	u, _ := s.CreateUser(ctx, "budi", "h", true)
+	s.CreateSession(ctx, "live", u.ID, time.Now().Add(time.Hour))
+	s.CreateSession(ctx, "old", u.ID, time.Now().Add(-time.Hour))
+	if got, _, err := s.SessionUser(ctx, "live"); err != nil || got.ID != u.ID || !got.Admin {
+		t.Fatalf("live session: %+v, %v", got, err)
+	}
+	if _, _, err := s.SessionUser(ctx, "old"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expired session: got %v", err)
+	}
+	if err := s.SetPassword(ctx, u.ID, "h2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.SessionUser(ctx, "live"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("session after password change: got %v", err)
+	}
+}
+
+func TestServersSurviveReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "falcon.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.EnsureNode(ctx, "local", "x")
+	in := Server{ID: "ab12", NodeID: "local", Name: "Survival", Kind: "paper", Version: "26.4.1", MemoryMB: 2048, Port: 25565, AutoStart: true}
+	if err := s.CreateServer(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.Server(ctx, "ab12")
+	got.CreatedAt = time.Time{}
+	if err != nil || got != in {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if err := s.DeleteServer(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}
