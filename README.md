@@ -111,6 +111,7 @@ sh scripts/release.sh 1.0.0 IMALazy/Falcon-Panel      # semua paket rilis ke dis
 | `internal/tunnel` | Sambungan panel ke mesin lain |
 | `internal/service`, `internal/https` | Service Windows dan systemd; sertifikat |
 | `web` | Tampilan (Svelte) |
+| `site` | Web perkenalan, HTML biasa tanpa build |
 
 Rancangan dan hasil uji tiap fase ada di [docs/superpowers](docs/superpowers).
 
