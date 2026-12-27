@@ -41,7 +41,8 @@ type BackupRequest struct {
 
 var (
 	validBackup = regexp.MustCompile(`^\d{8}-\d{6}-[a-z0-9]{4}$`)
-	worldSaved  = regexp.MustCompile(`\]: (Saved the (game|world)|Save complete)`)
+	// Minecraft 26.4 puts "System chat: " in front.
+	worldSaved = regexp.MustCompile(`\]: (System chat: )?(Saved the (game|world)|Save complete)`)
 )
 
 func (i *instance) backupDir() string { return filepath.Join(i.m.backups, i.rec.ID) }
@@ -285,7 +286,8 @@ func (i *instance) flush(ctx context.Context, p *proc.Process) error {
 	}()
 	for _, c := range []string{"save-off", "save-all flush"} {
 		if err := p.Send(c); err != nil {
-			return failure{"save_failed", err}
+			// Only a server that has ended refuses input.
+			return failure{"server_stopped", err}
 		}
 	}
 	select {

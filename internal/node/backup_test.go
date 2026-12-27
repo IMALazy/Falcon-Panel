@@ -58,6 +58,20 @@ func TestBackupOfRunningServer(t *testing.T) {
 	}
 }
 
+func TestWorldSavedLines(t *testing.T) {
+	for line, want := range map[string]bool{
+		"[12:56:39] [Server thread/INFO]: System chat: Saved the game":                            true, // Vanilla 26.4.1
+		"[12:42:01 INFO]: Saved the game":                                                         true, // Paper 1.21.11
+		"[12:00:00] [Server thread/INFO]: Saved the world":                                        true, // 1.12
+		"[12:00:00] [Server thread/INFO]: <budi> Saved the game":                                  false,
+		"[12:56:39] [Server thread/INFO]: System chat: Saving the game (this may take a moment!)": false,
+	} {
+		if worldSaved.MatchString(line) != want {
+			t.Errorf("%q: want %v", line, want)
+		}
+	}
+}
+
 func TestBackupFailsIfTheWorldIsNotSaved(t *testing.T) {
 	t.Parallel()
 	m := manager(t, t.TempDir())
