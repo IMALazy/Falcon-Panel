@@ -237,7 +237,7 @@ go build -o bin/ ./cmd/falcon
 
 Found a bug or have an idea? [Open an issue](https://github.com/IMALazy/Falcon-Panel/issues). Pull requests are welcome.
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the people who make Falcon, and how to join them.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the people who make Falcon, and how to join them.
 
 ---
 
