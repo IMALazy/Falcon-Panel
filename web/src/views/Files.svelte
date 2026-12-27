@@ -16,9 +16,12 @@
   import Editor from "../ui/Editor.svelte";
   import Empty from "../ui/Empty.svelte";
   import Icon from "../ui/Icon.svelte";
+  import Hits, { type Found } from "../ui/Hits.svelte";
   import Loading from "../ui/Loading.svelte";
   import Picture from "../ui/Picture.svelte";
   import Queue from "../ui/Queue.svelte";
+  import Search from "../ui/Search.svelte";
+  import Segments from "../ui/Segments.svelte";
   import Select from "../ui/Select.svelte";
   import DataFile from "./DataFile.svelte";
 
@@ -33,6 +36,7 @@
   const query = $derived(new URLSearchParams(route.path.split("?")[1] ?? ""));
   const dir = $derived(query.get("path") ?? "");
   const file = $derived(query.get("file") ?? "");
+  const line = $derived(Number(query.get("line")) || 0);
   const join = (name: string, folder = dir) => (folder ? `${folder}/${name}` : name);
   const link = (path: string, open = "") => `/server/${server.id}/files?${new URLSearchParams({ path, ...(open && { file: open }) })}`;
   const crumbs = $derived(dir ? dir.split("/").map((name, i, all) => ({ name, path: all.slice(0, i + 1).join("/") })) : []);
@@ -68,6 +72,50 @@
   const sort = $derived(fromText(order));
   const rows = $derived(list && sorted(list, sort));
   $effect(() => localStorage.setItem(ORDER, order));
+
+  // A search goes through the open folder and all below it. It stays while one
+  // of its files is open, so that going back finds it again.
+  let sought = $state("");
+  let inside = $state(false); // in the text of files, not their names
+  let from = $state(""); // the folder it began in
+  let hits = $state.raw<(Found & { query: string }) | null>(null);
+  let searchError = $state("");
+  $effect(() => {
+    if (!file && dir !== from) {
+      from = dir;
+      sought = "";
+    }
+  });
+  $effect(() => {
+    const q = sought.trim();
+    const params = new URLSearchParams({ path: from, q, in: inside ? "text" : "name" });
+    searchError = "";
+    if (!q) {
+      hits = null;
+      return;
+    }
+    const stop = new AbortController();
+    const wait = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api${base}/search?${params}`, { signal: stop.signal });
+        const got = await res.json().catch(() => null);
+        if (!res.ok) throw new ApiError(got?.error ?? "internal", got?.detail);
+        hits = { ...(got as Found), query: q };
+      } catch (e) {
+        if (stop.signal.aborted) return;
+        hits = null;
+        searchError = explain(e instanceof ApiError ? e : new ApiError("network"));
+      }
+    }, 300);
+    return () => {
+      clearTimeout(wait);
+      stop.abort();
+    };
+  });
+  const hitLink = (path: string, isDir: boolean, line?: number) => {
+    const at = path.lastIndexOf("/");
+    return "#" + (isDir ? link(path) : link(at < 0 ? "" : path.slice(0, at), path.slice(at + 1)) + (line ? `&line=${line}` : ""));
+  };
 
   async function load(folder: string) {
     try {
@@ -406,7 +454,7 @@
 {#if file}
   <div class="stack">
     {#snippet around()}
-      <button class="button" onclick={() => go(link(dir))}>{t("files.back")}</button>
+      <button class="button" onclick={() => go(link(sought ? from : dir))}>{t(sought ? "files.back_found" : "files.back")}</button>
       <a class="button" href="/api{base}/file?{new URLSearchParams({ path: join(file) })}" download>{t("files.download")}</a>
     {/snippet}
     {#if seen?.look.kind === "nbt"}
@@ -424,7 +472,7 @@
       {:else if seen}
         <Empty title={t("files.no_view")} about={t("files.no_view_about")} />
       {:else if doc}
-        {#key opened}<Editor name={file.replace(/\.gz$/i, "")} text={doc.text} readonly={!canWrite || !!locked} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
+        {#key opened}<Editor name={file.replace(/\.gz$/i, "")} text={doc.text} readonly={!canWrite || !!locked} {line} onchange={(v) => (draft = v)} onsave={() => save()} />{/key}
       {:else}
         <Loading />
       {/if}
@@ -469,8 +517,16 @@
     <Queue {queue} {dir} />
     {#if over}<p class="here" transition:pop><Icon name="up" />{t("files.drop")}</p>{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if list?.length || sought}
+      <div class="seek">
+        <div class="field"><Search label={t(dir ? "files.search_here" : "files.search")} bind:value={sought} /></div>
+        {#if sought}<Segments label={t("files.search_in")} bind:value={inside} options={[{ value: false, label: t("files.in_names") }, { value: true, label: t("files.in_text") }]} />{/if}
+      </div>
+    {/if}
 
-    {#if list?.length === 0}
+    {#if sought.trim()}
+      {#if searchError}<p class="error" role="alert">{searchError}</p>{:else if hits}<Hits found={hits} query={hits.query} link={hitLink} />{:else}<Loading />{/if}
+    {:else if list?.length === 0}
       <Empty title={t("files.empty")} about={canWrite ? t("files.empty_about") : ""} />
     {:else if rows && list}
       <div class="order">
@@ -572,6 +628,16 @@
   }
   .tools {
     min-height: 40px;
+  }
+  .seek {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 0.8rem;
+  }
+  .field {
+    flex: 1 1 14rem;
+    max-width: 28rem;
   }
   /* Over the page, so the list under the pointer stays where it is. */
   .here {

@@ -9,6 +9,7 @@ import { bits, entries, found, kind, level, parts, passes, pieces, step } from "
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
 import { outside, picture, video } from "../src/lib/links.ts";
 import { notes } from "../src/lib/notes.ts";
+import { ready } from "../src/lib/share.ts";
 import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
 
@@ -300,4 +301,15 @@ test("addresses in a mod's description", () => {
   assert.equal(picture("data:image/svg+xml,x", page), "");
   assert.equal(video("https://www.youtube-nocookie.com/embed/abc_DEF-123?x"), "https://www.youtube.com/watch?v=abc_DEF-123");
   assert.equal(video("https://evil.example/embed/abcdef"), "");
+});
+
+test("addresses are hidden before a log is shared", () => {
+  const r = ready("ani[/93.184.216.34:51234] logged in\n[12:34:56] [Server thread/INFO]: on 0.0.0.0:25565, 127.0.0.1 and 1.21.1\nForge 47.2.0, build 14.23.5.2860, com.a.Foo::bar\n[/[2001:db8:0:0:0:0:0:1]:5] 2001:db8::1 ::1 fe80::a:b\n\n");
+  assert.equal(r.text, "ani[/[IP]:51234] logged in\n[12:34:56] [Server thread/INFO]: on 0.0.0.0:25565, 127.0.0.1 and 1.21.1\nForge 47.2.0, build 14.23.5.2860, com.a.Foo::bar\n[/[[IP]]:5] [IP] ::1 [IP]");
+  assert.deepEqual([r.hidden, r.lines, r.cut], [4, 4, false]);
+  const long = ready(Array.from({ length: 30_000 }, (_, i) => `line ${i}`).join("\n"));
+  assert.deepEqual([long.lines, long.cut, long.text.endsWith("line 29999")], [25_000, true, true]);
+  const big = ready(("é".repeat(1000) + "\n").repeat(6000) + "end");
+  assert.ok(big.cut && new TextEncoder().encode(big.text).length <= 10 * 2 ** 20 && big.text.endsWith("\nend") && !big.text.includes("\ufffd"));
+  assert.equal(ready("\n").lines, 0);
 });

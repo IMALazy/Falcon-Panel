@@ -5,7 +5,8 @@
   import Icon from "./Icon.svelte";
 
   // The editor is only downloaded when someone opens a file.
-  let { name, text, readonly, onchange, onsave }: { name: string; text: string; readonly: boolean; onchange: (text: string) => void; onsave: () => void } = $props();
+  let { name, text, readonly, line = 0, onchange, onsave }: { name: string; text: string; readonly: boolean; line?: number; onchange: (text: string) => void; onsave: () => void } = $props();
+  // line is where to begin, for whoever comes from a search.
   let host: HTMLDivElement;
   let edit = $state.raw<Handle>();
   let now = $state({ line: 1, column: 1, lines: 1, picked: 0, undo: false, redo: false });
@@ -16,7 +17,10 @@
     import("../lib/editor").then(async ({ open }) => {
       const h = await open(host, { name, text, readonly, wrap, onchange, onsave, onmove: (s) => (now = s) });
       if (gone) h.close();
-      else edit = h;
+      else {
+        edit = h;
+        if (line) h.go(line);
+      }
     });
     return () => {
       gone = true;

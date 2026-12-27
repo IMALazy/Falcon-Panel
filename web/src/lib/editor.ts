@@ -98,6 +98,7 @@ export interface Handle {
   redo: () => void;
   find: () => void;
   wrap: (on: boolean) => void;
+  go: (line: number) => void;
   close: () => void;
 }
 
@@ -141,6 +142,11 @@ export async function open(parent: HTMLElement, o: { name: string; text: string;
     redo: then(redo),
     find: () => void openSearchPanel(view),
     wrap: (on) => view.dispatch({ effects: wrapping.reconfigure(wrap(on)) }),
+    go: (n) => {
+      const line = view.state.doc.line(Math.max(1, Math.min(view.state.doc.lines, n)));
+      view.dispatch({ selection: { anchor: line.from }, effects: EditorView.scrollIntoView(line.from, { y: "center" }) });
+      view.focus();
+    },
     close: () => view.destroy(),
   };
 }
