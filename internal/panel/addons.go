@@ -52,6 +52,10 @@ func (p *Panel) setCurseForgeKey(w http.ResponseWriter, r *http.Request, _ *requ
 	if err := p.Store.SetSetting(r.Context(), curseForgeKey, q.Key); err != nil {
 		return err
 	}
+	// Files looked up without CurseForge have to be looked up again.
+	p.mu.Lock()
+	clear(p.identified)
+	p.mu.Unlock()
 	return httpx.NoContent(w)
 }
 
