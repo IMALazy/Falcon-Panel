@@ -20,7 +20,7 @@
     <Versions path={`/packs/versions?${new URLSearchParams({ provider: project.provider, project: project.id })}`} bind:value={file} showGame />
   </div>
 {:else}
-  <Finder path="/packs" label={t("addon.search_packs")}>
+  <Finder path="/packs" groups="/packs/categories" label={t("addon.search_packs")}>
     {#snippet actions(p)}
       <button type="button" class="button small-button" onclick={() => (project = p)}>{t("pack.choose")}</button>
     {/snippet}

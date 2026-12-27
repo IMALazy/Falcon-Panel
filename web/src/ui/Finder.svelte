@@ -8,6 +8,7 @@
     icon: string;
     page: string;
     downloads: number;
+    updated?: string;
   }
 </script>
 
@@ -15,21 +16,30 @@
   import { onMount, tick, type Snippet } from "svelte";
   import { api, explain } from "../lib/api";
   import { notify, session } from "../lib/app.svelte";
-  import { lang, t } from "../lib/i18n.svelte";
+  import { date, lang, t } from "../lib/i18n.svelte";
   import CurseForgeKey from "./CurseForgeKey.svelte";
   import Pager from "./Pager.svelte";
   import Search from "./Search.svelte";
   import Segments from "./Segments.svelte";
+  import Check from "./Check.svelte";
   import Cover from "./Cover.svelte";
+  import Select from "./Select.svelte";
   import Loading from "./Loading.svelte";
 
-  // Searches one of the sites. path is the search address without its query.
-  let { path, label, actions }: { path: string; label: string; actions: Snippet<[Project]> } = $props();
+  // Searches one of the sites. path is the search address without its query,
+  // and groups that of the site's categories. With has, what is there already
+  // can be left out.
+  let { path, groups, label, has, actions }: { path: string; groups: string; label: string; has?: (p: Project) => boolean; actions: Snippet<[Project]> } = $props();
 
   let provider = $state<Project["provider"]>("modrinth");
   let query = $state("");
   let asked = $state("");
+  let sort = $state("");
+  let category = $state("");
+  let categories = $state.raw<Record<string, { id: string; name: string }[]>>({}); // by site
+  let hide = $state(false);
   let list = $state.raw<Project[] | null>(null);
+  const shown = $derived(hide && has ? (list ?? []).filter((p) => !has(p)) : (list ?? []));
   let total = $state(0);
   let page = $state(1);
   let top = $state.raw<HTMLElement>();
@@ -50,7 +60,7 @@
       list = null;
     }
     try {
-      const q = new URLSearchParams({ provider, q: asked, offset: String((Math.max(1, to) - 1) * SIZE) });
+      const q = new URLSearchParams({ provider, q: asked, sort, category, offset: String((Math.max(1, to) - 1) * SIZE) });
       const r = await api<{ projects: Project[]; total: number }>("GET", `${path}?${q}`);
       if (mine !== turn) return;
       list = r.projects;
@@ -70,20 +80,31 @@
   async function check() {
     hasKey = (await api<{ set: boolean }>("GET", "/curseforge").catch(() => ({ set: true }))).set;
   }
+  // Without them the search still works, so a failure only hides the choice.
+  async function sortOut(of = provider) {
+    if (categories[of]) return;
+    const l = await api<{ id: string; name: string }[]>("GET", `${groups}?${new URLSearchParams({ provider: of })}`).catch(() => null);
+    if (l) categories = { ...categories, [of]: l };
+  }
   onMount(() => {
     check();
     load();
+    sortOut();
   });
 
   function change() {
     editKey = false;
-    if (provider === "modrinth" || hasKey) load();
+    category = ""; // each site has its own
+    if (provider === "curseforge" && !hasKey) return;
+    load();
+    sortOut();
   }
 
   async function connected() {
     editKey = false;
     await check();
     load();
+    sortOut();
   }
 
   async function disconnect() {
@@ -96,6 +117,8 @@
     }
   }
 
+  // Modrinth writes its categories as "game-mechanics".
+  const title = (s: string) => (s.charAt(0).toUpperCase() + s.slice(1)).replace(/-/g, " ");
   const count = (n: number) => new Intl.NumberFormat(lang.value).format(n);
   const compact = (n: number) => new Intl.NumberFormat(lang.value, { notation: "compact", maximumFractionDigits: 1 }).format(n);
 </script>
@@ -131,19 +154,37 @@
       <p>{t("cf.ask")}</p>
     {/if}
   {:else}
+    <div class="narrower">
+      <Select
+        label={t("addon.sort")}
+        bind:value={sort}
+        onchange={() => load()}
+        options={[
+          { value: "", label: t("addon.sort_best") },
+          { value: "downloads", label: t("addon.sort_downloads") },
+          { value: "updated", label: t("addon.sort_updated") },
+          { value: "newest", label: t("addon.sort_newest") },
+        ]}
+      />
+      {#if categories[provider]?.length}
+        <Select label={t("addon.category")} bind:value={category} onchange={() => load()} options={[{ value: "", label: t("addon.category_all") }, ...categories[provider].map((c) => ({ value: c.id, label: title(c.name) }))]} />
+      {/if}
+      {#if has}<Check bind:checked={hide}>{t("addon.hide_installed")}</Check>{/if}
+    </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if list?.length === 0}<p class="soft">{t("addon.no_results")}</p>{/if}
     {#if list?.length}
       <p class="small soft num" tabindex="-1" bind:this={top}>{t("pager.range", { from: count((page - 1) * SIZE + 1), to: count((page - 1) * SIZE + list.length), total: count(total) })}</p>
+      {#if !shown.length}<p class="soft">{t("addon.all_hidden")}</p>{/if}
       <ul class={["rows", { old: busy }]}>
-        {#each list as p (p.provider + p.id)}
+        {#each shown as p (p.provider + p.id)}
           <li>
             <div class="what">
               <Cover src={p.icon} name={p.title} />
               <div>
                 <a href={p.page} target="_blank" rel="noreferrer"><strong>{p.title}</strong></a>
                 <p class="small">{p.summary}</p>
-                <p class="small soft num">{p.author ? `${t("addon.by", { author: p.author })}, ` : ""}{t("addon.downloads", { n: compact(p.downloads) })}</p>
+                <p class="small soft num">{p.author ? `${t("addon.by", { author: p.author })}, ` : ""}{t("addon.downloads", { n: compact(p.downloads) })}{#if p.updated}, {t("addon.updated_on", { date: date(Date.parse(p.updated)) })}{/if}</p>
               </div>
             </div>
             {@render actions(p)}
@@ -165,6 +206,26 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.6rem;
+  }
+  .narrower {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1.2rem;
+  }
+  .narrower > :global(.select) {
+    flex: 0 1 15rem;
+    min-width: 0;
+  }
+  @media (max-width: 600px) {
+    .narrower {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.6rem;
+    }
+    .narrower > :global(:last-child:not(.select)) {
+      grid-column: 1 / -1;
+    }
   }
   .what {
     display: flex;

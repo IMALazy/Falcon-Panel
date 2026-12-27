@@ -77,3 +77,11 @@ export function known(hint: string, players: string[]): string[] {
   if (/^(targets?|players?|victims?|destination|name)$/i.test(hint)) return hint === "name" ? players : [...players, "@a", "@p", "@r"];
   return /^gamemode$/i.test(hint) ? MODES : [];
 }
+
+// typed is a player's name as it goes into a command, or "" for what cannot be
+// one. Bedrock allows spaces; a team's prefix before a Java name is left out.
+export function typed(name: string, bedrock: boolean): string {
+  if (bedrock) return /^[\p{L}\p{N}_. -]{1,40}$/u.test(name) ? (/^[\w.]+$/.test(name) ? name : `"${name}"`) : "";
+  const last = name.trim().split(" ").at(-1) ?? "";
+  return /^[.*]?\w{1,32}$/.test(last) ? last : "";
+}

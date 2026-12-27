@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { known, next, online } from "../src/lib/commands.ts";
+import { known, next, online, typed } from "../src/lib/commands.ts";
 import { diff, type Row } from "../src/lib/diff.ts";
 import { recent, SPAN } from "../src/lib/events.ts";
 import { matches } from "../src/lib/filter.ts";
 import { look, pack } from "../src/lib/look.ts";
-import { entries, found, kind, level, parts, passes, pieces, step } from "../src/lib/logs.ts";
+import { bits, entries, found, kind, level, parts, passes, pieces, step } from "../src/lib/logs.ts";
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
+import { notes } from "../src/lib/notes.ts";
 import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
 
@@ -251,4 +252,37 @@ test("files are ordered with folders first", () => {
   assert.deepEqual(fromText("nonsense"), { by: "name", down: false });
   assert.equal(asText(turn(fromText("name"), "size")), "size-down");
   assert.equal(asText(turn(fromText("size-down"), "size")), "size");
+});
+
+test("names and addresses in the console", () => {
+  const cut = (s: string) => bits(s).map((b) => (b.player ? `[${b.text}]` : b.href ? `(${b.text})` : b.text)).join("|");
+  assert.equal(cut("<Budi> see https://a.example/x?y=1, ok"), "<|[Budi]|> see |(https://a.example/x?y=1)|, ok");
+  assert.equal(cut("[Not Secure] <Budi> Budi"), "[Not Secure] <|[Budi]|> Budi");
+  assert.equal(cut("Sari_01 left the game"), "[Sari_01]| left the game");
+  assert.equal(cut("Player connected: Budi Santoso, xuid: 1"), "Player connected: |[Budi Santoso]|, xuid: 1");
+  assert.equal(cut("Player connected: Player, xuid: 1"), "Player connected: |[Player]|, xuid: 1");
+  assert.equal(cut("Budi[/1.2.3.4:5] logged in with entity id 9"), "[Budi]|[/1.2.3.4:5] logged in with entity id 9");
+  assert.equal(cut("javascript:alert(1) http://"), "javascript:alert(1) http://");
+  assert.equal(cut(""), "");
+});
+
+test("player names in commands", () => {
+  assert.equal(typed("Budi", false), "Budi");
+  assert.equal(typed("[Admin] Sari", false), "Sari");
+  assert.equal(typed(".Bedrock_User", false), ".Bedrock_User");
+  assert.equal(typed("Budi Santoso", true), '"Budi Santoso"');
+  for (const s of ["@a", "a;b", 'x"', "a\nstop", ""]) {
+    assert.equal(typed(s, true), "", s);
+    if (s !== "a\nstop") assert.equal(typed(s, false), "", s);
+  }
+});
+
+test("changelogs as plain text", () => {
+  assert.deepEqual(notes("## New ##\n\n- **fast** `x`\n* see [this](https://a) ![i](b)\n---\nsnake_case *and* 2 * 3\n<player> \\#1"), [
+    { kind: "head", text: "New" },
+    { kind: "item", text: "fast x" },
+    { kind: "item", text: "see this" },
+    { kind: "text", text: "snake_case and 2 * 3" },
+    { kind: "text", text: "<player> #1" },
+  ]);
 });

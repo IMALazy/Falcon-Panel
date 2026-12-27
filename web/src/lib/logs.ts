@@ -116,3 +116,37 @@ export function step(matches: number[], now: number | null, by: 1 | -1): number 
   if (at < 0) return matches.at(-1)!;
   return matches[(at + by + matches.length) % matches.length];
 }
+
+export interface Bit {
+  text: string;
+  href?: string;
+  player?: string;
+}
+
+// Where the game itself puts a player's name. In chat only the sender is one.
+const NAMES = [/^(?:\[Not Secure\] )?<([.*]?\w{1,32})> /, /^([.*]?\w{1,32}) (?:joined|left) the game$/, /^([.*]?\w{1,32}) lost connection: /, /^([.*]?\w{1,32}) issued server command: /, /^([.*]?\w{1,32})\[\/[^\]]*\] logged in with /, /^Player (?:dis)?connected: ([^,]{1,40}), xuid/];
+
+// bits cuts what a line says into plain text, addresses and a player's name.
+export function bits(text: string): Bit[] {
+  const out: Bit[] = [];
+  let rest = text;
+  for (const r of NAMES) {
+    const name = r.exec(text)?.[1];
+    if (!name) continue;
+    const at = text.indexOf(name, /^Player /.test(text) ? text.indexOf(": ") : 0);
+    if (at) out.push({ text: text.slice(0, at) });
+    out.push({ text: name, player: name });
+    rest = text.slice(at + name.length);
+    break;
+  }
+  let from = 0;
+  for (const m of rest.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
+    const url = m[0].replace(/[.,;:!?)\]}]+$/, "");
+    if (!URL.canParse(url)) continue;
+    if (m.index > from) out.push({ text: rest.slice(from, m.index) });
+    out.push({ text: url, href: url });
+    from = m.index + url.length;
+  }
+  if (from < rest.length) out.push({ text: rest.slice(from) });
+  return out;
+}

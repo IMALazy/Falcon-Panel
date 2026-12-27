@@ -4,15 +4,18 @@
   import { notify } from "../lib/app.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
   import type { Line } from "../lib/live.svelte";
+  import Copy from "./Copy.svelte";
   import Search from "./Search.svelte";
   import Select from "./Select.svelte";
   import Suggest from "./Suggest.svelte";
   import { online } from "../lib/commands";
-  import { entries, found, level, linesOf, parts, passes, pieces, step, type Level } from "../lib/logs";
+  import { bits, entries, found, level, linesOf, parts, passes, pieces, step, type Level } from "../lib/logs";
+  import { openMenu } from "../lib/menu.svelte";
+  import { playerItems } from "../lib/players";
   import { remember } from "../lib/recall";
 
   // full is the address of the whole log file, if the person may read files.
-  let { id, lines, running, starting, canSend, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; full: string } = $props();
+  let { id, lines, running, starting, canSend, bedrock, full }: { id: string; lines: Line[]; running: boolean; starting: boolean; canSend: boolean; bedrock: boolean; full: string } = $props();
 
   let box: HTMLDivElement;
   let follow = $state(true);
@@ -55,6 +58,14 @@
   function unfold(n: number) {
     follow = false; // whoever opens one wants to read it
     opened = opened.includes(n) ? opened.filter((x) => x !== n) : [...opened, n];
+  }
+
+  // What the pointer or a finger is on can be copied. One button moves along
+  // instead of every line having its own.
+  let over = $state<number | null>(null);
+  function touch(e: PointerEvent) {
+    const n = (e.target as Element).closest<HTMLElement>("[data-n]")?.dataset.n;
+    if (n !== undefined) over = Number(n);
   }
 
   async function choose(n: number | null) {
@@ -165,10 +176,13 @@
 </script>
 
 <!-- .say keeps every space it is given, so what is in it stays on one line. -->
+{#snippet said(text: string)}
+  {#each bits(text) as b, i (i)}{const items = $derived(b.player && canSend && running ? playerItems(id, b.player, bedrock) : [])}{#if b.href}<a href={b.href} target="_blank" rel="noreferrer">{b.text}</a>{:else if items.length}<!-- The list of players beside the console has the same menu for the keyboard. --><button type="button" class="player" tabindex="-1" aria-haspopup="menu" onclick={(e) => openMenu(b.text, items, e.currentTarget)}>{b.text}</button>{:else}{b.text}{/if}{/each}
+{/snippet}
 {#snippet words(l: Line)}
   {const s = $derived(show(l))}
   {const p = $derived(sought || l.k ? null : parts(s))}
-  <span class="say">{#if sought}{#each pieces(s, sought) as w, i (i)}{#if i % 2}<mark>{w}</mark>{:else}{w}{/if}{/each}{:else if p}<span class="head">{p.time}{#if p.tag}{" ["}<span class="thread">{p.thread}</span>{p.tag}{/if}</span>{" " + p.text}{:else}{s}{/if}</span>
+  <span class="say">{#if sought}{#each pieces(s, sought) as w, i (i)}{#if i % 2}<mark>{w}</mark>{:else}{w}{/if}{/each}{:else if p}<span class="head">{p.time}{#if p.tag}{" ["}<span class="thread">{p.thread}</span>{p.tag}{/if}</span>{" "}{@render said(p.text)}{:else}{@render said(s)}{/if}</span>
 {/snippet}
 
 <section class="console" aria-label={t("console.label")}>
@@ -201,13 +215,14 @@
     <button class="tool find" bind:this={opener} onclick={find}>{t("console.find")}</button>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="out mono" bind:this={box} {onscroll} role="log" aria-live="off" tabindex="0">
+  <div class="out mono" bind:this={box} {onscroll} onpointerover={touch} onpointerleave={() => (over = null)} role="log" aria-live="off" tabindex="0">
     {#each shown as e (e.n)}
       {const hit = $derived(!!sought && e.rest.some((l) => found(l.s, sought)))}
       {const open = $derived(hit || opened.includes(e.n))}
       <div class={{ now: position && e.n === current }} data-n={e.n}>
         <div class={level(e.line)}>{@render words(e.line)}{#if e.times > 1}<span class="times"><span aria-hidden="true">×{e.times}</span><span class="unseen">{t("console.times", { n: e.times })}</span></span>{/if}</div>
         {#each e.more as l (l.n)}<div class={level(l)}>{@render words(l)}</div>{/each}
+        {#if over === e.n}<span class="grab">{#key e.n}<Copy picture text={linesOf(e).map(show).join("\n")} />{/key}</span>{/if}
         {#if e.rest.length}
           {#if open}
             {#each e.rest as l (l.n)}<div class={/^\s*Caused by/.test(l.s) ? "error" : "trace"}>{@render words(l)}</div>{/each}
@@ -286,6 +301,43 @@
   }
   .say {
     white-space: pre-wrap;
+  }
+  .player {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .player:hover,
+  .player:active {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  [data-n] {
+    position: relative;
+  }
+  .grab {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    background: #262626;
+    border-radius: 6px;
+  }
+  .grab :global(.icon) {
+    width: 28px;
+    height: 26px;
+  }
+  @media (pointer: coarse) {
+    .grab {
+      top: -12px;
+    }
+    .grab :global(.icon) {
+      width: 44px;
+      height: 44px;
+    }
   }
   /* An empty line of the server stays a line. */
   .out [data-n] > div {
