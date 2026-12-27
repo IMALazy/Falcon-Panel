@@ -266,6 +266,7 @@
   nav {
     display: flex;
     overflow-x: auto;
+    scrollbar-width: none;
     gap: 1.6rem;
     margin: 1.75rem 0 1.25rem;
     border-bottom: 1px solid var(--line);

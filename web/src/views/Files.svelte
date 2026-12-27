@@ -356,7 +356,7 @@
     display: grid;
     gap: 1rem;
     align-content: start;
-    min-height: 20rem;
+    min-height: 12rem;
   }
   .drop.over {
     outline: 3px dashed var(--ink);

@@ -28,10 +28,19 @@ Sama dengan fase sebelumnya, ditambah:
 
 ## Tasks
 
-- [ ] **Task 1: tunnel TLS.** `internal/tunnel/{identity,join,listener}.go`, `internal/store/nodes.go`.
-- [ ] **Task 2: node di panel dan CLI.** `internal/panel/nodes.go`, `cmd/falcon/node.go`.
-- [ ] **Task 3: Bedrock.** `internal/software/bedrock.go`, `internal/node/bedrock.go`.
-- [ ] **Task 4: SFTP.** `internal/panel/sftp.go`, `internal/node/sftp.go`.
-- [ ] **Task 5: MySQL.** `internal/panel/databases.go`, `internal/store/databases.go`.
-- [ ] **Task 6: UI.** Halaman Mesin, pilihan mesin saat membuat server, Bedrock, kartu SFTP, tab Database.
-- [ ] **Task 7: uji nyata.** Panel di Alpine WSL dan node di Windows; Bedrock di Windows; klien SFTP; MySQL dari Laragon dengan folder data sementara.
+- [x] **Task 1: tunnel TLS.** `internal/tunnel/{identity,join,listener}.go`, `internal/store/nodes.go`.
+- [x] **Task 2: node di panel dan CLI.** `internal/panel/nodes.go`, `cmd/falcon/node.go`.
+- [x] **Task 3: Bedrock.** `internal/software/bedrock.go`, `internal/node/bedrock.go`.
+- [x] **Task 4: SFTP.** `internal/panel/sftp.go`, `internal/node/sftp.go`.
+- [x] **Task 5: MySQL.** `internal/panel/databases.go`, `internal/store/databases.go`.
+- [x] **Task 6: UI.** Halaman Mesin, pilihan mesin saat membuat server, Bedrock, kartu SFTP, tab Database.
+- [x] **Task 7: uji nyata.** Panel di Alpine WSL dan node di Windows; Bedrock di Windows; klien SFTP; MySQL dari Laragon dengan folder data sementara.
+
+## Hasil
+
+- Dua mesin nyata: panel di Alpine (WSL), node di Windows. Gabung, buat Bedrock di node, SFTP 20 MB, panel dibunuh (server tetap hidup), tersambung lagi, cabut akses.
+- Bedrock 1.26.71.1 di Windows: pasang, jalan, backup saat hidup, restore.
+- Bedrock sudah meninggalkan RakNet: satu port TCP + UDP, `server-portv6` diabaikan, tidak ada ping status. Jumlah pemain dihitung dari konsol. `server-public-ip` wajib di balik NAT.
+- `allow-list` bawaan menyala dan kosong; Falcon mematikannya untuk server baru.
+- Database diuji di MySQL 8.4.3 dan MariaDB 10.4.32 (`FALCON_TEST_MYSQL=127.0.0.1:PORT go test ./internal/panel`).
+- Belum diuji: pemain sungguhan masuk ke Bedrock, Bedrock di Linux (Alpine tidak didukung), node lewat internet, arm64.

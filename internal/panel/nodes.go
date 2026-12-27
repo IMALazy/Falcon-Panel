@@ -184,7 +184,7 @@ func (p *Panel) reachable(host string) []string {
 		}
 	}
 	ip := net.ParseIP(host)
-	if host != "" && host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	if host != "" && host != "localhost" && !strings.HasSuffix(host, ".localhost") && (ip == nil || !ip.IsLoopback()) {
 		add(host)
 	}
 	for _, a := range LANAddresses() {
