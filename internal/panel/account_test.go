@@ -4,10 +4,14 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base32"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"falcon-panel/internal/auth"
 	"falcon-panel/internal/store"
 )
 
@@ -33,26 +36,33 @@ func (e *env) withKey(key, method, path, body string) (int, string) {
 	return res.StatusCode, string(b)
 }
 
+// appCode is what an authenticator app shows during a time step. It is worked
+// out here, not by the code under test.
+func appCode(t *testing.T, secret string, step int64) string {
+	t.Helper()
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := hmac.New(sha1.New, key)
+	h.Write(binary.BigEndian.AppendUint64(nil, uint64(step)))
+	sum := h.Sum(nil)
+	n := binary.BigEndian.Uint32(sum[sum[len(sum)-1]&15:]) & 0x7fffffff
+	return fmt.Sprintf("%06d", n%1_000_000)
+}
+
 func TestTwoStepLogin(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	e.admin()
 	secret := e.want(200, "", "POST", "/api/account/totp", "")["secret"].(string)
-	// The code is what an app would show; the secret is all it knows.
-	now := func(ahead int) string {
-		for n := range 1_000_000 {
-			c := fmt.Sprintf("%06d", n)
-			if step, ok := auth.CheckCode(secret, c, time.Now()); ok && step == time.Now().Unix()/30+int64(ahead) {
-				return c
-			}
-		}
-		t.Fatal("no code")
-		return ""
-	}
+	// Both codes come from one reading of the clock, so the test does not mind
+	// when a new 30 seconds begins on the way.
+	at := time.Now().Unix() / 30
+	first, next := appCode(t, secret, at), appCode(t, secret, at+1)
 	on := func(password, code string) string {
 		return fmt.Sprintf(`{"password":%q,"secret":%q,"code":%q}`, password, secret, code)
 	}
-	first := now(0)
 	e.want(403, "wrong_password", "PUT", "/api/account/totp", on("salah123", first))
 	e.want(400, "wrong_otp", "PUT", "/api/account/totp", on("rahasia123", "12"))
 	codes := e.want(200, "", "PUT", "/api/account/totp", on("rahasia123", first))["recovery"].([]any)
@@ -67,7 +77,7 @@ func TestTwoStepLogin(t *testing.T) {
 	}{
 		{"", "otp_required", 401},
 		{first, "wrong_otp", 401}, // it was used to turn this on
-		{now(1), "", 200},
+		{next, "", 200},
 		{codes[0].(string), "", 200},
 		{codes[0].(string), "wrong_otp", 401},
 	} {
