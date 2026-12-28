@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 )
 
 // Held lists the projects whose version stays as it is on a server, as
@@ -33,7 +36,7 @@ func (s *Store) Hold(ctx context.Context, serverID, provider, project string, he
 	return err
 }
 
-// Alert says where to tell someone that a server crashed.
+// Alert says where to tell someone about a server, and about what.
 type Alert struct {
 	ServerID string
 	URL      string
@@ -41,18 +44,32 @@ type Alert struct {
 	// Seen is the time of the last crash that was dealt with. It is negative
 	// until the server has been looked at once.
 	Seen int64
+	// Events is a list with commas: "crash", "state" and "schedule".
+	Events string
+	// State is how the server was at the last look: "up", "down", "lost", or
+	// "" before the first one.
+	State string
+}
+
+func (a Alert) Wants(event string) bool { return slices.Contains(strings.Split(a.Events, ","), event) }
+
+const alertCols = "server_id, url, lang, seen, events, state"
+
+func scanAlert(r scanner) (a Alert, err error) {
+	err = r.Scan(&a.ServerID, &a.URL, &a.Lang, &a.Seen, &a.Events, &a.State)
+	return a, mapErr(err)
 }
 
 func (s *Store) Alerts(ctx context.Context) ([]Alert, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT server_id, url, lang, seen FROM alerts")
+	rows, err := s.db.QueryContext(ctx, "SELECT "+alertCols+" FROM alerts")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Alert
 	for rows.Next() {
-		var a Alert
-		if err := rows.Scan(&a.ServerID, &a.URL, &a.Lang, &a.Seen); err != nil {
+		a, err := scanAlert(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -61,9 +78,7 @@ func (s *Store) Alerts(ctx context.Context) ([]Alert, error) {
 }
 
 func (s *Store) Alert(ctx context.Context, serverID string) (Alert, error) {
-	var a Alert
-	err := s.db.QueryRowContext(ctx, "SELECT server_id, url, lang, seen FROM alerts WHERE server_id = ?", serverID).Scan(&a.ServerID, &a.URL, &a.Lang, &a.Seen)
-	return a, mapErr(err)
+	return scanAlert(s.db.QueryRowContext(ctx, "SELECT "+alertCols+" FROM alerts WHERE server_id = ?", serverID))
 }
 
 // SetAlert replaces the address, or turns alerts off when it is empty.
@@ -72,15 +87,24 @@ func (s *Store) SetAlert(ctx context.Context, a Alert) error {
 		_, err := s.db.ExecContext(ctx, "DELETE FROM alerts WHERE server_id = ?", a.ServerID)
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO alerts(server_id, url, lang, seen) VALUES(?, ?, ?, ?)
-		ON CONFLICT(server_id) DO UPDATE SET url = excluded.url, lang = excluded.lang, seen = excluded.seen`, a.ServerID, a.URL, a.Lang, a.Seen)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO alerts(server_id, url, lang, seen, events) VALUES(?, ?, ?, ?, ?)
+		ON CONFLICT(server_id) DO UPDATE SET url = excluded.url, lang = excluded.lang, seen = excluded.seen, events = excluded.events, state = ''`, a.ServerID, a.URL, a.Lang, a.Seen, a.Events)
 	return err
 }
 
 // AlertSeen notes a crash as dealt with. It reports false when another look
 // already did, or when alerts have been turned off meanwhile.
 func (s *Store) AlertSeen(ctx context.Context, serverID string, before, at int64) (bool, error) {
-	err := affected(s.db.ExecContext(ctx, "UPDATE alerts SET seen = ? WHERE server_id = ? AND seen = ?", at, serverID, before))
+	return once(s.db.ExecContext(ctx, "UPDATE alerts SET seen = ? WHERE server_id = ? AND seen = ?", at, serverID, before))
+}
+
+// AlertState notes that a server went up or down, in the same way.
+func (s *Store) AlertState(ctx context.Context, serverID, before, now string) (bool, error) {
+	return once(s.db.ExecContext(ctx, "UPDATE alerts SET state = ? WHERE server_id = ? AND state = ?", now, serverID, before))
+}
+
+func once(res sql.Result, err error) (bool, error) {
+	err = affected(res, err)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}

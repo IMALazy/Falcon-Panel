@@ -120,7 +120,7 @@ func TestServerDyingDuringBackupFailsIt(t *testing.T) {
 	w := &web{t, m.Handler(), i.dir, i}
 	must(t, i.start())
 	waitFor(t, i, Running)
-	done, err := i.startBackup(BackupRequest{})
+	done, err := i.startBackup(BackupRequest{}, nil)
 	must(t, err)
 	must(t, i.kill())
 	if err := <-done; codeOf(err, "") != "server_stopped" || len(w.backups()) != 0 {

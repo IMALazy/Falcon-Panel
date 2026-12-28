@@ -22,6 +22,7 @@
   import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
   import Databases from "./Databases.svelte";
+  import Proxy from "./Proxy.svelte";
   import Files from "./Files.svelte";
   import Schedules from "./Schedules.svelte";
   import ServerSettings from "./ServerSettings.svelte";
@@ -51,6 +52,23 @@
     };
   });
 
+  // A server on its way to another machine: look until it has arrived.
+  const moving = $derived(server?.move && !server.move.error ? server.move : null);
+  $effect(() => {
+    if (!moving) return;
+    const timer = setInterval(async () => {
+      const s = await api<Server>("GET", `/servers/${id}`).catch(() => null);
+      if (!s) return;
+      if (server && s.node !== server.node) {
+        live?.close();
+        live = new Live(id);
+        notify(t("move.done", { name: s.node_name }));
+      }
+      server = s;
+    }, 2000);
+    return () => clearInterval(timer);
+  });
+
   $effect(() => {
     opened.name = server?.name ?? "";
     return () => (opened.name = "");
@@ -77,6 +95,7 @@
       [
         ["console", true],
         ["addons", can("addons") && !["vanilla", "bedrock"].includes(status?.kind ?? server?.kind ?? "")],
+        ["proxy", can("settings") && server?.kind === "velocity"],
         ["files", can("files_read")],
         ["backups", can("backups")],
         ["schedules", can("schedules")],
@@ -109,7 +128,7 @@
   {:else if server}
     <div class="head">
       <div class="title">
-        <h1>{server.name}</h1>
+        <h1>{#if status?.icon}<img src="/api/servers/{id}/icon?v={status.icon}" alt="" width="40" height="40" />{/if}{server.name}</h1>
         {#if away}
           <p class="soft" role="status">{away === "node" ? t("app.lost_node", { name: server.node_name }) : t("app.lost")}</p>
           {#if live?.seen}<p class="soft num">{t("app.last_data", { ago: ago(now - live.seen) })}</p>{/if}
@@ -124,6 +143,11 @@
       <p class="unseen" role="status">{t(status ? `state.${status.state}` : "state.unreachable")}</p>
     </div>
 
+    {#if moving}
+      <div class="notice" role="status"><p>{t("move.now", { name: moving.to })}</p></div>
+    {:else if server.move?.error}
+      <div class="notice bad" role="alert"><p><strong>{t("move.failed", { name: server.move.to })}</strong> {why(server.move.error)}</p></div>
+    {/if}
     {#if status?.progress}
       <div class="notice"><Progress value={status.progress} /></div>
     {:else if reason}
@@ -135,6 +159,8 @@
           <button class="button" onclick={reinstall}>{t("reason.retry")}</button>
         {/if}
       </div>
+    {:else if status?.state === "asleep"}
+      <div class="notice calm"><p>{t("sleep.now")}</p></div>
     {:else if status?.restart_needed}
       <div class="notice"><p>{t("restart_needed")}</p></div>
     {/if}
@@ -150,7 +176,7 @@
     {/if}
 
     <div class="tabs">
-      <Tabs label={server.name} current={tab} tabs={tabs.map((name) => ({ id: name, href: `#/server/${id}/${name}`, label: t(name !== "addons" ? `tab.${name}` : ["paper", "purpur"].includes(status?.kind ?? server!.kind) ? "tab.plugins" : "tab.mods") }))} />
+      <Tabs label={server.name} current={tab} tabs={tabs.map((name) => ({ id: name, href: `#/server/${id}/${name}`, label: t(name !== "addons" ? `tab.${name}` : ["paper", "purpur", "velocity"].includes(status?.kind ?? server!.kind) ? "tab.plugins" : "tab.mods") }))} />
     </div>
 
     {#if tab === "addons"}
@@ -158,7 +184,9 @@
     {:else if tab === "files"}
       <Files {server} {running} />
     {:else if tab === "backups"}
-      <Backups {server} {status} />
+      <Backups {server} {status} onchange={(s) => (server = s)} />
+    {:else if tab === "proxy"}
+      <Proxy {server} />
     {:else if tab === "schedules"}
       <Schedules {server} />
     {:else if tab === "databases"}
@@ -188,7 +216,7 @@
               <p class="num">{status?.started_at ? duration(Math.max(0, now - status.started_at)) : "–"}</p>
             </div>
           </div>
-          {#if running && can("console_view") && status?.players?.online}<Players {id} count={status.players.online} lines={live.lines} bedrock={server.kind === "bedrock"} canAct={can("console_send")} />{/if}
+          {#if running && can("console_view") && status?.players?.online && server.kind !== "velocity"}<Players {id} count={status.players.online} lines={live.lines} bedrock={server.kind === "bedrock"} canAct={can("console_send")} />{/if}
           <Graph label={t("stat.cpu")} points={live.stats.map((s) => ({ t: s.t, v: s.cpu }))} end={past.end} {mark} max={100} format={(v) => `${Math.round(v)}%`} />
           <Graph
             label={t("stat.memory")}
@@ -245,6 +273,12 @@
     gap: 0.5rem;
     min-width: 0;
   }
+  h1 img {
+    margin-right: 0.75rem;
+    border-radius: 5px;
+    vertical-align: -0.35rem;
+    image-rendering: pixelated;
+  }
   .own {
     display: flex;
     gap: 0.6rem;
@@ -257,6 +291,9 @@
     padding: 1rem 1.25rem;
     background: var(--raised);
     border-left: 6px solid var(--busy-fill);
+  }
+  .notice.calm {
+    border-color: var(--field);
   }
   .notice.bad {
     border-color: var(--bad-fill);

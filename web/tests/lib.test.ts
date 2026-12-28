@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { known, next, online, typed } from "../src/lib/commands.ts";
+import { device } from "../src/lib/device.ts";
 import { diff, type Row } from "../src/lib/diff.ts";
 import { recent, SPAN } from "../src/lib/events.ts";
 import { matches } from "../src/lib/filter.ts";
@@ -9,6 +11,7 @@ import { bits, entries, found, kind, level, parts, passes, pieces, step } from "
 import { parse, read, show, snbt, write, type Node, type Value } from "../src/lib/nbt.ts";
 import { outside, picture, video } from "../src/lib/links.ts";
 import { notes } from "../src/lib/notes.ts";
+import { ready } from "../src/lib/share.ts";
 import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
 
@@ -300,4 +303,39 @@ test("addresses in a mod's description", () => {
   assert.equal(picture("data:image/svg+xml,x", page), "");
   assert.equal(video("https://www.youtube-nocookie.com/embed/abc_DEF-123?x"), "https://www.youtube.com/watch?v=abc_DEF-123");
   assert.equal(video("https://evil.example/embed/abcdef"), "");
+});
+
+test("addresses are hidden before a log is shared", () => {
+  const r = ready("ani[/93.184.216.34:51234] logged in\n[12:34:56] [Server thread/INFO]: on 0.0.0.0:25565, 127.0.0.1 and 1.21.1\nForge 47.2.0, build 14.23.5.2860, com.a.Foo::bar\n[/[2001:db8:0:0:0:0:0:1]:5] 2001:db8::1 ::1 fe80::a:b\n\n");
+  assert.equal(r.text, "ani[/[IP]:51234] logged in\n[12:34:56] [Server thread/INFO]: on 0.0.0.0:25565, 127.0.0.1 and 1.21.1\nForge 47.2.0, build 14.23.5.2860, com.a.Foo::bar\n[/[[IP]]:5] [IP] ::1 [IP]");
+  assert.deepEqual([r.hidden, r.lines, r.cut], [4, 4, false]);
+  const long = ready(Array.from({ length: 30_000 }, (_, i) => `line ${i}`).join("\n"));
+  assert.deepEqual([long.lines, long.cut, long.text.endsWith("line 29999")], [25_000, true, true]);
+  const big = ready(("é".repeat(1000) + "\n").repeat(6000) + "end");
+  assert.ok(big.cut && new TextEncoder().encode(big.text).length <= 10 * 2 ** 20 && big.text.endsWith("\nend") && !big.text.includes("\ufffd"));
+  assert.equal(ready("\n").lines, 0);
+});
+
+test("every language has every text, with the same blanks", () => {
+  const dir = new URL("../src/i18n/", import.meta.url);
+  const read = (f: string): Record<string, string> => JSON.parse(readFileSync(new URL(f, dir), "utf8"));
+  const blanks = (s: string) => [...new Set(s.match(/\{\w+\}/g))].sort().join();
+  const en = read("en.json");
+  for (const f of readdirSync(dir)) {
+    const texts = read(f);
+    assert.deepEqual(Object.keys(texts), Object.keys(en), f);
+    for (const [k, s] of Object.entries(texts)) {
+      assert.ok(s.trim(), `${f} ${k} is empty`);
+      assert.equal(blanks(s), blanks(en[k]), `${f} ${k}`);
+    }
+  }
+});
+
+test("what a browser calls itself, for people", () => {
+  assert.equal(device("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"), "Chrome, Windows");
+  assert.equal(device("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0 Safari/537.36 Edg/140.0"), "Edge, Windows");
+  assert.equal(device("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Version/18.0 Mobile Safari/604.1"), "Safari, iPhone");
+  assert.equal(device("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36"), "Chrome, Android");
+  assert.equal(device("a-script/1.0"), "a-script/1.0");
+  assert.equal(device(""), "");
 });

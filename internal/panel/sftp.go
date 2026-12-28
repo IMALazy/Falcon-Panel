@@ -63,14 +63,25 @@ func (p *Panel) sftpLogin(ctx context.Context, from net.Addr, login, password st
 	if _, ok := p.perAccount.Take(key); !ok {
 		return u, v, nil, errSFTP
 	}
-	u, err = p.Store.UserByName(ctx, name)
-	hash := u.PasswordHash
-	if err != nil {
-		hash = dummyHash()
-	}
-	if !auth.Verify(hash, password) || err != nil {
-		p.record(ctx, u.Username, store.Server{}, "login_failed", ip)
-		return u, v, nil, errSFTP
+	readOnly := false
+	if strings.HasPrefix(password, keyPrefix) {
+		var k store.APIKey
+		u, k, err = p.keyUser(ctx, password)
+		if err != nil || !strings.EqualFold(u.Username, name) {
+			return store.User{}, v, nil, errSFTP
+		}
+		readOnly = k.ReadOnly
+	} else {
+		u, err = p.Store.UserByName(ctx, name)
+		hash := u.PasswordHash
+		if err != nil {
+			hash = dummyHash()
+		}
+		// SFTP cannot ask for a code, so with two-step login only a key opens it.
+		if !auth.Verify(hash, password) || err != nil || u.TOTP != "" {
+			p.record(ctx, u.Username, store.Server{}, "login_failed", ip)
+			return u, v, nil, errSFTP
+		}
 	}
 	p.perAccount.Reset(key)
 	if v, err = p.Store.Server(ctx, strings.ToLower(id)); err != nil {
@@ -78,6 +89,9 @@ func (p *Panel) sftpLogin(ctx context.Context, from net.Addr, login, password st
 	}
 	if perms, err = p.permsOn(ctx, u, v.ID); err != nil || !slices.Contains(perms, readFiles) {
 		return u, v, nil, errSFTP
+	}
+	if readOnly {
+		perms = []string{readFiles}
 	}
 	return u, v, perms, nil
 }
@@ -167,6 +181,9 @@ func (p *Panel) sftpConn(c net.Conn, key ssh.Signer) {
 
 // sftpPipe connects a client with the machine its server is on.
 func (p *Panel) sftpPipe(ctx context.Context, s sftpSession, client io.ReadWriteCloser) {
+	if m := p.moveOf(s.server.ID); m != nil && m.Error == "" {
+		return
+	}
 	tr, err := p.transport(s.server.NodeID)
 	if err != nil {
 		return

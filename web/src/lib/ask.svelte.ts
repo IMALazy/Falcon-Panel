@@ -10,8 +10,8 @@ export interface Question {
   danger?: boolean;
   // Says no, where "Cancel" would be the wrong word.
   cancel?: string;
-  // Asks for a line of text and returns it.
-  input?: { label: string; value?: string; hint?: string; type?: "text" | "password"; optional?: boolean; minlength?: number };
+  // Asks for a line of text and returns it. known is for a password they have.
+  input?: { label: string; value?: string; hint?: string; type?: "text" | "password"; optional?: boolean; minlength?: number; known?: boolean };
   // The button unlocks once this text has been typed.
   mustType?: string;
 }

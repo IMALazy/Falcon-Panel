@@ -349,7 +349,14 @@ func resetPassword(dir, username string) error {
 	if err := db.SetPassword(ctx, u.ID, auth.Hash(pw)); err != nil {
 		return err
 	}
+	// Whoever runs this has lost their way in, and often the phone too.
+	if err := errors.Join(db.SetTOTP(ctx, u.ID, "", 0, nil), db.DeletePasskeys(ctx, u.ID)); err != nil {
+		return err
+	}
 	slog.Info("password changed", "user", u.Username)
+	if u.TOTP != "" {
+		fmt.Println("Two-step login is off now.")
+	}
 	fmt.Printf("New password for %s: %s\nChange it after signing in.\n", u.Username, pw)
 	return nil
 }

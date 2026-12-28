@@ -37,7 +37,7 @@ func (i *instance) runInstaller(ctx context.Context, java string, b *software.Bu
 	i.mu.Unlock()
 
 	args := append([]string{"-Xmx1024M", "-Djava.awt.headless=true", "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-jar", jar}, b.Installer.Args...)
-	run, err := proc.Start(java, args, tmp, nil, func(line string) {
+	run, err := proc.Start(java, args, tmp, nil, 0, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.feed.line("", line)

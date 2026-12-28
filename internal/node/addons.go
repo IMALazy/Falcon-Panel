@@ -190,8 +190,8 @@ func installAddons(w http.ResponseWriter, r *http.Request, i *instance) error {
 		replacing = replacing || q.Files[n].Replaces != ""
 		total += f.Size
 	}
-	if total > i.m.free() {
-		return errDiskFull
+	if err := i.fits(total); err != nil {
+		return err
 	}
 	// A running server has its jars open; new ones may join any time.
 	end, err := i.beginTask(replacing)

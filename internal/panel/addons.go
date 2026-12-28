@@ -201,14 +201,20 @@ func (p *Panel) addonIcon(w http.ResponseWriter, r *http.Request, q *request) er
 		return err
 	}
 	query := url.Values{"folder": {t.Folder()}, "name": {r.URL.Query().Get("name")}}.Encode()
-	return p.forward(w, r, q.server, "addons/icon", query, func(res *http.Response) error {
-		switch res.Header.Get("Content-Type") {
-		case "image/png", "image/jpeg", "image/gif", "image/webp":
-		default:
-			res.Header.Set("Content-Type", "application/json")
-		}
-		return nil
-	})
+	return p.forward(w, r, q.server, "addons/icon", query, onlyPicture)
+}
+
+func onlyPicture(res *http.Response) error {
+	switch res.Header.Get("Content-Type") {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+	default:
+		res.Header.Set("Content-Type", "application/json")
+	}
+	return nil
+}
+
+func (p *Panel) icon(w http.ResponseWriter, r *http.Request, q *request) error {
+	return p.forward(w, r, q.server, "icon", "", onlyPicture)
 }
 
 // holdAddon keeps a mod at its version when everything else is updated.

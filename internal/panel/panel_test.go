@@ -86,6 +86,13 @@ func setup(t *testing.T) *env {
 		w.Header().Set("Content-Type", r.FormValue("name"))
 		io.WriteString(w, r.FormValue("folder"))
 	})
+	n.HandleFunc("PUT /servers/{id}/proxy", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.calls = append(e.calls, r.URL.Path+" "+string(b))
+		io.WriteString(w, `{"secret":"s3"}`)
+	})
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {
 			ws.Write(r.Context(), websocket.MessageText, []byte(strconv.Quote(r.URL.RawQuery)))
@@ -161,7 +168,7 @@ const newServer = `{"name":"Survival","kind":"vanilla","version":"26.4.1","memor
 func TestEveryRouteNeedsSignIn(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	open := map[string]bool{"GET /api/bootstrap": true, "POST /api/setup": true, "POST /api/login": true}
+	open := map[string]bool{"GET /api/bootstrap": true, "POST /api/setup": true, "POST /api/login": true, "POST /api/login/passkey": true, "PUT /api/login/passkey": true}
 	for _, r := range e.p.routes() {
 		if open[r.pattern] != (r.access == public) {
 			t.Errorf("%s: unexpected access level", r.pattern)
@@ -179,7 +186,7 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 // paths fills in a route's pattern for a server and a user.
 func paths(r route, server, user string) (method, path string) {
 	method, path, _ = strings.Cut(r.pattern, " ")
-	return method, strings.NewReplacer("{id}", server, "{kind}", "paper", "{user}", user, "{schedule}", "1", "{backup}", "x", "{database}", "1", "{host}", "1", "{node}", "x").Replace(path)
+	return method, strings.NewReplacer("{id}", server, "{kind}", "paper", "{user}", user, "{schedule}", "1", "{backup}", "x", "{database}", "1", "{host}", "1", "{node}", "x", "{session}", "x", "{passkey}", "1", "{key}", "1", "{server}", "x").Replace(path)
 }
 
 // guest signs in as a new ordinary user.
@@ -209,7 +216,7 @@ func TestOrdinaryUserCannotReachAnything(t *testing.T) {
 	c, uid := e.guest()
 	e.calls = nil
 	for _, r := range e.p.routes() {
-		want := map[access]int{admin: 403, onServer: 404}[r.access]
+		want := map[access]int{admin: 403, owner: 403, onServer: 404}[r.access]
 		if want == 0 {
 			continue
 		}

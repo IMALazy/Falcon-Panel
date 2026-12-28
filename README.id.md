@@ -58,7 +58,7 @@ Installer menampilkan alamat panel dan kode setup. Buka alamatnya, buat akun, la
 
 ## Fitur
 
-Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, dalam bahasa Indonesia dan Inggris.
+Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, serta Velocity untuk menyatukan beberapa server, dalam bahasa Indonesia, Inggris, Spanyol, Prancis, Jepang, dan Mandarin sederhana.
 
 <table>
 <tr>
@@ -66,15 +66,15 @@ Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, dalam bahas
 <td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mod, plugin, dan modpack</b><br>Dari Modrinth dan CurseForge, sudah disaring sesuai versi server, lengkap dengan mod yang dibutuhkan.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>File</b><br>Edit di browser, unggah dalam antrean, ekstrak zip dan tar, buka file data Minecraft, atau sambungkan lewat SFTP.</td>
-<td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backup</b><br>Seluruh server, dibuat saat pemain masih di dalam dan dipulihkan dengan satu tombol.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/files.svg" width="28" alt=""><br><b>File</b><br>Cari menurut nama atau isi, edit di browser, unggah dalam antrean, ekstrak zip dan tar, buka file data Minecraft, atau sambungkan lewat SFTP.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/backups.svg" width="28" alt=""><br><b>Backup</b><br>Seluruh server, dibuat saat pemain masih di dalam, bisa dikirim ke penyimpanan S3, dan dipulihkan dengan satu tombol.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/img/icons/schedules.svg" width="28" alt=""><br><b>Jadwal</b><br>Restart, backup, atau kirim perintah pada jam yang Anda pilih.</td>
-<td width="50%" valign="top"><img src="docs/img/icons/people.svg" width="28" alt=""><br><b>Teman dan staf</b><br>Akun untuk setiap orang, dengan izin per server dan catatan aktivitas.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/people.svg" width="28" alt=""><br><b>Teman dan staf</b><br>Akun untuk setiap orang, dengan izin per server, login dua langkah, passkey, dan catatan aktivitas.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/machines.svg" width="28" alt=""><br><b>Banyak mesin</b><br>Server di komputer lain atau VPS, semuanya dalam satu panel.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/machines.svg" width="28" alt=""><br><b>Banyak mesin</b><br>Server di komputer lain atau VPS, semuanya dalam satu panel. Server bisa disalin atau dipindahkan antar mesin.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/update.svg" width="28" alt=""><br><b>Perawatan mudah</b><br>Java diunduh otomatis, HTTPS terpasang sendiri dengan domain Anda, dan <code>falcon update</code> menjaga Falcon tetap baru.</td>
 </tr>
 </table>
@@ -116,6 +116,8 @@ Di Linux, tambahkan `sudo` di depan. Dunia disimpan sebelum Falcon berhenti, dan
 
 - Falcon berjalan dengan akun khusus, tanpa hak administrator.
 - Tanpa domain, password terkirim tanpa enkripsi. Sebelum membuka panel ke internet, isi domain yang mengarah ke mesin itu di halaman **Mesin**. Falcon lalu mengambil sertifikat dari Let's Encrypt dan memperbaruinya sendiri.
+- Nyalakan login dua langkah atau tambahkan passkey di **Akun**. Halaman yang sama menampilkan semua perangkat yang sedang masuk. Passkey butuh HTTPS dengan domain. Kalau ada yang kehilangan ponselnya, admin bisa mematikan login dua langkah orang itu di halaman **Pengguna**.
+- Kunci penyimpanan backup di luar disimpan di mesin panel, dan diteruskan ke sebuah mesin setiap kali mesin itu mengirim atau mengambil backup. Buat kunci yang hanya bisa membuka satu bucket itu.
 
 ## Referensi
 
@@ -166,6 +168,34 @@ Di halaman **Mesin**, buat kode gabung lalu jalankan perintahnya di mesin baru. 
 </details>
 
 <details>
+<summary><b>Memindahkan server</b></summary>
+
+Server yang mati bisa dipindahkan ke mesin lain lewat pengaturannya. Dunia, backup, jadwal, dan izin ikut; database MySQL tetap di tempatnya, dan alamat untuk pemain berubah. File lama baru dihapus setelah semuanya sampai.
+
+</details>
+
+<details>
+<summary><b>Satu alamat untuk beberapa server</b></summary>
+
+Buat server berjenis **Velocity**, lalu pilih di tab **Server** mana saja yang bisa dijangkau pemain lewat server itu. Pemain masuk ke alamat proxy dan berpindah dengan `/server NAMA`. Falcon menyiapkan Paper dan Purpur supaya hanya menerima pemain lewat proxy. Fabric, Forge, dan NeoForge butuh mod untuk itu, misalnya FabricProxy-Lite.
+
+</details>
+
+<details>
+<summary><b>Server yang tidur</b></summary>
+
+Server Java bisa tidur setelah beberapa menit tanpa pemain, sehingga RAM-nya bebas. Server tetap tampil di daftar server. Pemain pertama yang masuk membangunkannya dan perlu masuk lagi sekitar satu menit kemudian. Server di balik proxy bangun dengan cara yang sama.
+
+</details>
+
+<details>
+<summary><b>Batas CPU dan disk</b></summary>
+
+Admin mengaturnya di pengaturan server. CPU 100 persen berarti satu inti. Windows memaksakan batas ini; Linux juga, bila Falcon berjalan sebagai service systemd yang dipasang atau diperbarui dengan installer versi ini. Di tempat lain Java hanya diminta memakai lebih sedikit inti, dan halaman pengaturan menyebutkannya. Server yang melewati batas disk dihentikan.
+
+</details>
+
+<details>
 <summary><b>Mod dan plugin</b></summary>
 
 Nama mod membuka halamannya di dalam Falcon: deskripsi, gambar, dan versi yang cocok dengan server. Tombol **Versi** pada mod yang terpasang menampilkan semua versi beserta catatan perubahannya, dan bisa menahan mod itu supaya **Update semua** melewatinya.
@@ -187,16 +217,32 @@ Butuh prosesor Intel atau AMD, dan tidak jalan di Alpine. Bila server ada di bal
 </details>
 
 <details>
-<summary><b>Pemberitahuan crash</b></summary>
+<summary><b>Berbagi log</b></summary>
 
-Opsional dan mati sampai Anda mengisi alamat webhook di pengaturan server. Falcon lalu mengirim pesan ke sana saat server itu berhenti mendadak. Webhook Discord langsung bisa dipakai; layanan lain menerima JSON dengan kolom `event`, `server`, `text`, `reason`, `detail`, `restarting`, dan `at`. Alamatnya harus https dan berada di internet umum.
+**Bagikan** di atas konsol menaruh log di [mclo.gs](https://mclo.gs), supaya orang lain bisa membantu. Isinya terlihat dulu sebelum dikirim, dan alamat IP disembunyikan. Nama pemain dan obrolan tidak disembunyikan. Log bisa dihapus lagi dari jendela yang sama.
+
+</details>
+
+<details>
+<summary><b>Pemberitahuan</b></summary>
+
+Opsional dan mati sampai Anda mengisi alamat webhook di pengaturan server. Falcon lalu mengirim pesan ke sana saat server itu berhenti mendadak, dan bila Anda mau juga saat server menyala atau mati, atau saat jadwal gagal. Webhook Discord langsung bisa dipakai; layanan lain menerima JSON dengan kolom `event`, `server`, `text`, `reason`, `detail`, `restarting`, dan `at`. Alamatnya harus https dan berada di internet umum.
 
 </details>
 
 <details>
 <summary><b>Backup</b></summary>
 
-Backup berisi seluruh folder server. Letaknya di disk yang sama dengan server, jadi unduh sesekali ke tempat lain. Isi database MySQL tidak ikut. Menghapus server ikut menghapus backup dan database-nya.
+Backup berisi seluruh folder server. Letaknya di disk yang sama dengan server, jadi unduh sesekali ke tempat lain, atau hubungkan **Penyimpanan untuk backup** di halaman **Mesin**. Penyimpanan apa pun yang memakai S3 bisa dipakai, misalnya Amazon S3, Cloudflare R2, Backblaze B2, atau MinIO. Setiap backup lalu ikut dikirim ke sana, atau hanya disimpan di sana.
+
+Di **Tidak ikut di-backup** Anda menyebut folder yang tidak perlu ada di dalamnya, misalnya peta web. **Server baru dari ini** membuat server kedua dari sebuah backup. Isi database MySQL tidak ikut. Menghapus server ikut menghapus database-nya dan backup di mesinnya; yang ada di penyimpanan luar tetap ada.
+
+</details>
+
+<details>
+<summary><b>API</b></summary>
+
+Skrip dan bot bisa melakukan apa yang bisa Anda lakukan di panel. Buat kunci di **Akun**, lalu baca [cara memakainya](docs/api.md) (dalam bahasa Inggris).
 
 </details>
 

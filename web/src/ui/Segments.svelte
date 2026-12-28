@@ -38,6 +38,7 @@
     padding: 0 1.15rem;
     font-weight: 650;
     text-align: center;
+    word-break: keep-all; /* a Japanese or Chinese word stays whole */
     cursor: pointer;
     transition: color var(--quick);
   }

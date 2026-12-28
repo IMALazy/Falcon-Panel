@@ -119,6 +119,9 @@ func (i *instance) commands(ctx context.Context, of string) ([]Command, error) {
 		return got, nil
 	}
 
+	if kind == software.Velocity {
+		return proxyCommands(of), nil
+	}
 	question := []string{"help"}
 	if kind == software.Paper || kind == software.Purpur {
 		// Plugins may replace the plain one. Only the first knows the details of

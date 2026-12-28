@@ -71,6 +71,8 @@ func (i *instance) online(ctx context.Context) ([]string, error) {
 		questions = []string{"minecraft:list uuids", "minecraft:list"}
 	case software.Bedrock:
 		questions = questions[1:]
+	case software.Velocity:
+		return nil, httpx.Err(http.StatusConflict, "no_player_list")
 	}
 	for _, q := range questions {
 		take, names := readList()

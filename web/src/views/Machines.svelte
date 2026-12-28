@@ -9,6 +9,7 @@
   import Submit from "../ui/Submit.svelte";
   import Domain from "./Domain.svelte";
   import DatabaseHosts from "./DatabaseHosts.svelte";
+  import Storage from "./Storage.svelte";
   import Copy from "../ui/Copy.svelte";
   import Field from "../ui/Field.svelte";
   import Loading from "../ui/Loading.svelte";
@@ -166,6 +167,7 @@
 
   <Domain />
   <DatabaseHosts />
+  <Storage />
 </div>
 
 <style>

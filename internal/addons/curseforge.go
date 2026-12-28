@@ -150,6 +150,9 @@ func (t Target) query() url.Values {
 }
 
 func (f *CurseForgeAPI) Search(ctx context.Context, t Target, q Query) (Results, error) {
+	if t.AnyGame() {
+		return Results{Projects: []Project{}}, nil // it has nothing for proxies
+	}
 	return f.search(ctx, t.class(), t.query(), q)
 }
 

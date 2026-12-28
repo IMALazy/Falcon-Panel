@@ -16,14 +16,20 @@ type Server struct {
 	AutoStart   bool
 	AutoRestart bool
 	CreatedAt   time.Time
+
+	CPULimit     int    // percent of one core; 0 for no limit
+	DiskMB       int    // 0 for no limit
+	SleepMinutes int    // without players until it goes to sleep; 0 for never
+	Lang         string // in which players are told that it sleeps
+	BackupSkip   string // one path or pattern on each line
 }
 
-const serverCols = "id, node_id, name, kind, version, memory_mb, port, auto_start, auto_restart, created_at"
+const serverCols = "id, node_id, name, kind, version, memory_mb, port, auto_start, auto_restart, created_at, cpu_limit, disk_mb, sleep_minutes, lang, backup_skip"
 
 func scanServer(r scanner) (Server, error) {
 	var v Server
 	var at int64
-	err := r.Scan(&v.ID, &v.NodeID, &v.Name, &v.Kind, &v.Version, &v.MemoryMB, &v.Port, &v.AutoStart, &v.AutoRestart, &at)
+	err := r.Scan(&v.ID, &v.NodeID, &v.Name, &v.Kind, &v.Version, &v.MemoryMB, &v.Port, &v.AutoStart, &v.AutoRestart, &at, &v.CPULimit, &v.DiskMB, &v.SleepMinutes, &v.Lang, &v.BackupSkip)
 	v.CreatedAt = time.Unix(at, 0)
 	return v, mapErr(err)
 }
@@ -34,14 +40,19 @@ func (s *Store) EnsureNode(ctx context.Context, id, name string) error {
 }
 
 func (s *Store) CreateServer(ctx context.Context, v Server) error {
-	_, err := s.db.ExecContext(ctx, "INSERT INTO servers("+serverCols+") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		v.ID, v.NodeID, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, time.Now().Unix())
+	_, err := s.db.ExecContext(ctx, "INSERT INTO servers("+serverCols+") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		v.ID, v.NodeID, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, time.Now().Unix(), v.CPULimit, v.DiskMB, v.SleepMinutes, v.Lang, v.BackupSkip)
 	return mapErr(err)
 }
 
 func (s *Store) UpdateServer(ctx context.Context, v Server) error {
-	return affected(s.db.ExecContext(ctx, "UPDATE servers SET name = ?, kind = ?, version = ?, memory_mb = ?, port = ?, auto_start = ?, auto_restart = ? WHERE id = ?",
-		v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, v.ID))
+	return affected(s.db.ExecContext(ctx, "UPDATE servers SET name = ?, kind = ?, version = ?, memory_mb = ?, port = ?, auto_start = ?, auto_restart = ?, cpu_limit = ?, disk_mb = ?, sleep_minutes = ?, lang = ?, backup_skip = ? WHERE id = ?",
+		v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, v.CPULimit, v.DiskMB, v.SleepMinutes, v.Lang, v.BackupSkip, v.ID))
+}
+
+// MoveServer says that the server is on another machine now.
+func (s *Store) MoveServer(ctx context.Context, id, nodeID string, port int) error {
+	return affected(s.db.ExecContext(ctx, "UPDATE servers SET node_id = ?, port = ? WHERE id = ?", nodeID, port, id))
 }
 
 func (s *Store) DeleteServer(ctx context.Context, id string) error {

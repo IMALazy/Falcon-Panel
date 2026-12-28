@@ -1,11 +1,28 @@
 <script lang="ts">
-  import { api, ApiError, explain } from "../lib/api";
+  import { onMount } from "svelte";
+  import { api, ApiError, explain, type Account } from "../lib/api";
   import { notify, session, theme } from "../lib/app.svelte";
-  import { lang, t } from "../lib/i18n.svelte";
+  import { t } from "../lib/i18n.svelte";
   import Submit from "../ui/Submit.svelte";
+  import Devices from "../ui/Devices.svelte";
   import Field from "../ui/Field.svelte";
+  import Keys from "../ui/Keys.svelte";
+  import Language from "../ui/Language.svelte";
+  import Loading from "../ui/Loading.svelte";
+  import Passkeys from "../ui/Passkeys.svelte";
   import Password from "../ui/Password.svelte";
   import Segments from "../ui/Segments.svelte";
+  import TwoStep from "../ui/TwoStep.svelte";
+
+  let safety = $state.raw<Account | null>(null);
+  let failed = $state("");
+  const load = () =>
+    api<Account>("GET", "/account").then(
+      (a) => ((safety = a), (failed = "")),
+      (e) => (failed = explain(e)),
+    );
+  onMount(load);
+  const reload = async () => void (await load());
 
   let old = $state("");
   let fresh = $state("");
@@ -22,6 +39,7 @@
       await api("POST", "/password", { old, new: fresh });
       old = fresh = "";
       notify(t("account.changed"));
+      await load();
     } catch (e) {
       error = explain(e);
       wrong = e instanceof ApiError && e.code === "wrong_password";
@@ -35,15 +53,8 @@
   <section class="stack">
     <h2>{t("account.look")}</h2>
     <div class="field">
-      <span class="label">{t("account.language")}</span>
-      <Segments
-        label={t("account.language")}
-        bind:value={lang.value}
-        options={[
-          { value: "id", label: "Indonesia" },
-          { value: "en", label: "English" },
-        ]}
-      />
+      <label for="language">{t("account.language")}</label>
+      <Language id="language" />
     </div>
     <div class="field">
       <span class="label">{t("account.theme")}</span>
@@ -70,13 +81,24 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <Submit {busy}>{t("account.submit")}</Submit>
   </form>
+  {#if safety}
+    <div class="part"><TwoStep account={safety} {reload} /></div>
+    <div class="part"><Passkeys account={safety} {reload} /></div>
+    <div class="part"><Devices account={safety} {reload} /></div>
+    <div class="part"><Keys account={safety} {reload} /></div>
+  {:else if failed}
+    <p class="error" role="alert">{failed}</p>
+  {:else}
+    <Loading />
+  {/if}
 </div>
 
 <style>
   .stack {
     gap: 1.4rem;
   }
-  form {
+  form,
+  .part {
     padding-top: 1.5rem;
     border-top: 1px solid var(--line);
   }

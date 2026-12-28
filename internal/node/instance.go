@@ -35,6 +35,7 @@ const (
 	Stopping      State = "stopping"
 	Crashed       State = "crashed"
 	Restoring     State = "restoring"
+	Asleep        State = "asleep" // off, but starts when a player joins
 )
 
 // Spec is what the panel may change about a server.
@@ -44,6 +45,13 @@ type Spec struct {
 	Port        int    `json:"port"`
 	AutoStart   bool   `json:"auto_start"`
 	AutoRestart bool   `json:"auto_restart"`
+	// Machines with an older Falcon do not know the rest, and are only sent it
+	// when it is used.
+	CPULimit     int      `json:"cpu_limit,omitempty"` // percent of one core
+	DiskMB       int      `json:"disk_mb,omitempty"`
+	SleepMinutes int      `json:"sleep_minutes,omitempty"`
+	Lang         string   `json:"lang,omitempty"` // of what players are told while it sleeps
+	BackupSkip   []string `json:"backup_skip,omitempty"`
 }
 
 // record is what the node remembers about a server between runs.
@@ -55,10 +63,12 @@ type record struct {
 	Wanted   bool            `json:"wanted"` // was running; start again on boot
 	PID      int             `json:"pid,omitempty"`
 	PIDStart int64           `json:"pid_start,omitempty"`
+	// Incoming marks a copy from another place that is not complete yet.
+	Incoming bool `json:"incoming,omitempty"`
 }
 
 type Progress struct {
-	Step  string `json:"step"` // java, server, loader, pack, addons, save, backup or restore
+	Step  string `json:"step"` // java, server, loader, pack, addons, save, backup, upload, download, restore, copy or move
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 }
@@ -87,6 +97,8 @@ type Status struct {
 	// Crash is the last one since the machine started, also when the server is
 	// up again.
 	Crash *Crash `json:"crash,omitempty"`
+	// Icon changes whenever the picture does; 0 means there is none.
+	Icon int64 `json:"icon,omitempty"`
 }
 
 type Crash struct {
@@ -137,6 +149,16 @@ type instance struct {
 	help help
 
 	reap sync.Once
+
+	gate   *gate // answers players while the server sleeps
+	dozing bool  // stopping because nobody plays
+	full   bool  // stopping because it uses too much disk
+	behind bool  // its proxy settings were changed since it started
+	icon   int64
+	sized  time.Time // when size was measured
+	size   int64
+
+	parcels chan *parcel // open while files of another server are expected
 }
 
 // waiter is told when the server prints a matching line.
@@ -164,8 +186,8 @@ func (i *instance) status() Status {
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
 		Pack: i.rec.Pack, Backup: i.backup, BackupError: i.backupError, Task: i.task,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
-		Crash:         i.crash,
-		RestartNeeded: i.proc != nil && (i.newAddons || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
+		Crash: i.crash, Icon: i.icon,
+		RestartNeeded: i.proc != nil && (i.newAddons || i.behind || i.active.CPULimit != i.rec.Spec.CPULimit || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
 	if i.idle() {
 		s.Reason, s.Detail = i.reason, i.detail
@@ -215,15 +237,20 @@ func busy(s State) *httpx.Error {
 var errBackupRunning = httpx.Err(409, "backup_running")
 
 func (i *instance) idle() bool {
-	return i.state == Offline || i.state == Crashed || i.state == InstallFailed
+	return i.state == Offline || i.state == Crashed || i.state == InstallFailed || i.state == Asleep
 }
+
+// copying says whether a backup reads the server's files right now. Sending a
+// finished one away does not.
+func (i *instance) copying() bool { return i.backup != nil && i.backup.Step != "upload" }
 
 // begin marks the start of a background job; the caller holds the lock.
 func (i *instance) begin() (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	i.cancel, i.done = cancel, done
-	i.reason, i.detail, i.stopping, i.again = "", "", false, false
+	i.reason, i.detail, i.stopping, i.again, i.dozing, i.full = "", "", false, false, false, false
+	i.closeGate()
 	return ctx, func() { cancel(); close(done) }
 }
 
@@ -232,7 +259,7 @@ func (i *instance) begin() (context.Context, func()) {
 func (i *instance) install(b software.Build, pack *PackInstall, start bool) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if !i.idle() || i.deleted {
+	if !i.idle() || i.deleted || i.rec.Incoming {
 		return busy(i.state)
 	}
 	if i.backup != nil {
@@ -338,6 +365,9 @@ func (i *instance) runInstall(ctx context.Context, b *software.Build) error {
 		return err
 	}
 	defer root.Close()
+	if b.Kind == software.Velocity {
+		return nil // no EULA and no server.properties
+	}
 	// The panel only sends an install once the user has accepted the EULA.
 	if err := root.WriteFile("eula.txt", []byte("eula=true\n"), 0o644); err != nil {
 		return err
@@ -356,10 +386,10 @@ func (i *instance) runInstall(ctx context.Context, b *software.Build) error {
 func (i *instance) start() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if i.state != Offline && i.state != Crashed || i.rec.Build == nil || i.deleted || i.m.closed.Load() {
+	if i.state != Offline && i.state != Crashed && i.state != Asleep || i.rec.Build == nil || i.rec.Incoming || i.deleted || i.m.closed.Load() {
 		return busy(i.state)
 	}
-	if i.backup != nil {
+	if i.copying() {
 		return errBackupRunning
 	}
 	if i.task != nil {
@@ -381,6 +411,16 @@ func (i *instance) start() error {
 func (i *instance) stop(again, keepWanted bool) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if i.state == Asleep && !again {
+		i.closeGate()
+		if !keepWanted {
+			i.rec.Wanted = false
+			i.mustSave()
+		}
+		i.feed.line("sys", "stopped")
+		i.set(Offline)
+		return nil
+	}
 	if i.state != Starting && i.state != Running {
 		if again && !i.stopping {
 			go i.start()
@@ -388,7 +428,7 @@ func (i *instance) stop(again, keepWanted bool) error {
 		}
 		return busy(i.state)
 	}
-	if i.backup != nil {
+	if i.copying() {
 		// Stopping writes the world while it is being copied.
 		return errBackupRunning
 	}
@@ -399,7 +439,10 @@ func (i *instance) stop(again, keepWanted bool) error {
 	}
 	i.feed.line("sys", "stopping")
 	i.set(Stopping)
-	p, loaded := i.proc, i.loaded
+	p, loaded, word := i.proc, i.loaded, "stop"
+	if i.kind == software.Velocity {
+		word = "shutdown"
+	}
 	if p == nil {
 		i.cancel()
 		return nil
@@ -408,7 +451,7 @@ func (i *instance) stop(again, keepWanted bool) error {
 		// Paper loses a stop that arrives while the world is still loading.
 		select {
 		case <-loaded:
-			go p.Send("stop")
+			go p.Send(word)
 			select {
 			case <-p.Done():
 				return
@@ -432,7 +475,7 @@ func (i *instance) kill() error {
 	if i.state != Starting && i.state != Running && i.state != Stopping {
 		return busy(i.state)
 	}
-	i.stopping, i.again, i.rec.Wanted = true, false, false
+	i.stopping, i.again, i.dozing, i.rec.Wanted = true, false, false, false
 	i.mustSave()
 	i.feed.line("sys", "killed")
 	i.cancel()
@@ -475,13 +518,21 @@ func (i *instance) supervise(ctx context.Context) {
 		if i.stopping {
 			if !i.again || i.m.closed.Load() {
 				i.reason, i.detail = "", ""
+				if i.full {
+					i.reason = "disk_limit"
+				}
 				i.mustSave()
-				i.feed.line("sys", "stopped")
-				i.set(Offline)
+				if i.dozing && !i.m.closed.Load() && i.openGate() {
+					i.feed.line("sys", "asleep")
+					i.set(Asleep)
+				} else {
+					i.feed.line("sys", "stopped")
+					i.set(Offline)
+				}
 				i.mu.Unlock()
 				return
 			}
-			i.stopping, i.again = false, false
+			i.stopping, i.again, i.dozing, i.full = false, false, false, false
 			i.reason, i.detail = "", ""
 			// Stopping during the pause after a crash cancelled the old context.
 			ctx, i.cancel = context.WithCancel(context.Background())
@@ -566,6 +617,9 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		i.mu.Unlock()
 		return false, err
 	}
+	if spec.DiskMB > 0 && i.measure(0) > int64(spec.DiskMB)<<20 {
+		return fail("disk_limit", fmt.Errorf("the limit is %d MB", spec.DiskMB))
+	}
 	bedrock := build.Kind == software.Bedrock
 	var program string
 	var args, env []string
@@ -585,7 +639,11 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 	if err != nil {
 		return fail("files_missing", err)
 	}
-	err = setProps(root, props)
+	if build.Kind == software.Velocity {
+		err = setProxyPort(root, spec.Port)
+	} else {
+		err = setProps(root, props)
+	}
 	settings, perr := readProps(root)
 	if err == nil {
 		err = perr
@@ -610,7 +668,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 			}
 		})
 	}
-	p, err := proc.Start(program, args, i.dir, env, func(line string) {
+	p, err := proc.Start(program, args, i.dir, env, spec.CPULimit, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		if i.hear(line) {
@@ -641,6 +699,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 		return fail("start_failed", err)
 	}
 	i.proc, i.loaded, i.started, i.active, i.newAddons = p, loaded, time.Now(), spec, false
+	i.behind = false
 	i.rec.PID = p.PID()
 	if info, err := process.NewProcess(int32(p.PID())); err == nil {
 		i.rec.PIDStart, _ = info.CreateTime()
@@ -678,6 +737,9 @@ func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady
 	defer stats.Stop()
 	pings := time.NewTicker(i.m.PingEvery)
 	defer pings.Stop()
+	sizes := time.NewTicker(i.m.SizeEvery)
+	defer sizes.Stop()
+	played := time.Now() // when someone was last there
 	if err == nil {
 		info.Percent(0)
 	}
@@ -700,14 +762,21 @@ func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady
 			i.last = s
 			i.feed.sample(s)
 			i.mu.Unlock()
+		case <-sizes.C:
+			i.checkSize()
 		case <-pings.C:
 			if ask == nil {
 				continue
 			}
 			pl, err := ask()
 			if err != nil {
+				played = time.Now() // unknown is not empty
 				continue
 			}
+			if pl.Online > 0 {
+				played = time.Now()
+			}
+			i.mayDoze(played)
 			i.mu.Lock()
 			markReady() // servers with a customised log never print "Done"
 			if i.players == nil || *i.players != pl {
@@ -737,7 +806,14 @@ func javaArgs(dir string, s Spec, b software.Build) []string {
 		"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dstdin.encoding=UTF-8",
 		"-Dterminal.jline=false", "-Dterminal.ansi=false",
 	)
+	if s.CPULimit > 0 {
+		// So Java starts no more threads than it can feed.
+		args = append(args, fmt.Sprintf("-XX:ActiveProcessorCount=%d", (s.CPULimit+99)/100))
+	}
 	args = append(args, b.JVMArgs...)
+	if b.Kind == software.Velocity {
+		return append(args, "-jar", b.Jar)
+	}
 	if b.ArgsFile != "" {
 		return append(args, "@"+b.ArgsFile, "nogui")
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -62,7 +63,7 @@ func TestAlerts(t *testing.T) {
 	if len(got) != 1 || got[0].Event != "test" {
 		t.Fatalf("%+v", got)
 	}
-	if out := e.want(200, "", "GET", path, ""); out["host"] != "127.0.0.1" || len(out) != 1 {
+	if out := e.want(200, "", "GET", path, ""); out["host"] != "127.0.0.1" || len(out) != 2 || strings.Contains(fmt.Sprint(out), "secret") {
 		t.Fatal(out)
 	}
 
@@ -182,6 +183,26 @@ func TestIconIsOnlyAPicture(t *testing.T) {
 		res.Body.Close()
 		if got := res.Header.Get("Content-Type"); got != want || string(b) != "plugins" {
 			t.Errorf("%s: %s %s", name, got, b)
+		}
+	}
+}
+
+func TestAlertLanguages(t *testing.T) {
+	files, err := filepath.Glob("../../web/src/i18n/*.json")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no languages found", err)
+	}
+	for _, f := range files {
+		lang := strings.TrimSuffix(filepath.Base(f), ".json")
+		w := alertText[lang]
+		if strings.Count(w.test, "%s") != 1 || strings.Count(w.crash, "%s") != 1 || w.again == "" || w.off == "" ||
+			strings.Count(w.up+w.down+w.lost, "%s") != 3 || strings.Count(w.schedule, "%s") != 2 || strings.Count(w.backup, "%s") != 2 || strings.Count(w.reason, "%s") != 1 {
+			t.Errorf("%s: a text is missing", lang)
+		}
+		for reason := range alertText["en"].reasons {
+			if w.reasons[reason] == "" {
+				t.Errorf("%s: no text for %s", lang, reason)
+			}
 		}
 	}
 }

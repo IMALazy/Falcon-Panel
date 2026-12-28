@@ -64,7 +64,7 @@ func (i *instance) installBedrock(ctx context.Context, b *software.Build, p fetc
 	if err := os.Mkdir(fresh, 0o755); err != nil {
 		return err
 	}
-	if err := unpack(ctx, file, fresh, max(1, i.m.free())); err != nil {
+	if err := unpack(ctx, file, fresh, max(1, i.room())); err != nil {
 		return err
 	}
 	if err := os.Chmod(filepath.Join(fresh, bedrockProgram()), 0o755); err != nil {

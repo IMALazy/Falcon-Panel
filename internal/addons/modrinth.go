@@ -130,7 +130,11 @@ func (m *ModrinthAPI) Search(ctx context.Context, t Target, q Query) (Results, e
 	if t.Plugins() {
 		kind = "plugin"
 	}
-	return m.search(ctx, [][]string{{"project_type:" + kind}, facet("categories", t.loaders()), {"versions:" + t.Version}, {"server_side!=unsupported"}}, q)
+	facets := [][]string{{"project_type:" + kind}, facet("categories", t.loaders())}
+	if !t.AnyGame() {
+		facets = append(facets, []string{"versions:" + t.Version})
+	}
+	return m.search(ctx, append(facets, []string{"server_side!=unsupported"}), q)
 }
 
 func (m *ModrinthAPI) SearchPacks(ctx context.Context, q Query) (Results, error) {
@@ -227,7 +231,11 @@ func (m *ModrinthAPI) versions(ctx context.Context, project string, q url.Values
 }
 
 func (m *ModrinthAPI) Files(ctx context.Context, project string, t Target) ([]File, error) {
-	return m.versions(ctx, project, url.Values{"loaders": {js(t.loaders())}, "game_versions": {js([]string{t.Version})}})
+	q := url.Values{"loaders": {js(t.loaders())}}
+	if !t.AnyGame() {
+		q.Set("game_versions", js([]string{t.Version}))
+	}
+	return m.versions(ctx, project, q)
 }
 
 func (m *ModrinthAPI) PackFiles(ctx context.Context, project string) ([]File, error) {
@@ -284,7 +292,10 @@ func (m *ModrinthAPI) Updates(ctx context.Context, t Target, files []*File, have
 		for n, i := range list {
 			hashes[n] = have[i].SHA512
 		}
-		q := map[string]any{"hashes": hashes, "algorithm": "sha512", "loaders": t.loaders(), "game_versions": []string{t.Version}}
+		q := map[string]any{"hashes": hashes, "algorithm": "sha512", "loaders": t.loaders()}
+		if !t.AnyGame() {
+			q["game_versions"] = []string{t.Version}
+		}
 		if stable {
 			q["version_types"] = []string{"release"}
 		}

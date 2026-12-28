@@ -61,9 +61,11 @@ func (p *Panel) Admit(conn net.Conn, h tunnel.Hello) (tunnel.Welcome, func(*tunn
 	}
 }
 
-func clip(s string) string {
-	if len(s) > 100 {
-		return s[:100]
+func clip(s string) string { return clipTo(s, 100) }
+
+func clipTo(s string, most int) string {
+	if len(s) > most {
+		return s[:most]
 	}
 	return s
 }
@@ -246,6 +248,9 @@ func (p *Panel) updateNode(w http.ResponseWriter, r *http.Request, q *request) e
 	if err := p.Store.UpdateNode(r.Context(), n.ID, in.Name, in.Address); err != nil {
 		return err
 	}
+	if in.Address != n.Address {
+		p.addressChanged(r.Context(), n.ID)
+	}
 	return httpx.NoContent(w)
 }
 
@@ -285,5 +290,8 @@ func (p *Panel) machine(w http.ResponseWriter, r *http.Request, id string) error
 	if err := p.call(r.Context(), id, "GET", "/info", nil, &n); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]uint64{"mem_total": n.MemTotal, "mem_used": n.MemUsed, "disk_total": n.DiskTotal, "disk_free": n.DiskFree})
+	return httpx.OK(w, map[string]any{
+		"mem_total": n.MemTotal, "mem_used": n.MemUsed, "disk_total": n.DiskTotal, "disk_free": n.DiskFree,
+		"cpus": n.CPUs, "cpu_limit": n.CPULimit,
+	})
 }

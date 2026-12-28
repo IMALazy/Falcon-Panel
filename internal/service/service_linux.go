@@ -118,7 +118,9 @@ PrivateTmp=true
 PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
-ProtectControlGroups=true
+# Falcon limits how much CPU a server gets with control groups of its own,
+# below the one of this service. It has no rights to any other.
+Delegate=cpu
 ReadWritePaths=` + DataDir + `
 
 [Install]

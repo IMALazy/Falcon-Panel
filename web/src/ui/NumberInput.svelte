@@ -1,16 +1,16 @@
 <script lang="ts">
   import { t } from "../lib/i18n.svelte";
 
-  let { id, value = $bindable(), min, max, required = false }: { id: string; value: number | string | null; min: number; max: number; required?: boolean } = $props();
+  let { id, value = $bindable(), min, max, by = 1, required = false }: { id: string; value: number | string | null; min: number; max: number; by?: number; required?: boolean } = $props();
   const n = $derived(value === null || value === "" ? null : Number(value));
-  const move = (by: number) => (value = Math.max(min, Math.min(max, n === null ? min : n + by)));
+  const move = (d: number) => (value = Math.max(min, Math.min(max, n === null ? min : n + d)));
 </script>
 
 <!-- The arrow keys do the same, so the buttons stay out of the tab order. -->
 <div class="number control">
-  <button type="button" tabindex="-1" aria-label={t("form.less")} disabled={n !== null && n <= min} onclick={() => move(-1)}><svg viewBox="0 0 12 12" width="12" aria-hidden="true"><path fill="currentColor" d="M1 5h11l-1 2H0z" /></svg></button>
+  <button type="button" tabindex="-1" aria-label={t("form.less")} disabled={n !== null && n <= min} onclick={() => move(-by)}><svg viewBox="0 0 12 12" width="12" aria-hidden="true"><path fill="currentColor" d="M1 5h11l-1 2H0z" /></svg></button>
   <input {id} type="number" inputmode="numeric" {min} {max} {required} bind:value />
-  <button type="button" tabindex="-1" aria-label={t("form.more")} disabled={n !== null && n >= max} onclick={() => move(1)}><svg viewBox="0 0 12 12" width="12" aria-hidden="true"><path fill="currentColor" d="M5 0h2v5h5l-1 2H7v5H5V7H0l1-2h4z" /></svg></button>
+  <button type="button" tabindex="-1" aria-label={t("form.more")} disabled={n !== null && n >= max} onclick={() => move(by)}><svg viewBox="0 0 12 12" width="12" aria-hidden="true"><path fill="currentColor" d="M5 0h2v5h5l-1 2H7v5H5V7H0l1-2h4z" /></svg></button>
 </div>
 
 <style>

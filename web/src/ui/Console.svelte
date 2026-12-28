@@ -7,6 +7,7 @@
   import Copy from "./Copy.svelte";
   import Search from "./Search.svelte";
   import Select from "./Select.svelte";
+  import ShareLog from "./ShareLog.svelte";
   import Suggest from "./Suggest.svelte";
   import { online } from "../lib/commands";
   import { bits, entries, found, level, linesOf, parts, passes, pieces, step, type Level } from "../lib/logs";
@@ -45,6 +46,7 @@
   let only = $state<Level>("all");
   let current = $state<number | null>(null); // the chosen line
   let field = $state.raw<HTMLInputElement>();
+  let sharing = $state(false);
   let opener = $state.raw<HTMLButtonElement>();
 
   const all = $derived(entries(lines));
@@ -212,7 +214,12 @@
       </p>
     </div>
   {:else}
-    <button class="tool find" bind:this={opener} onclick={find}>{t("console.find")}</button>
+    <!-- A row of its own, so that no button lies on top of the log. -->
+    <div class="strip">
+      {#if full}<a href={full}>{t("console.full")}</a>{/if}
+      <button class="tool" aria-haspopup="dialog" onclick={() => (sharing = true)}>{t("share.open")}</button>
+      <button class="tool" bind:this={opener} onclick={find}>{t("console.find")}</button>
+    </div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="out mono" bind:this={box} {onscroll} onpointerover={touch} onpointerleave={() => (over = null)} role="log" aria-live="off" tabindex="0">
@@ -266,6 +273,8 @@
     <button disabled={!running}>{t("console.send")}</button>
   </form>{/if}
 </section>
+<!-- Outside, as the console has colours of its own. -->
+{#if sharing}<ShareLog {id} file={!!full} seen={lines.map(show).join("\n")} onclose={() => (sharing = false)} />{/if}
 
 <style>
   /* Black in both themes, and so is every control inside it. */
@@ -322,7 +331,7 @@
   .grab {
     position: absolute;
     top: -2px;
-    right: 0;
+    right: 0.75rem;
     background: #262626;
     border-radius: 6px;
   }
@@ -470,10 +479,23 @@
   .bar a {
     margin-left: auto;
   }
-  .find {
-    position: absolute;
-    top: 0.5rem;
-    right: 1.25rem;
+  .strip {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.4rem 0.5rem 0.4rem 1rem;
+    border-bottom: 1px solid #3a3a3a;
+    font-size: 0.875rem;
+  }
+  .strip a {
+    margin-right: auto;
+    color: #fff;
+  }
+  @media (pointer: fine) and (min-width: 821px) {
+    .strip .tool {
+      min-height: 34px;
+    }
   }
   /* The box and its button are one shape: the lit surface and the line run on
      beneath the button, so both end along its slant. */
@@ -551,8 +573,9 @@
   }
   .latest {
     position: absolute;
-    right: 1.25rem;
+    left: 50%;
     bottom: 64px;
+    translate: -50%;
     padding: 0.45rem 0.9rem;
     border: 0;
     border-radius: 6px;

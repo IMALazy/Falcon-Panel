@@ -2,6 +2,7 @@ package node
 
 import (
 	"archive/zip"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -31,7 +32,13 @@ type Backup struct {
 	Raw     int64           `json:"raw"` // unpacked size
 	Auto    bool            `json:"auto"`
 	Build   *software.Build `json:"build,omitempty"`
-	Skipped []string        `json:"skipped,omitempty"` // files another program had locked
+	Skipped []string        `json:"skipped,omitempty"`  // files another program had locked
+	LeftOut []string        `json:"left_out,omitempty"` // what the owner did not want in it
+	Here    bool            `json:"here"`               // on this machine
+	Stored  bool            `json:"stored"`             // in the storage elsewhere
+	// For whoever finds it after the machine is gone.
+	Server string `json:"server,omitempty"`
+	Spec   *Spec  `json:"spec,omitempty"`
 }
 
 type BackupRequest struct {
@@ -57,20 +64,28 @@ func (i *instance) listBackups() ([]Backup, error) {
 		return nil, err
 	}
 	out := []Backup{}
-	for _, d := range found {
-		id, ok := strings.CutSuffix(d.Name(), ".zip")
-		info, err := d.Info()
-		if !ok || !validBackup.MatchString(id) || err != nil {
+	for _, d := range found { // the .json of a backup comes before its .zip
+		id, kind, _ := strings.Cut(d.Name(), ".")
+		if !validBackup.MatchString(id) || kind != "zip" && kind != "json" {
 			continue
 		}
-		b := Backup{At: info.ModTime().UnixMilli()}
+		var b Backup
 		if j, err := os.ReadFile(filepath.Join(i.backupDir(), id+".json")); err == nil {
 			json.Unmarshal(j, &b)
 		}
-		b.ID, b.Size = id, info.Size()
+		b.ID, b.Here = id, false
+		if info, err := os.Stat(filepath.Join(i.backupDir(), id+".zip")); err == nil {
+			b.Size, b.Here = info.Size(), true
+			if b.At == 0 {
+				b.At = info.ModTime().UnixMilli()
+			}
+		}
+		if !b.Here && !b.Stored || len(out) > 0 && out[len(out)-1].ID == id {
+			continue
+		}
 		out = append(out, b)
 	}
-	slices.SortFunc(out, func(a, b Backup) int { return strings.Compare(b.ID, a.ID) })
+	slices.SortFunc(out, func(a, b Backup) int { return cmp.Or(strings.Compare(b.ID[:15], a.ID[:15]), cmp.Compare(b.At, a.At)) })
 	return out, nil
 }
 
@@ -91,12 +106,17 @@ func (i *instance) findBackup(id string) (Backup, string, error) {
 	return Backup{}, "", missing
 }
 
-func (i *instance) removeBackup(id string) error {
-	_, file, err := i.findBackup(id)
+func (i *instance) removeBackup(ctx context.Context, id string, away *Storage) error {
+	b, file, err := i.findBackup(id)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(file); err != nil {
+	if b.Stored && away != nil {
+		if err := away.remove(ctx, i.rec.ID, id); err != nil {
+			return storageError(err)
+		}
+	}
+	if err := os.Remove(file); err != nil && b.Here {
 		return fileError(err)
 	}
 	os.Remove(strings.TrimSuffix(file, ".zip") + ".json")
@@ -127,7 +147,7 @@ func codeOf(err error, fallback string) string {
 }
 
 // startBackup begins a backup and returns a channel with its result.
-func (i *instance) startBackup(q BackupRequest) (<-chan error, error) {
+func (i *instance) startBackup(q BackupRequest, away *Storage) (<-chan error, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.backup != nil {
@@ -136,7 +156,7 @@ func (i *instance) startBackup(q BackupRequest) (<-chan error, error) {
 	if i.task != nil {
 		return nil, errAddonsBusy
 	}
-	if i.state != Running && i.state != Offline && i.state != Crashed || i.rec.Build == nil || i.deleted || i.m.closed.Load() {
+	if i.state != Running && i.state != Offline && i.state != Crashed && i.state != Asleep || i.rec.Build == nil || i.deleted || i.m.closed.Load() {
 		return nil, busy(i.state)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -149,7 +169,13 @@ func (i *instance) startBackup(q BackupRequest) (<-chan error, error) {
 	go func() {
 		defer close(done)
 		defer cancel()
-		err := i.runBackup(ctx, q, p)
+		b, err := i.runBackup(ctx, q, p)
+		if err == nil && away != nil {
+			err = i.sendAway(ctx, b, away)
+		}
+		if q.Auto && q.Keep > 0 && ctx.Err() == nil && b.ID != "" {
+			i.prune(ctx, q.Keep, away)
+		}
 		i.mu.Lock()
 		i.backup = nil
 		if err != nil {
@@ -193,10 +219,15 @@ func (i *instance) step(name string, total int64, into **Progress) func(int64) {
 	}
 }
 
-func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Process) (err error) {
+func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Process) (b Backup, err error) {
 	i.mu.Lock()
-	bedrock := i.rec.Build.Kind == software.Bedrock
+	bedrock, proxy := i.rec.Build.Kind == software.Bedrock, i.rec.Build.Kind == software.Velocity
+	spec := i.rec.Spec
 	i.mu.Unlock()
+	leftOut := skipper(spec.BackupSkip)
+	if proxy {
+		p = nil // it has no world to save
+	}
 	var held map[string]int64
 	if p != nil {
 		// Have the server write everything and then leave the files alone.
@@ -217,27 +248,27 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 			err = i.flush(ctx, p)
 		}
 		if err != nil {
-			return err
+			return b, err
 		}
 	}
 	root, err := os.OpenRoot(i.dir)
 	if err != nil {
-		return err
+		return b, err
 	}
 	defer root.Close()
 	for name := range held {
 		// A list that was read wrongly must not pass for a backup.
 		if _, err := root.Stat(name); err != nil {
-			return failure{"save_failed", err}
+			return b, failure{"save_failed", err}
 		}
 	}
-	total := folderSize(root)
+	total := folderSize(root, leftOut)
 	if total > i.m.free() {
-		return errDiskFull
+		return b, errDiskFull
 	}
 	dir := i.backupDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return b, err
 	}
 	// Leftovers of a backup that Falcon did not live to finish.
 	if old, _ := filepath.Glob(filepath.Join(dir, ".partial-*")); old != nil {
@@ -246,17 +277,17 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 		}
 	}
 	i.mu.Lock()
-	b := Backup{At: time.Now().UnixMilli(), Raw: total, Auto: q.Auto, Build: i.rec.Build}
+	made := Backup{At: time.Now().UnixMilli(), Raw: total, Auto: q.Auto, Build: i.rec.Build, LeftOut: spec.BackupSkip, Server: spec.Name, Spec: &spec}
 	i.mu.Unlock()
-	b.ID = time.Now().UTC().Format("20060102-150405") + "-" + strings.ToLower(rand.Text()[:4])
+	made.ID = time.Now().UTC().Format("20060102-150405") + "-" + strings.ToLower(rand.Text()[:4])
 
-	tmp := filepath.Join(dir, ".partial-"+b.ID)
+	tmp := filepath.Join(dir, ".partial-"+made.ID)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return err
+		return b, err
 	}
 	defer os.Remove(tmp)
-	b.Skipped, err = archive.Create(f, root, ".", []string{"."}, archive.CreateOptions{
+	made.Skipped, err = archive.Create(f, root, ".", []string{"."}, archive.CreateOptions{
 		Context: ctx,
 		Skip: func(n string) bool {
 			if held != nil && strings.HasPrefix(n, "worlds/") && strings.Contains(n, "/db/") {
@@ -264,7 +295,7 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 					return true // written after the world was held
 				}
 			}
-			return isSessionLock(n) || isScratch(n)
+			return isSessionLock(n) || isScratch(n) || leftOut(n)
 		},
 		Length: func(n string) int64 {
 			if v, ok := held[n]; ok {
@@ -278,35 +309,44 @@ func (i *instance) runBackup(ctx context.Context, q BackupRequest, p *proc.Proce
 	if err == nil {
 		err = f.Sync()
 	}
+	if info, serr := f.Stat(); serr == nil {
+		made.Size = info.Size()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return err
+		return b, err
 	}
 	if p != nil {
 		select {
 		case <-p.Done():
 			// It wrote to the world, or crashed, while we were copying.
-			return failure{"server_stopped", errors.New("the server stopped during the backup")}
+			return b, failure{"server_stopped", errors.New("the server stopped during the backup")}
 		default:
 		}
 	}
+	if err := i.describeBackup(made); err != nil {
+		return b, err
+	}
+	if err := fetch.Rename(tmp, filepath.Join(dir, made.ID+".zip")); err != nil {
+		os.Remove(filepath.Join(dir, made.ID+".json"))
+		return b, err
+	}
+	return made, nil
+}
+
+// describeBackup writes down what is known about a backup, next to it.
+func (i *instance) describeBackup(b Backup) error {
 	j, err := json.Marshal(b)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, b.ID+".json"), j, 0o600); err != nil {
+	file := filepath.Join(i.backupDir(), b.ID+".json")
+	if err := os.WriteFile(file+".tmp", j, 0o600); err != nil {
 		return err
 	}
-	if err := fetch.Rename(tmp, filepath.Join(dir, b.ID+".zip")); err != nil {
-		os.Remove(filepath.Join(dir, b.ID+".json"))
-		return err
-	}
-	if q.Auto && q.Keep > 0 {
-		i.prune(q.Keep)
-	}
-	return nil
+	return fetch.Rename(file+".tmp", file)
 }
 
 // flush has a running server save its world and stop saving by itself.
@@ -332,7 +372,7 @@ func (i *instance) flush(ctx context.Context, p *proc.Process) error {
 }
 
 // prune removes the oldest automatic backups. Ones a person made stay.
-func (i *instance) prune(keep int) {
+func (i *instance) prune(ctx context.Context, keep int, away *Storage) {
 	list, err := i.listBackups()
 	if err != nil {
 		return
@@ -342,7 +382,7 @@ func (i *instance) prune(keep int) {
 			continue
 		}
 		if keep--; keep < 0 {
-			if err := i.removeBackup(b.ID); err != nil {
+			if err := i.removeBackup(ctx, b.ID, away); err != nil {
 				slog.Warn("cannot remove an old backup", "server", i.rec.ID, "backup", b.ID, "err", err)
 			}
 		}
@@ -355,7 +395,7 @@ func (i *instance) aside(kind string) string {
 	return filepath.Join(i.m.files, "."+kind+"-"+i.rec.ID)
 }
 
-func (i *instance) restore(id string) error {
+func (i *instance) restore(id string, away *Storage) error {
 	b, file, err := i.findBackup(id)
 	if err != nil {
 		return err
@@ -364,11 +404,15 @@ func (i *instance) restore(id string) error {
 	if b.Raw > i.m.free() {
 		return errDiskFull
 	}
-	z, err := zip.OpenReader(file)
-	if err != nil {
-		return &httpx.Error{Status: http.StatusConflict, Code: "bad_archive", Detail: err.Error()}
+	if b.Here {
+		z, err := zip.OpenReader(file)
+		if err != nil {
+			return &httpx.Error{Status: http.StatusConflict, Code: "bad_archive", Detail: err.Error()}
+		}
+		z.Close()
+	} else if away == nil {
+		return errNoStorage
 	}
-	z.Close()
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if !i.idle() || i.deleted || i.m.closed.Load() {
@@ -381,13 +425,25 @@ func (i *instance) restore(id string) error {
 		return errAddonsBusy
 	}
 	was := i.state
+	if was == Asleep {
+		was = Offline
+	}
 	ctx, end := i.begin()
 	i.progress = &Progress{Step: "restore", Total: b.Raw}
 	i.set(Restoring)
 	i.feed.line("sys", "restore")
 	go func() {
 		defer end()
-		err := i.runRestore(ctx, b, file)
+		err := func() error {
+			if !b.Here {
+				var err error
+				if file, err = i.bringBack(ctx, b, away); err != nil {
+					return err
+				}
+				defer os.Remove(file)
+			}
+			return i.runRestore(ctx, b, file)
+		}()
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		i.progress = nil
@@ -445,6 +501,12 @@ func (i *instance) runRestore(ctx context.Context, b Backup, file string) error 
 	if err := fetch.Rename(fresh, i.dir); err != nil {
 		return errors.Join(err, fetch.Rename(old, i.dir))
 	}
+	if len(b.LeftOut) > 0 {
+		// The backup knows nothing of these, so what is there now stays.
+		if err := carryOver(old, i.dir, skipper(b.LeftOut)); err != nil {
+			slog.Warn("cannot keep what the backup left out", "server", i.rec.ID, "err", err)
+		}
+	}
 	if err := os.RemoveAll(old); err != nil {
 		slog.Warn("cannot remove the replaced files yet", "folder", old, "err", err)
 	}
@@ -479,7 +541,11 @@ func createBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
 	}
-	done, err := i.startBackup(q)
+	away, err := storageOf(r)
+	if err != nil {
+		return err
+	}
+	done, err := i.startBackup(q, away)
 	if err != nil {
 		return err
 	}
@@ -501,9 +567,16 @@ func cancelBackup(w http.ResponseWriter, _ *http.Request, i *instance) error {
 }
 
 func downloadBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
-	_, file, err := i.findBackup(r.PathValue("backup"))
+	b, file, err := i.findBackup(r.PathValue("backup"))
 	if err != nil {
 		return err
+	}
+	if !b.Here {
+		away, err := storageOf(r)
+		if err != nil {
+			return err
+		}
+		return away.stream(w, r, i.rec.ID, b.ID)
 	}
 	f, err := os.Open(file)
 	if err != nil {
@@ -520,14 +593,22 @@ func downloadBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
 }
 
 func deleteBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
-	if err := i.removeBackup(r.PathValue("backup")); err != nil {
+	away, err := storageOf(r)
+	if err != nil {
+		return err
+	}
+	if err := i.removeBackup(r.Context(), r.PathValue("backup"), away); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
 }
 
 func restoreBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
-	if err := i.restore(r.PathValue("backup")); err != nil {
+	away, err := storageOf(r)
+	if err != nil {
+		return err
+	}
+	if err := i.restore(r.PathValue("backup"), away); err != nil {
 		return err
 	}
 	return httpx.NoContent(w)
@@ -536,7 +617,7 @@ func restoreBackup(w http.ResponseWriter, r *http.Request, i *instance) error {
 func usage(w http.ResponseWriter, _ *http.Request, i *instance) error {
 	var u Usage
 	if root, err := os.OpenRoot(i.dir); err == nil {
-		u.Files = folderSize(root)
+		u.Files = folderSize(root, nil)
 		root.Close()
 	}
 	l, err := i.listBackups()
@@ -544,7 +625,9 @@ func usage(w http.ResponseWriter, _ *http.Request, i *instance) error {
 		return err
 	}
 	for _, b := range l {
-		u.Backups += b.Size
+		if b.Here {
+			u.Backups += b.Size
+		}
 	}
 	return httpx.OK(w, u)
 }

@@ -59,8 +59,8 @@ func TestOnlyOneFirstAdmin(t *testing.T) {
 func TestSessions(t *testing.T) {
 	s := open(t)
 	u, _ := s.CreateUser(ctx, "budi", "h", true)
-	s.CreateSession(ctx, "live", u.ID, time.Now().Add(time.Hour))
-	s.CreateSession(ctx, "old", u.ID, time.Now().Add(-time.Hour))
+	s.CreateSession(ctx, "live", u.ID, Session{ExpiresAt: time.Now().Add(time.Hour)})
+	s.CreateSession(ctx, "old", u.ID, Session{ExpiresAt: time.Now().Add(-time.Hour)})
 	if got, _, err := s.SessionUser(ctx, "live"); err != nil || got.ID != u.ID || !got.Admin {
 		t.Fatalf("live session: %+v, %v", got, err)
 	}
@@ -82,7 +82,7 @@ func TestServersSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.EnsureNode(ctx, "local", "x")
-	in := Server{ID: "ab12", NodeID: "local", Name: "Survival", Kind: "paper", Version: "26.4.1", MemoryMB: 2048, Port: 25565, AutoStart: true}
+	in := Server{ID: "ab12", NodeID: "local", Name: "Survival", Kind: "paper", Version: "26.4.1", MemoryMB: 2048, Port: 25565, AutoStart: true, CPULimit: 150, DiskMB: 4096, SleepMinutes: 10, Lang: "id", BackupSkip: "plugins/dynmap\n*.log"}
 	if err := s.CreateServer(ctx, in); err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +123,8 @@ func TestDatabaseIsCopiedBeforeAnUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer old.Close()
-	if _, err := old.UserByName(ctx, "budi"); err != nil {
-		t.Fatal(err)
+	if n, err := old.CountUsers(ctx); err != nil || n != 1 {
+		t.Fatal(n, err)
 	}
 }
 

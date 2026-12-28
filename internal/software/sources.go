@@ -107,9 +107,10 @@ type paperBuild struct {
 	}
 }
 
-func (c *Catalog) paperLatest(ctx context.Context, version string) (*paperBuild, error) {
+// paperLatest is the newest build of a version of Paper or Velocity.
+func (c *Catalog) paperLatest(ctx context.Context, project, version string) (*paperBuild, error) {
 	b := new(paperBuild)
-	return b, fetch.JSON(ctx, c.HTTP, c.PaperURL+"/versions/"+url.PathEscape(version)+"/builds/latest", b)
+	return b, fetch.JSON(ctx, c.HTTP, project+"/versions/"+url.PathEscape(version)+"/builds/latest", b)
 }
 
 func (c *Catalog) paperVersions(ctx context.Context) ([]Version, error) {
@@ -129,7 +130,7 @@ func (c *Catalog) paperVersions(ctx context.Context) ([]Version, error) {
 	// Paper serves brand-new Minecraft versions as beta for a few weeks. Mark
 	// those, so beginners are offered a stable one first.
 	for i := range out[:min(len(out), 6)] {
-		b, err := c.paperLatest(ctx, out[i].ID)
+		b, err := c.paperLatest(ctx, c.PaperURL, out[i].ID)
 		if err != nil {
 			return nil, err
 		}
@@ -142,17 +143,54 @@ func (c *Catalog) paperVersions(ctx context.Context) ([]Version, error) {
 }
 
 func (c *Catalog) paperBuild(ctx context.Context, b *Build) error {
-	p, err := c.paperLatest(ctx, b.Version)
+	return c.paperFile(ctx, c.PaperURL, b)
+}
+
+func (c *Catalog) paperFile(ctx context.Context, project string, b *Build) error {
+	p, err := c.paperLatest(ctx, project, b.Version)
 	if err != nil {
 		return err
 	}
 	d, ok := p.Downloads["server:default"]
 	if !ok {
-		return fmt.Errorf("Paper %s has no download", b.Version)
+		return fmt.Errorf("%s %s has no download", b.Kind, b.Version)
 	}
 	b.Number = fmt.Sprint(p.ID)
 	b.Files = []File{{b.Jar, fetch.Artifact{URL: d.URL, Algo: "sha256", Hash: d.Checksums.SHA256, Size: d.Size}}}
 	return nil
+}
+
+func (c *Catalog) velocityVersions(ctx context.Context) ([]Version, error) {
+	var p struct{ Versions map[string][]string }
+	if err := fetch.JSON(ctx, c.HTTP, c.VelocityURL, &p); err != nil {
+		return nil, err
+	}
+	out := []Version{}
+	for _, group := range p.Versions {
+		for _, id := range group {
+			// A snapshot is what Velocity calls the version in the making.
+			if name, snapshot := strings.CutSuffix(id, "-SNAPSHOT"); !snapshot || !slices.Contains(group, name) {
+				out = append(out, Version{id, !snapshot})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Version) int {
+		return compareVersions(strings.TrimSuffix(b.ID, "-SNAPSHOT"), strings.TrimSuffix(a.ID, "-SNAPSHOT"))
+	})
+	return out, nil
+}
+
+func (c *Catalog) velocityBuild(ctx context.Context, b *Build) error {
+	var v struct {
+		Version struct {
+			Java struct{ Version struct{ Minimum int } }
+		}
+	}
+	if err := fetch.JSON(ctx, c.HTTP, c.VelocityURL+"/versions/"+url.PathEscape(b.Version), &v); err != nil {
+		return err
+	}
+	b.JavaMajor = max(21, v.Version.Java.Version.Minimum)
+	return c.paperFile(ctx, c.VelocityURL, b)
 }
 
 func (c *Catalog) purpurVersions(ctx context.Context) ([]Version, error) {

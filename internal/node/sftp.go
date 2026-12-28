@@ -90,8 +90,8 @@ func (f *sftpFiles) Filewrite(r *sftp.Request) (io.WriterAt, error) {
 		return nil, err
 	}
 	defer root.Close()
-	if f.i.m.free() <= 0 {
-		return nil, errors.New("disk_full")
+	if err := f.i.fits(1); err != nil {
+		return nil, sftpError(err)
 	}
 	flags := os.O_RDWR
 	p := r.Pflags()

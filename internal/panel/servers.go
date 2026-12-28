@@ -34,7 +34,7 @@ func (p *Panel) transport(nodeID string) (http.RoundTripper, error) {
 	if c == nil {
 		return nil, errNodeOffline
 	}
-	return c.Transport(), nil
+	return lender{c.Transport(), p}, nil
 }
 
 // call sends one JSON request to a node. The node's own errors come back
@@ -68,16 +68,20 @@ func (p *Panel) call(ctx context.Context, nodeID, method, path string, in, out a
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 {
-		e := &httpx.Error{Status: res.StatusCode}
-		if json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(e) != nil || e.Code == "" {
-			e = httpx.Err(http.StatusBadGateway, "internal")
-		}
-		return e
+		return nodeError(res)
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(io.LimitReader(res.Body, 64<<20)).Decode(out)
+}
+
+func nodeError(res *http.Response) error {
+	e := &httpx.Error{Status: res.StatusCode}
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(e) != nil || e.Code == "" {
+		return httpx.Err(http.StatusBadGateway, "internal")
+	}
+	return e
 }
 
 // forward passes a request on to the server's node as it is.
@@ -93,6 +97,7 @@ func (p *Panel) forward(w http.ResponseWriter, r *http.Request, v store.Server, 
 			q.Out.URL.Path, q.Out.URL.RawPath, q.Out.URL.RawQuery = "/servers/"+v.ID+"/"+action, "", query
 			// Checked already, and none of the node's business.
 			q.Out.Header.Del("Cookie")
+			q.Out.Header.Del("Authorization")
 			q.Out.Header.Del("Origin")
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -194,11 +199,20 @@ type serverView struct {
 	AutoStart   bool         `json:"auto_start"`
 	AutoRestart bool         `json:"auto_restart"`
 	Perms       []string     `json:"perms"`
+	CPULimit    int          `json:"cpu_limit"` // percent of one core
+	DiskMB      int          `json:"disk_mb"`
+	Sleep       int          `json:"sleep_minutes"`
+	BackupSkip  []string     `json:"backup_skip"`
+	Move        *move        `json:"move"`   // on its way to another machine
 	Status      *node.Status `json:"status"` // null while the node is offline
 }
 
-func view(v store.Server, n store.Node, perms []string, s *node.Status) serverView {
-	out := serverView{v.ID, v.NodeID, n.Name, n.Address, v.Name, v.Kind, v.Version, v.MemoryMB, v.Port, v.AutoStart, v.AutoRestart, perms, s}
+func (p *Panel) view(v store.Server, n store.Node, perms []string, s *node.Status) serverView {
+	out := serverView{
+		ID: v.ID, Node: v.NodeID, NodeName: n.Name, Host: n.Address, Name: v.Name, Kind: v.Kind, Version: v.Version,
+		MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart, Perms: perms,
+		CPULimit: v.CPULimit, DiskMB: v.DiskMB, Sleep: v.SleepMinutes, BackupSkip: skips(v), Move: p.moveOf(v.ID), Status: s,
+	}
 	if s != nil && s.Installed {
 		// The node knows what is really installed, also after a failed update.
 		out.Kind, out.Version = s.Kind, s.Version
@@ -247,7 +261,7 @@ func (p *Panel) listServers(w http.ResponseWriter, r *http.Request, q *request) 
 	wg.Wait()
 	out := make([]serverView, 0, len(list))
 	for _, v := range list {
-		out = append(out, view(v, nodes[v.NodeID], perms(v.ID), status[v.ID]))
+		out = append(out, p.view(v, nodes[v.NodeID], perms(v.ID), status[v.ID]))
 	}
 	return httpx.OK(w, out)
 }
@@ -268,9 +282,9 @@ func (p *Panel) getServer(w http.ResponseWriter, r *http.Request, q *request) er
 	}
 	var s node.Status
 	if err := p.call(r.Context(), q.server.NodeID, "GET", "/servers/"+q.server.ID, nil, &s); err != nil {
-		return httpx.OK(w, view(q.server, n, q.perms, nil))
+		return httpx.OK(w, p.view(q.server, n, q.perms, nil))
 	}
-	return httpx.OK(w, view(q.server, n, q.perms, &s))
+	return httpx.OK(w, p.view(q.server, n, q.perms, &s))
 }
 
 func newID() string { return strings.ToLower(rand.Text()[:8]) }
@@ -296,7 +310,14 @@ func (p *Panel) checkMemory(ctx context.Context, nodeID string, mb int) error {
 }
 
 func spec(v store.Server) node.Spec {
-	return node.Spec{Name: v.Name, MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart}
+	return node.Spec{
+		Name: v.Name, MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart,
+		CPULimit: v.CPULimit, DiskMB: v.DiskMB, SleepMinutes: v.SleepMinutes, Lang: v.Lang, BackupSkip: skips(v),
+	}
+}
+
+func skips(v store.Server) []string {
+	return slices.DeleteFunc(strings.Split(v.BackupSkip, "\n"), func(s string) bool { return s == "" })
 }
 
 func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request) error {
@@ -310,6 +331,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		// A modpack decides type and version itself.
 		Pack *packChoice `json:"pack"`
 		Node string      `json:"node"` // empty for the panel's own machine
+		From *origin     `json:"from"` // makes a copy instead
 	}
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -319,10 +341,11 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if err != nil {
 		return err
 	}
-	if !q.AcceptEULA {
+	proxy := q.Kind == software.Velocity && q.Pack == nil
+	if !q.AcceptEULA && !proxy && q.From == nil {
 		return httpx.Bad("eula_required")
 	}
-	if q.Pack == nil && !slices.Contains(software.Kinds, q.Kind) {
+	if q.From == nil && q.Pack == nil && !slices.Contains(software.Kinds, q.Kind) {
 		return httpx.Bad("unknown_version")
 	}
 	if q.Node == "" {
@@ -334,6 +357,9 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	}
 	if err != nil {
 		return err
+	}
+	if q.From != nil {
+		return p.createFrom(w, r, rq, store.Server{ID: newID(), NodeID: n.ID, Name: name, MemoryMB: q.MemoryMB, Port: q.Port}, n, *q.From)
 	}
 	if q.Kind == software.Bedrock && q.Pack == nil {
 		q.MemoryMB = 1024 // it takes what it needs; there is nothing to set
@@ -355,15 +381,13 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		return sourceError(err)
 	}
 	if q.Port == 0 {
-		var free struct{ Port int }
-		from := "25565"
+		from := 25565
 		if v.Kind == software.Bedrock {
-			from = "19132"
+			from = 19132
 		}
-		if err := p.call(ctx, n.ID, "GET", "/ports/suggest?kind="+v.Kind+"&from="+from, nil, &free); err != nil {
+		if q.Port, err = p.freePort(ctx, n.ID, v.Kind, from); err != nil {
 			return err
 		}
-		q.Port = free.Port
 	}
 	v.Port = q.Port
 	if err := p.Store.CreateServer(ctx, v); err != nil {
@@ -376,7 +400,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		return err
 	}
 	rq.server, rq.note = v, v.Kind+" "+v.Version
-	return httpx.JSON(w, http.StatusCreated, view(v, n, allPerms, nil))
+	return httpx.JSON(w, http.StatusCreated, p.view(v, n, allPerms, nil))
 }
 
 func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request) error {
@@ -386,6 +410,12 @@ func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request)
 		Port        *int    `json:"port"`
 		AutoStart   *bool   `json:"auto_start"`
 		AutoRestart *bool   `json:"auto_restart"`
+
+		CPULimit   *int      `json:"cpu_limit"`
+		DiskMB     *int      `json:"disk_mb"`
+		Sleep      *int      `json:"sleep_minutes"`
+		Lang       string    `json:"lang"` // of what players read while it sleeps
+		BackupSkip *[]string `json:"backup_skip"`
 	}
 	if err := httpx.Read(w, r, &in); err != nil {
 		return err
@@ -412,11 +442,40 @@ func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request)
 	if in.AutoRestart != nil {
 		v.AutoRestart = *in.AutoRestart
 	}
+	// The limits protect the other servers, so only an admin sets them.
+	for _, l := range []struct {
+		to   *int
+		from *int
+	}{{&v.CPULimit, in.CPULimit}, {&v.DiskMB, in.DiskMB}} {
+		if l.from != nil && *l.from != *l.to {
+			if !q.user.Admin {
+				return httpx.Err(http.StatusForbidden, "forbidden")
+			}
+			*l.to = *l.from
+		}
+	}
+	if in.Sleep != nil {
+		if v.SleepMinutes = *in.Sleep; v.SleepMinutes > 0 {
+			if v.Lang = in.Lang; alertText[v.Lang].test == "" {
+				v.Lang = "en"
+			}
+		}
+	}
+	if in.BackupSkip != nil {
+		clean, err := node.CleanSkips(*in.BackupSkip)
+		if err != nil {
+			return err
+		}
+		v.BackupSkip = strings.Join(clean, "\n")
+	}
 	if err := p.call(r.Context(), v.NodeID, "PATCH", "/servers/"+v.ID, spec(v), nil); err != nil {
 		return err
 	}
 	if err := p.Store.UpdateServer(r.Context(), v); err != nil {
 		return err
+	}
+	if v.Port != q.server.Port {
+		p.proxyFollows(r.Context(), v)
 	}
 	q.server = v
 	return p.getServer(w, r, q)
@@ -434,8 +493,10 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 	if !slices.Contains(software.Kinds, in.Kind) {
 		return httpx.Bad("unknown_version")
 	}
-	if (in.Kind == software.Bedrock) != (q.server.Kind == software.Bedrock) {
-		return httpx.Bad("kind_change") // their worlds have nothing in common
+	for _, k := range []string{software.Bedrock, software.Velocity} {
+		if (in.Kind == k) != (q.server.Kind == k) {
+			return httpx.Bad("kind_change") // their worlds have nothing in common
+		}
 	}
 	b, err := p.Catalog.Resolve(r.Context(), in.Kind, in.Version)
 	if err != nil {
@@ -462,8 +523,14 @@ func (p *Panel) deleteServer(w http.ResponseWriter, r *http.Request, q *request)
 		return err
 	}
 	p.dropServerDatabases(ctx, v)
+	if err := p.releaseAll(ctx, v.ID); err != nil {
+		return err
+	}
+	proxy, _ := p.Store.ProxyOf(ctx, v.ID)
 	if err := p.Store.DeleteServer(ctx, v.ID); err != nil {
 		return err
 	}
+	p.syncProxy(ctx, proxy)
+	p.endMove(v.ID, "", "")
 	return httpx.NoContent(w)
 }

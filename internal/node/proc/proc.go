@@ -22,8 +22,9 @@ type Process struct {
 }
 
 // Start runs the program. Each line it prints goes to onLine, in order.
-// env is added to Falcon's own environment.
-func Start(path string, args []string, dir string, env []string, onLine func(string)) (*Process, error) {
+// env is added to Falcon's own environment. cpu is how much of one processor
+// core it may use at most, in percent; 0 means no limit.
+func Start(path string, args []string, dir string, env []string, cpu int, onLine func(string)) (*Process, error) {
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
 	if len(env) > 0 {
@@ -38,7 +39,7 @@ func Start(path string, args []string, dir string, env []string, onLine func(str
 		return nil, err
 	}
 	p := &Process{cmd: cmd, stdin: stdin, done: make(chan struct{})}
-	if err := p.group.start(cmd); err != nil {
+	if err := p.group.start(cmd, cpu); err != nil {
 		return nil, err
 	}
 	go func() {
