@@ -42,8 +42,9 @@ jobs:
           sudo ./old install --yes
           answers | grep '"version":"0.0.1"'
           test "$(ps -o user= -C falcon | sort -u)" = falcon
-          (sleep 2; printf '\r'; sleep 40) | sudo script -qec "./new install" /dev/null
-          answers | grep '"version":"9.9.9"'
+          # The second language, then the first line of the menu.
+          (sleep 2; printf '\033[B'; sleep 1; printf '\r'; sleep 2; printf '\r'; sleep 40) | sudo script -qec "./new install" /dev/null
+          answers | grep '"version":"9.9.9","language":"id"'
           # From the program itself, with the newest release on a server of our own.
           mkdir files && cp new files/falcon-linux-amd64 && (cd files && sha256sum falcon-* > checksums.txt)
           go build -ldflags "-X main.version=0.0.2 -X main.release=http://127.0.0.1:8900/latest/download" -o middle ./cmd/falcon
@@ -58,7 +59,7 @@ jobs:
           answers | grep '"version":"0.0.2"'
           (cd files && sha256sum falcon-* > checksums.txt)
           sudo falcon update --yes
-          answers | grep '"version":"9.9.9"'
+          answers | grep '"version":"9.9.9","language":"id"'
           test ! -e /usr/local/bin/falcon-update
           sudo falcon uninstall --yes
           sudo test -e /var/lib/falcon/falcon.db
@@ -122,10 +123,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           function Check($want) {
             $port = (Get-Content C:\ProgramData\Falcon\ports.json | ConvertFrom-Json).panel
-            $got = (Invoke-RestMethod "http://127.0.0.1:$port/api/bootstrap").version
-            if ($got -ne $want) { throw "version $got, not $want" }
+            $got = Invoke-RestMethod "http://127.0.0.1:$port/api/bootstrap"
+            if ($got.version -ne $want) { throw "version $($got.version), not $want" }
+            if ($got.language -ne "id") { throw "language $($got.language), not id" }
           }
-          ./old.exe install --yes
+          ./old.exe install --yes --lang id
           Check 0.0.1
           ./new.exe install --yes
           Check 9.9.9
