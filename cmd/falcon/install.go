@@ -18,6 +18,7 @@ import (
 	"falcon-panel/internal/panel"
 	"falcon-panel/internal/service"
 	"falcon-panel/internal/store"
+	"falcon-panel/internal/updates"
 )
 
 var gamePorts = []service.Port{{From: 25565, To: 25665, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "tcp"}, {From: 19132, To: 19232, Protocol: "udp"}}
@@ -86,24 +87,6 @@ func installed() string {
 	return "?"
 }
 
-// older compares versions such as 1.2.10. What is not a number counts as 0.
-func older(a, b string) bool {
-	x, y := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range max(len(x), len(y)) {
-		var n, m int
-		if i < len(x) {
-			n, _ = strconv.Atoi(x[i])
-		}
-		if i < len(y) {
-			m, _ = strconv.Atoi(y[i])
-		}
-		if n != m {
-			return n < m
-		}
-	}
-	return false
-}
-
 // menu asks what to do, starting with what most people came for.
 func menu(o *options) (cmd string, err error) {
 	now := installed()
@@ -112,14 +95,13 @@ func menu(o *options) (cmd string, err error) {
 	head := say("m_new")
 	if now != "" {
 		first := say("m_again", version)
-		if now != "?" && older(now, version) {
+		if now != "?" && updates.Older(now, version) {
 			first = say("m_update", now, version)
 		}
 		head = say("m_have", now)
 		list, does = []string{first, say("m_remove"), say("m_quit")}, []string{"install", "uninstall", ""}
 	}
-	console.title("Falcon Panel", version, head)
-	n := console.choose("", list)
+	n := console.choose(head, list)
 	if n < 0 || does[n] == "" {
 		fmt.Println(say("cancelled"))
 		return "", nil
@@ -134,15 +116,46 @@ func menu(o *options) (cmd string, err error) {
 	return does[n], nil
 }
 
+// pickLanguage asks for the language of the installer and, until somebody
+// picks another one there, of the panel. It reports false if they gave up.
+func pickLanguage(o *options) bool {
+	if o.lang != "" {
+		return true
+	}
+	names := make([]string, len(languages))
+	at := 0
+	for i, l := range languages {
+		names[i] = l.name
+		if l.code == speaking {
+			at = i
+		}
+	}
+	n := console.chooseFrom(say("language"), names, at)
+	if n < 0 {
+		return false
+	}
+	o.lang = languages[n].code
+	speaking = o.lang
+	return true
+}
+
 func confirm(o options, question string) bool {
 	return o.yes || console.choose(question, []string{say("yes"), say("no")}) == 0
 }
 
 func install(o options) error {
-	if o.join == "" && !o.yes && !o.chosen && console.real() {
+	asking := !o.yes && !o.chosen && console.real()
+	if asking {
 		if !canElevate && !service.Elevated() {
-			return errors.New(say("root", asRoot(os.Args[0]+" install")))
+			return errors.New(say("root", service.AsRoot(os.Args[0]+" install")))
 		}
+		console.title("Falcon Panel", version)
+		if !pickLanguage(&o) {
+			fmt.Println(say("cancelled"))
+			return nil
+		}
+	}
+	if asking && o.join == "" {
 		cmd, err := menu(&o)
 		if cmd == "" || err != nil {
 			return err
@@ -190,9 +203,10 @@ func install(o options) error {
 		}
 	}
 	node := s.Args[0] == "node"
+	s.Args = append(s.Args, "--lang", speaking) // also what the next update speaks
 	if err := service.Install(s); err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(say("root", asRoot(os.Args[0]+" install")))
+			return errors.New(say("root", service.AsRoot(os.Args[0]+" install")))
 		}
 		return err
 	}
@@ -288,7 +302,7 @@ func uninstall(o options) error {
 	console.stop(err == nil)
 	if err != nil {
 		if errors.Is(err, service.ErrRights) {
-			return errors.New(say("root", asRoot(os.Args[0]+" uninstall")))
+			return errors.New(say("root", service.AsRoot(os.Args[0]+" uninstall")))
 		}
 		return err
 	}

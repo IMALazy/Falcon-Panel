@@ -59,6 +59,7 @@ Times are milliseconds since 1970. Sizes are bytes, unless the name ends in `_mb
 | `GET /api/servers/ID/files?path=plugins` | What is in a folder |
 | `GET /api/servers/ID/file?path=server.properties` | Downloads a file |
 | `PATCH /api/servers/ID` | Changes settings, such as `{"memory_mb": 4096}` |
+| `GET /api/update` | Whether a newer Falcon has been published, for admins |
 | `GET /api/activity` | What was done, for admins |
 
 `status.state` is one of `offline`, `starting`, `running`, `stopping`, `crashed`, `installing`, `install_failed`, `restoring` or `asleep`.

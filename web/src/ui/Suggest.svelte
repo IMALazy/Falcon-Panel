@@ -141,8 +141,8 @@
   }
   .list > div:active,
   .list > .at {
-    background: #fff;
-    color: #000;
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .list > div:active span,
   .at span {
@@ -170,7 +170,7 @@
   }
   code {
     margin-right: 0.4rem;
-    color: #fff;
+    color: var(--ink);
   }
   .keys {
     border-top: 1px solid var(--line);

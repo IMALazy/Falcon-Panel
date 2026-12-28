@@ -5,6 +5,8 @@ export interface Item {
   href?: string;
   download?: boolean;
   danger?: boolean;
+  // One of several to choose from, and whether it is the chosen one.
+  on?: boolean;
 }
 
 export interface Open {

@@ -6,6 +6,7 @@
   import { session } from "../lib/app.svelte";
   import { matches } from "../lib/filter";
   import { bytes, t } from "../lib/i18n.svelte";
+  import { quietly } from "../lib/loading";
   import { tone } from "../ui/power";
   import Address from "../ui/Address.svelte";
   import Count from "../ui/Count.svelte";
@@ -40,7 +41,7 @@
 
   onMount(() => {
     refresh();
-    const timer = setInterval(() => document.hidden || refresh(), 3000);
+    const timer = setInterval(() => document.hidden || quietly(refresh), 3000);
     return () => clearInterval(timer);
   });
 </script>

@@ -16,17 +16,9 @@ import (
 
 func logHint() string { return filepath.Join(service.DataDir, "falcon.log") }
 
-// asRoot is for Linux: Windows asks by itself.
-func asRoot(command string) string { return command }
-
 const canElevate = true // Windows can ask for more rights later on
 
 var kernel32 = windows.NewLazySystemDLL("kernel32.dll")
-
-func indonesian() bool {
-	id, _, _ := kernel32.NewProc("GetUserDefaultUILanguage").Call()
-	return id&0x3ff == 0x21
-}
 
 // doubleClicked says whether Falcon was started from Explorer: then the
 // console window is its own, while in a terminal it is shared with the shell.
@@ -62,7 +54,7 @@ func elevate(o options, cmd string) (bool, error) {
 	if console.real() {
 		fmt.Println("  " + say("rights"))
 	}
-	args := []string{cmd, "--pause", "--chosen"}
+	args := []string{cmd, "--pause", "--chosen", "--lang", speaking}
 	if o.yes {
 		args = append(args, "--yes")
 	}

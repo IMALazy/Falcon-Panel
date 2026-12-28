@@ -57,15 +57,18 @@ func (s *screen) real() bool {
 	return s.in != nil
 }
 
-func (s *screen) title(name, version, about string) {
-	fmt.Printf("\n  %s%s%s %s%s%s\n\n  %s\n\n", bold, name, plain, dim, version, plain, strings.ReplaceAll(about, "\n", "\n  "))
+func (s *screen) title(name, version string) {
+	fmt.Printf("\n  %s%s%s %s%s%s\n", bold, name, plain, dim, version, plain)
 }
 
 // choose shows a list and returns which line the person took, or -1. Without
 // a person it is the first.
-func (s *screen) choose(question string, list []string) int {
+func (s *screen) choose(question string, list []string) int { return s.chooseFrom(question, list, 0) }
+
+// chooseFrom is choose, starting at a line other than the first.
+func (s *screen) chooseFrom(question string, list []string, at int) int {
 	if !s.real() {
-		return 0
+		return at
 	}
 	if question != "" {
 		fmt.Printf("\n  %s\n\n", strings.ReplaceAll(question, "\n", "\n  "))
@@ -75,15 +78,14 @@ func (s *screen) choose(question string, list []string) int {
 		return -1
 	}
 	fmt.Print("\x1b[?25l") // no cursor
-	n := pick(s.keys, os.Stdout, list)
+	n := pick(s.keys, os.Stdout, list, at)
 	fmt.Print("\x1b[?25h")
 	term.Restore(int(s.in.Fd()), old)
 	fmt.Println()
 	return n
 }
 
-func pick(keys *bufio.Reader, out io.Writer, list []string) int {
-	at := 0
+func pick(keys *bufio.Reader, out io.Writer, list []string, at int) int {
 	draw := func() {
 		for i, text := range list {
 			if i == at {

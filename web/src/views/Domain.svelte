@@ -4,6 +4,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { has, t, type Key } from "../lib/i18n.svelte";
+  import { quietly } from "../lib/loading";
   import Submit from "../ui/Submit.svelte";
   import Check from "../ui/Check.svelte";
   import Field from "../ui/Field.svelte";
@@ -24,7 +25,7 @@
   const load = async () => (status = await api<Status>("GET", "/https").catch(() => status));
   onMount(() => {
     load();
-    const timer = setInterval(() => status?.state === "working" && load(), 1500);
+    const timer = setInterval(() => status?.state === "working" && quietly(load), 1500);
     return () => clearInterval(timer);
   });
 
@@ -35,7 +36,7 @@
       await api("PUT", "/https", { domain: name, agree: true });
       editing = false;
       status = { domain: name, state: name ? "working" : "off" };
-      setTimeout(load, 1000);
+      setTimeout(() => quietly(load), 1000);
     } catch (e) {
       error = explain(e);
       if (!editing) notify(error, true);

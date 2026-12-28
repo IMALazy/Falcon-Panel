@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import type { Handle } from "../lib/editor";
   import { t } from "../lib/i18n.svelte";
+  import { track } from "../lib/loading";
   import Icon from "./Icon.svelte";
 
   // The editor is only downloaded when someone opens a file.
@@ -14,7 +15,7 @@
 
   onMount(() => {
     let gone = false;
-    import("../lib/editor").then(async ({ open }) => {
+    track(import("../lib/editor")).then(async ({ open }) => {
       const h = await open(host, { name, text, readonly, wrap, onchange, onsave, onmove: (s) => (now = s) });
       if (gone) h.close();
       else {

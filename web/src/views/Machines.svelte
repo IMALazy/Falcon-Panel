@@ -6,6 +6,7 @@
   import { notify } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { quietly } from "../lib/loading";
   import Submit from "../ui/Submit.svelte";
   import Domain from "./Domain.svelte";
   import DatabaseHosts from "./DatabaseHosts.svelte";
@@ -38,7 +39,7 @@
   }
   onMount(() => {
     load();
-    const timer = setInterval(() => document.hidden || load(), 4000);
+    const timer = setInterval(() => document.hidden || quietly(load), 4000);
     return () => clearInterval(timer);
   });
 
@@ -188,8 +189,8 @@
   pre {
     margin: 0;
     padding: 0.9rem 1rem;
-    background: #000;
-    color: #fff;
+    background: var(--log);
+    color: #efefec;
     border-radius: 6px;
     font-size: 0.8125rem;
     white-space: pre-wrap;

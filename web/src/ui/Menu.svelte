@@ -1,6 +1,7 @@
 <script lang="ts">
   import { menu, type Item, type Open } from "../lib/menu.svelte";
   import { drop } from "../lib/motion";
+  import Icon from "./Icon.svelte";
 
   let el = $state.raw<HTMLElement>();
   // Only someone on the keyboard needs a first item to start from. For anyone
@@ -18,7 +19,7 @@
     const over = box.y + height > innerHeight - 8;
     node.style.top = Math.max(8, over ? up : box.y) + "px";
     if (over) node.style.setProperty("--from", "6px");
-    ((keyed && node.querySelector<HTMLElement>("[role=menuitem]")) || node).focus({ preventScroll: true });
+    ((keyed && (node.querySelector<HTMLElement>("[aria-checked=true]") ?? node.querySelector<HTMLElement>("[role^=menuitem]"))) || node).focus({ preventScroll: true });
   };
 
   function close(back = false) {
@@ -33,7 +34,7 @@
   }
 
   function keys(e: KeyboardEvent) {
-    const all = [...el!.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const all = [...el!.querySelectorAll<HTMLElement>("[role^=menuitem]")];
     const i = all.indexOf(document.activeElement as HTMLElement);
     const to = { ArrowDown: i + 1, ArrowUp: Math.max(i, 0) - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
     if (to !== undefined) all[to % all.length].focus();
@@ -46,7 +47,7 @@
 
   // The pointer and the arrows move one and the same mark.
   function point(e: PointerEvent) {
-    const item = (e.target as Element).closest<HTMLElement>("[role=menuitem]");
+    const item = (e.target as Element).closest<HTMLElement>("[role^=menuitem]");
     if (e.pointerType !== "touch" && item !== document.activeElement) (item ?? el)?.focus({ preventScroll: true });
   }
 
@@ -73,7 +74,7 @@
       {#if item.href}
         <a role="menuitem" tabindex="-1" href={item.href} download={item.download ? "" : undefined} onclick={() => close(true)}>{item.label}</a>
       {:else}
-        <button role="menuitem" tabindex="-1" type="button" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}</button>
+        <button role={item.on === undefined ? "menuitem" : "menuitemradio"} aria-checked={item.on} tabindex="-1" type="button" class={{ danger: item.danger }} onclick={() => choose(item)}>{item.label}{#if item.on}<Icon name="check" size={16} />{/if}</button>
       {/if}
     {/each}
   </div>
@@ -100,6 +101,8 @@
     min-height: 44px;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 0 0.9rem;
     border: 0;
     border-radius: 4px;

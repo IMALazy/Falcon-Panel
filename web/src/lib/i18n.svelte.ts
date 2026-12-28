@@ -6,8 +6,8 @@ type Texts = Record<Key, string>;
 // Every language, by its own name. Only the chosen one is downloaded; English is
 // always there for when that fails. The type makes a missing key a build error.
 const load = {
-  id: (): Promise<{ default: Texts }> => import("../i18n/id.json"),
   en: async (): Promise<{ default: Texts }> => ({ default: en }),
+  id: (): Promise<{ default: Texts }> => import("../i18n/id.json"),
   es: (): Promise<{ default: Texts }> => import("../i18n/es.json"),
   fr: (): Promise<{ default: Texts }> => import("../i18n/fr.json"),
   ja: (): Promise<{ default: Texts }> => import("../i18n/ja.json"),
@@ -15,8 +15,8 @@ const load = {
 };
 export type Lang = keyof typeof load;
 export const languages: { value: Lang; label: string }[] = [
-  { value: "id", label: "Bahasa Indonesia" },
   { value: "en", label: "English" },
+  { value: "id", label: "Bahasa Indonesia" },
   { value: "es", label: "Español" },
   { value: "fr", label: "Français" },
   { value: "ja", label: "日本語" },
@@ -24,12 +24,7 @@ export const languages: { value: Lang; label: string }[] = [
 ];
 const known = (l: string | null): l is Lang => !!l && Object.hasOwn(load, l);
 
-function initial(): Lang {
-  const saved = localStorage.getItem("falcon.lang");
-  if (known(saved)) return saved;
-  // The first language of this device that Falcon speaks.
-  return navigator.languages.map((l) => l.slice(0, 2).toLowerCase()).find(known) ?? "en";
-}
+const saved = localStorage.getItem("falcon.lang");
 
 let texts: Texts = en;
 let current = $state<Lang>("en");
@@ -47,9 +42,15 @@ async function use(v: Lang) {
 }
 
 // The page waits for this, so nobody sees it change language while it opens.
-export const ready = use(initial()).catch(() => {
+export const ready = use(known(saved) ? saved : "en").catch(() => {
   document.documentElement.lang = "en";
 });
+
+// suggest is the language this panel was installed in, for people who have not
+// picked one. Without it, or without a connection, English stays.
+export async function suggest(v: string) {
+  if (!known(localStorage.getItem("falcon.lang")) && known(v)) await use(v).catch(() => {});
+}
 
 export const lang = {
   get value() {

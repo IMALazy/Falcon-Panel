@@ -1,5 +1,6 @@
-/* Black and white, like the falcon. Colour appears only to say what state a
-   server is in. */
+/* Black and white, like the falcon. The dark theme is softened, as white on
+   black tires the eyes, and OLED is black for screens that turn such pixels
+   off. Colour appears only to say what state a server is in. */
 :root {
   color-scheme: light;
   --bg: #fff;
@@ -9,6 +10,7 @@
   --ink: #000;
   --soft: #5b5b58;
   --on-ink: #fff;
+  --log: #141413; /* behind the console, dark in every theme */
   --run: #0b7a41;
   --busy: #8f5b00;
   --bad: #c0221f;
@@ -25,32 +27,47 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #000;
-    --raised: #1b1b1b;
-    --line: #343434;
-    --field: #777;
-    --ink: #fff;
-    --soft: #ababab;
-    --on-ink: #000;
+    --bg: #1b1b1a;
+    --raised: #2a2a29;
+    --line: #3f3f3d;
+    --field: #868683;
+    --ink: #e3e3e0;
+    --soft: #aeaeaa;
+    --on-ink: #1b1b1a;
     --run: #4cd18a;
     --busy: #f2bb3c;
-    --bad: #ff7d75;
-    --off-fill: #585858;
+    --bad: #ff8a82;
+    --off-fill: #5f5f5c;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #000;
-  --raised: #1b1b1b;
-  --line: #343434;
-  --field: #777;
-  --ink: #fff;
-  --soft: #ababab;
-  --on-ink: #000;
+  --bg: #1b1b1a;
+  --raised: #2a2a29;
+  --line: #3f3f3d;
+  --field: #868683;
+  --ink: #e3e3e0;
+  --soft: #aeaeaa;
+  --on-ink: #1b1b1a;
   --run: #4cd18a;
   --busy: #f2bb3c;
-  --bad: #ff7d75;
-  --off-fill: #585858;
+  --bad: #ff8a82;
+  --off-fill: #5f5f5c;
+}
+:root[data-theme="oled"] {
+  color-scheme: dark;
+  --bg: #000;
+  --raised: #1a1a19;
+  --line: #333331;
+  --field: #7c7c79;
+  --ink: #e3e3e0;
+  --soft: #a5a5a1;
+  --on-ink: #000;
+  --log: #000;
+  --run: #4cd18a;
+  --busy: #f2bb3c;
+  --bad: #ff8a82;
+  --off-fill: #585856;
 }
 
 *,
@@ -382,6 +399,74 @@ form > .button {
 }
 .note.bad {
   border-color: var(--bad-fill);
+}
+
+/* See lib/loading.ts. It slows down on the way, as nobody knows how long the
+   rest takes, and hurries to the end when everything is there. */
+#bar {
+  position: fixed;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--ink);
+  opacity: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+#bar.going {
+  opacity: 1;
+  transform: scaleX(0.7); /* where it stands without motion */
+  animation: creep 12s cubic-bezier(0.05, 0.75, 0.15, 1) both;
+}
+#bar.done {
+  animation: arrive 0.35s var(--ease);
+}
+@keyframes creep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 1;
+  }
+  60% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  to {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+/* The other theme crossing the page along the falcon's diagonal. Nothing else
+   uses a view transition. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  animation: none;
+}
+::view-transition-new(root) {
+  animation: cross 0.6s cubic-bezier(0.45, 0, 0.2, 1);
+  mix-blend-mode: normal;
+}
+@keyframes cross {
+  from {
+    clip-path: polygon(-20% 0, 0 0, -20% 100%, -20% 100%);
+  }
+  to {
+    clip-path: polygon(-20% 0, 120% 0, 100% 100%, -20% 100%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

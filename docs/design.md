@@ -62,6 +62,7 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Hits.svelte` | Hasil pencarian file, menurut nama atau isi |
+| `ui/About.svelte`, `internal/panel/update.go` | Versi Falcon, cek pembaruan dan tautan dukungan di popup Akun |
 | `ui/ShareLog.svelte`, `lib/share.ts` | Berbagi log lewat mclo.gs, dengan alamat IP yang disembunyikan |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |
 | `lib/logs.ts`, `lib/diff.ts`, `lib/events.ts`, `lib/filter.ts`, `lib/nbt.ts`, `lib/pages.ts`, `lib/sort.ts` | Logika murni yang diuji di `web/tests/` |
@@ -69,26 +70,29 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 
 ## Warna dan kontras
 
-Gunakan variabel CSS secara langsung. Nilai berikut mendokumentasikan `app.css` agar reviewer bisa membandingkan perubahan. Hindari menyalin nilai hex ke komponen. Pengecualiannya `ui/Console.svelte`: konsol selalu hitam di kedua tema, jadi warnanya sengaja ditulis langsung. Kontrol baru di dalam konsol mengikuti warna konsol itu.
+Gunakan variabel CSS secara langsung. Nilai berikut mendokumentasikan `app.css` agar reviewer bisa membandingkan perubahan. Hindari menyalin nilai hex ke komponen. Pengecualiannya `ui/Console.svelte`: konsol selalu gelap di semua tema, jadi token di dalamnya diberi nilai sendiri. Kontrol baru di dalam konsol tetap memakai token yang sama.
 
-| Token | Terang | Gelap | Pemakaian |
-|---|---|---|---|
-| `--bg` | #fff | #000 | Kanvas dan input |
-| `--raised` | #f2f2f1 | #1b1b1b | Hover dan bidang sekunder |
-| `--line` | #d9d9d7 | #343434 | Pemisah baris |
-| `--field` | #8a8a87 | #777 | Batas input |
-| `--ink` | #000 | #fff | Teks, fokus dan tombol utama |
-| `--soft` | #5b5b58 | #ababab | Metadata dan petunjuk |
-| `--on-ink` | #fff | #000 | Isi tombol utama |
-| `--run` | #0b7a41 | #4cd18a | Berjalan |
-| `--busy` | #8f5b00 | #f2bb3c | Proses atau peringatan |
-| `--bad` | #c0221f | #ff7d75 | Gagal, error atau tindakan berbahaya |
-| `--run-fill` | #17a45b | #17a45b | Bidang indikator berjalan |
-| `--busy-fill` | #e5a100 | #e5a100 | Bidang indikator proses |
-| `--bad-fill` | #d9322e | #d9322e | Bidang indikator gagal |
-| `--off-fill` | #b9b9b6 | #585858 | Bidang indikator nonaktif |
+Tema gelap sengaja tidak memakai hitam dan putih murni, supaya kontras teks sekitar 13:1 dan mata tidak cepat lelah. OLED memakai hitam murni untuk layar yang bisa mematikan pikselnya.
 
-Tema sistem mengikuti `prefers-color-scheme`. Pilihan eksplisit `data-theme="light"` atau `data-theme="dark"` harus tetap menang. Uji pemuatan awal dengan tema sistem berlawanan. Gunakan warna tema pada kanvas sejak awal agar pergantian halaman tidak menimbulkan kilatan putih.
+| Token | Terang | Gelap | OLED | Pemakaian |
+|---|---|---|---|---|
+| `--log` | #141413 | #141413 | #000 | Latar konsol dan log |
+| `--bg` | #fff | #1b1b1a | #000 | Kanvas dan input |
+| `--raised` | #f2f2f1 | #2a2a29 | #1a1a19 | Hover dan bidang sekunder |
+| `--line` | #d9d9d7 | #3f3f3d | #333331 | Pemisah baris |
+| `--field` | #8a8a87 | #868683 | #7c7c79 | Batas input |
+| `--ink` | #000 | #e3e3e0 | #e3e3e0 | Teks, fokus dan tombol utama |
+| `--soft` | #5b5b58 | #aeaeaa | #a5a5a1 | Metadata dan petunjuk |
+| `--on-ink` | #fff | #1b1b1a | #000 | Isi tombol utama |
+| `--run` | #0b7a41 | #4cd18a | #4cd18a | Berjalan |
+| `--busy` | #8f5b00 | #f2bb3c | #f2bb3c | Proses atau peringatan |
+| `--bad` | #c0221f | #ff8a82 | #ff8a82 | Gagal, error atau tindakan berbahaya |
+| `--run-fill` | #17a45b | #17a45b | #17a45b | Bidang indikator berjalan |
+| `--busy-fill` | #e5a100 | #e5a100 | #e5a100 | Bidang indikator proses |
+| `--bad-fill` | #d9322e | #d9322e | #d9322e | Bidang indikator gagal |
+| `--off-fill` | #b9b9b6 | #5f5f5c | #585856 | Bidang indikator nonaktif |
+
+Tema sistem mengikuti `prefers-color-scheme`. Pilihan eksplisit `data-theme="light"`, `"dark"` atau `"oled"` harus tetap menang. Temanya dipilih lewat ikon di sebelah kiri ikon akun. Uji pemuatan awal dengan tema sistem berlawanan. Gunakan warna tema pada kanvas sejak awal agar pergantian halaman tidak menimbulkan kilatan putih.
 
 **Monochrome di sini tetap mengizinkan warna semantik.** Status harus punya label yang terbaca dalam grayscale. Pertahankan warna log yang sudah bermakna. Tombol aktif, pilihan tab, tautan, dan grafik biasa tetap netral. Pakai token teks untuk tulisan dan token fill untuk bidang indikator. Perbedaan file memakai tanda + dan −, garis tepi serta coretan, tanpa hijau dan merah.
 
@@ -171,13 +175,15 @@ Potongan diagonal dipakai selektif pada penanda server, pilihan aktif, dialog da
 | Jumlah pemain berganti (`Count`) | Ada yang masuk atau keluar | 0,2 detik |
 | Isian bergeser sekali | Isian ini belum diterima | 0,28 detik |
 | Centang tergambar | Pilihan atau salinan berhasil | 0,2 detik |
+| Tema baru menyapu dari kiri ke kanan | Seluruh halaman berganti tema | 0,6 detik |
+| Garis tipis di paling atas (`lib/loading.ts`) | Halaman atau data yang diminta sedang dimuat | Selama memuat |
 | Bagian lipat terbuka (`unfold`) | Isi ini milik judul di atasnya | 0,17 detik |
 
-Isi yang selesai dimuat langsung tampil tanpa gerak. `Loading` baru terlihat bila memuat terasa lama. Baris konsol, angka selain jumlah pemain, dan garis grafik tidak pernah dianimasikan. Gerak berulang hanya untuk menunggu: `Progress` saat total belum diketahui dan `Submit` saat menyimpan. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
+Isi yang selesai dimuat langsung tampil tanpa gerak. `Loading` baru terlihat bila memuat terasa lama. Baris konsol, angka selain jumlah pemain, dan garis grafik tidak pernah dianimasikan. Permintaan yang dikirim halaman sendiri secara berkala dibungkus `quietly()` supaya garis di atas tidak muncul. Gerak berulang hanya untuk menunggu: `Progress` saat total belum diketahui dan `Submit` saat menyimpan. Semua gerak mati bila perangkat meminta gerak dikurangi, jadi gerak baru harus lewat `lib/motion.ts` atau transisi CSS.
 
 ## Bahasa
 
-Bahasa disimpan di perangkat, bukan di alamat halaman. Pilihan pertama mengikuti daftar bahasa perangkat, lalu Inggris bila tidak ada yang cocok. Atribut `lang` pada halaman ikut berubah. Alamat `/id/` dan `/en/` tidak dipakai karena panel berada di balik login dan tidak dicari lewat mesin pencari. Tautan yang dibagikan juga harus terbuka dalam bahasa penerimanya.
+Bahasa disimpan di perangkat, bukan di alamat halaman. Sebelum seseorang memilih, panel memakai bahasa yang dipilih saat pemasangan (`falcon install --lang`), dan Inggris bila tidak ada. Atribut `lang` pada halaman ikut berubah. Alamat `/id/` dan `/en/` tidak dipakai karena panel berada di balik login dan tidak dicari lewat mesin pencari. Tautan yang dibagikan juga harus terbuka dalam bahasa penerimanya.
 
 ## Susunan halaman
 
@@ -245,13 +251,13 @@ Cari teks yang sudah ada di `web/src/i18n/` sebelum menulis yang baru. Teks beri
 **Setiap perubahan UI**
 
 - [ ] Jalankan `npm run build` dari direktori `web`. Perintah ini sudah mencakup pemeriksaan Svelte dan tes.
-- [ ] Lihat hasilnya pada lebar 1440px dan 390px, tema terang dan gelap.
+- [ ] Lihat hasilnya pada lebar 1440px dan 390px, tema terang, gelap dan OLED.
 - [ ] Lewati alurnya dengan keyboard saja.
 
 **Tambahan bila menyentuh tata letak bersama, izin, atau alur data**
 
 - [ ] Bandingkan screenshot sebelum dan sesudah pada 1440px dan 390px menggunakan data yang sama. Jelaskan setiap perubahan di luar fitur.
 - [ ] Uji kedua sisi breakpoint 900, 820 dan 640px, nama panjang, angka besar dan label terjemahan.
-- [ ] Periksa tema terang, gelap, sistem, fokus keyboard dan pengurangan animasi.
+- [ ] Periksa tema terang, gelap, OLED, sistem, fokus keyboard dan pengurangan animasi.
 - [ ] Coba admin dan sub-user dengan akses terbatas, proses berjalan, loading, kosong, error dan reconnect.
 - [ ] Pastikan penutupan fitur opsional mengembalikan susunan sebelumnya tanpa kehilangan input.

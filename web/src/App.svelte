@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, explain, whenSignedOut, type User } from "./lib/api";
-  import { go, notify, opened, route, session } from "./lib/app.svelte";
-  import { t, type Key } from "./lib/i18n.svelte";
+  import { go, notify, opened, route, session, SUPPORT, theme, themes } from "./lib/app.svelte";
+  import { suggest, t, type Key } from "./lib/i18n.svelte";
+  import { quietly } from "./lib/loading";
+  import { menu, toggleMenu } from "./lib/menu.svelte";
   import Ask from "./ui/Ask.svelte";
   import Falcon from "./ui/Falcon.svelte";
   import Icon from "./ui/Icon.svelte";
@@ -33,7 +35,9 @@
 
   async function load() {
     try {
-      const b = await api<{ setup: boolean; user: User | null; sftp_port: number }>("GET", "/bootstrap");
+      const b = await api<{ version: string; language: string; setup: boolean; user: User | null; sftp_port: number }>("GET", "/bootstrap");
+      await suggest(b.language);
+      session.version = b.version;
       session.setup = b.setup;
       session.sftp = b.sftp_port;
       session.user = b.user;
@@ -41,10 +45,18 @@
       failed = "";
     } catch (e) {
       failed = explain(e);
-      setTimeout(load, 3000);
+      setTimeout(() => quietly(load), 3000);
     }
   }
   onMount(load);
+
+  // The menu leaves first, or it would hang there while the theme changes.
+  const looks = (from: HTMLElement) =>
+    toggleMenu(
+      t("app.theme"),
+      themes.map((v) => ({ label: t(`theme.${v}`), on: v === theme.value, run: () => setTimeout(() => (theme.value = v), 130) })),
+      from,
+    );
 
   async function logout() {
     try {
@@ -85,6 +97,8 @@
       />
     </div>
     <div class="own">
+      <a class="icon" href={SUPPORT} target="_blank" rel="noreferrer" aria-label={t("app.support")}><Icon name="heart" /></a>
+      <button class="icon" aria-label={t("app.theme")} aria-haspopup="menu" aria-expanded={menu.now?.label === t("app.theme")} onclick={(e) => looks(e.currentTarget)}><Icon name={theme.dark ? "moon" : "sun"} /></button>
       <button class="icon" aria-label={t("app.account")} aria-haspopup="dialog" onclick={() => (account = true)}><Icon name="user" /></button>
       <button class="icon" aria-label={t("app.logout")} onclick={logout}><Icon name="leave" /></button>
     </div>

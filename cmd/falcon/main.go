@@ -44,6 +44,7 @@ const usage = `Falcon Panel
   falcon install                                install, update or remove the service, with a menu
   falcon install --yes                          install or update without questions
   falcon install --join CODE                    the same, as a machine of another panel
+  falcon install --lang LANGUAGE                without asking for the language: en, id, es, fr, ja or zh
   falcon update                                 install the newest version, if there is one
   falcon update --check                         only say whether there is one
   falcon uninstall                              remove the service, keep the worlds
@@ -55,7 +56,7 @@ const usage = `Falcon Panel
 
 type options struct {
 	data, listen, sftp string
-	join               string
+	join, lang         string
 	yes, pause, purge  bool
 	chosen             bool // the person has picked from the menu already
 	log                bool // write to a file in the data folder
@@ -65,6 +66,9 @@ type options struct {
 
 func main() {
 	args := os.Args[1:]
+	if l := service.Told("--lang"); known(l) {
+		speaking = l
+	}
 	if len(args) == 0 && doubleClicked() {
 		wizard()
 		return
@@ -80,6 +84,13 @@ func main() {
 	fs.StringVar(&o.listen, "listen", ":8080", "")
 	fs.StringVar(&o.sftp, "sftp", ":2022", "")
 	fs.StringVar(&o.join, "join", "", "")
+	fs.Func("lang", "", func(l string) error {
+		if !known(l) {
+			return errors.New("choose en, id, es, fr, ja or zh")
+		}
+		o.lang, speaking = l, l
+		return nil
+	})
 	fs.BoolVar(&o.yes, "yes", false, "")
 	fs.BoolVar(&o.pause, "pause", false, "")
 	fs.BoolVar(&o.purge, "delete-data", false, "")
@@ -220,7 +231,7 @@ func serve(ctx context.Context, o options) error {
 	}
 	defer link.Close()
 
-	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert), Release: release})
+	p := panel.New(panel.Config{Store: db, Catalog: software.New(web1), UI: web.Files(), Version: version, SetupCode: code, HTTP: web1, Port: ln.Addr().(*net.TCPAddr).Port, NodePin: tunnel.Fingerprint(cert), Release: release, Language: speaking})
 	p.HTTPS = https.New(dir, p.Handler())
 	defer p.HTTPS.Close()
 	p.AttachNode(panel.LocalNode, link)

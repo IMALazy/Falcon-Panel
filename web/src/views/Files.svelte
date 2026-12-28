@@ -3,6 +3,7 @@
   import { go, leaving, notify, route, session } from "../lib/app.svelte";
   import { ask } from "../lib/ask.svelte";
   import { bytes, t, when } from "../lib/i18n.svelte";
+  import { track } from "../lib/loading";
   import { glide, pop } from "../lib/motion";
   import { asText, fromText, sorted, turn, type By, type Entry } from "../lib/sort";
   import { uploads } from "../lib/uploads.svelte";
@@ -97,7 +98,7 @@
     const stop = new AbortController();
     const wait = setTimeout(async () => {
       try {
-        const res = await fetch(`/api${base}/search?${params}`, { signal: stop.signal });
+        const res = await track(fetch(`/api${base}/search?${params}`, { signal: stop.signal }));
         const got = await res.json().catch(() => null);
         if (!res.ok) throw new ApiError(got?.error ?? "internal", got?.detail);
         hits = { ...(got as Found), query: q };
@@ -139,7 +140,7 @@
     doc = seen = null;
     conflict = null;
     dataDirty = false;
-    if (path) openFile(path);
+    if (path) track(openFile(path));
   });
 
   async function read(path: string): Promise<Text> {

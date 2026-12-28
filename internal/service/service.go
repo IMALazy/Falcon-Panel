@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 var (
@@ -25,6 +27,15 @@ type Options struct {
 	URL  string       // for the start menu; "" for a machine without a panel
 	// Version is shown in the list of installed programs.
 	Version string
+}
+
+// after finds the word that follows a flag, such as "--lang".
+func after(command, flag string) string {
+	words := strings.Fields(command)
+	if i := slices.Index(words, flag); i >= 0 && i+1 < len(words) {
+		return strings.Trim(words[i+1], `"`)
+	}
+	return ""
 }
 
 // copyProgram puts the running program at to, in one step.

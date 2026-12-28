@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, ApiError, explain, type Account } from "../lib/api";
-  import { notify, session, theme } from "../lib/app.svelte";
+  import { notify, session } from "../lib/app.svelte";
   import { t } from "../lib/i18n.svelte";
+  import About from "../ui/About.svelte";
   import Submit from "../ui/Submit.svelte";
   import Devices from "../ui/Devices.svelte";
   import Field from "../ui/Field.svelte";
@@ -11,7 +12,6 @@
   import Loading from "../ui/Loading.svelte";
   import Passkeys from "../ui/Passkeys.svelte";
   import Password from "../ui/Password.svelte";
-  import Segments from "../ui/Segments.svelte";
   import TwoStep from "../ui/TwoStep.svelte";
 
   let safety = $state.raw<Account | null>(null);
@@ -50,25 +50,11 @@
 
 <div class="stack">
   <p>{t("account.who")} <strong>{session.user?.username}</strong></p>
-  <section class="stack">
-    <h2>{t("account.look")}</h2>
-    <div class="field">
-      <label for="language">{t("account.language")}</label>
-      <Language id="language" />
-    </div>
-    <div class="field">
-      <span class="label">{t("account.theme")}</span>
-      <Segments
-        label={t("account.theme")}
-        bind:value={theme.value}
-        options={[
-          { value: "auto", label: t("account.theme_auto") },
-          { value: "light", label: t("account.theme_light") },
-          { value: "dark", label: t("account.theme_dark") },
-        ]}
-      />
-    </div>
-  </section>
+  <div class="field">
+    <label for="language">{t("account.language")}</label>
+    <Language id="language" />
+  </div>
+  <div class="part"><About /></div>
   <form onsubmit={submit}>
     <h2>{t("account.password")}</h2>
     <input type="text" autocomplete="username" value={session.user?.username} hidden />

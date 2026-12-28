@@ -174,6 +174,26 @@ func addAccount() error {
 	return run("adduser", "-S", "-D", "-H", "-h", DataDir, "-s", "/sbin/nologin", "-G", account, "-g", "Falcon Panel", account)
 }
 
+// AsRoot is how to run a command with full rights here.
+func AsRoot(command string) string {
+	for _, p := range []string{"sudo", "doas"} {
+		if _, err := exec.LookPath(p); err == nil {
+			return p + " " + command
+		}
+	}
+	return command
+}
+
+// Told is what the installed service was given for a flag, or "".
+func Told(flag string) string {
+	for _, m := range []*manager{systemd, openrc} {
+		if b, err := os.ReadFile(m.file); err == nil {
+			return after(string(b), flag)
+		}
+	}
+	return ""
+}
+
 // Elevated says whether this program may change the system.
 func Elevated() bool { return os.Geteuid() == 0 }
 

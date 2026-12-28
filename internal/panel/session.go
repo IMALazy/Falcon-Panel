@@ -85,11 +85,12 @@ func (p *Panel) signIn(w http.ResponseWriter, r *http.Request, u store.User) err
 
 func (p *Panel) bootstrap(w http.ResponseWriter, r *http.Request, _ *request) error {
 	out := struct {
-		Version string    `json:"version"`
-		Setup   bool      `json:"setup"`
-		SFTP    int       `json:"sftp_port"` // 0 when it is off
-		User    *userView `json:"user"`
-	}{Version: p.Version, SFTP: p.SFTPPort}
+		Version  string    `json:"version"`
+		Language string    `json:"language"`
+		Setup    bool      `json:"setup"`
+		SFTP     int       `json:"sftp_port"` // 0 when it is off
+		User     *userView `json:"user"`
+	}{Version: p.Version, Language: p.Language, SFTP: p.SFTPPort}
 	if u, _, err := p.session(w, r); err == nil {
 		out.User = &userView{u.Username, u.Admin}
 	} else if n, err := p.Store.CountUsers(r.Context()); err != nil {

@@ -1,4 +1,8 @@
+import { flushSync } from "svelte";
+import { prefersReducedMotion } from "svelte/motion";
+import { MediaQuery } from "svelte/reactivity";
 import type { User } from "./api";
+import { turned } from "./loading";
 
 // Pages live after the '#', so any of them can be reloaded or bookmarked.
 export const route = $state({ path: read() });
@@ -20,13 +24,17 @@ addEventListener("hashchange", async () => {
     history.replaceState(null, "", "#" + to);
   }
   route.path = to;
+  turned();
 });
 
 export function go(path: string) {
   location.hash = path;
 }
 
-export const session = $state<{ user: User | null; setup: boolean; sftp: number }>({ user: null, setup: false, sftp: 0 });
+export const session = $state<{ user: User | null; setup: boolean; sftp: number; version: string }>({ user: null, setup: false, sftp: 0, version: "" });
+
+// Where people can thank the author.
+export const SUPPORT = "https://trakteer.id/imalazy/support";
 
 // The server whose page is open, for the title of the window.
 export const opened = $state({ name: "" });
@@ -41,19 +49,32 @@ export function notify(text: string, bad = false) {
   timer = window.setTimeout(() => (toast.text = ""), bad ? 8000 : 3500);
 }
 
-export type Theme = "auto" | "light" | "dark";
-let current = $state<Theme>((localStorage.getItem("falcon.theme") as Theme | null) ?? "auto");
-const apply = (v: Theme) => (document.documentElement.dataset.theme = v);
-apply(localStorage.getItem("falcon.theme") as Theme | null ?? "auto");
+export const themes = ["light", "dark", "oled", "auto"] as const;
+export type Theme = (typeof themes)[number];
+const device = new MediaQuery("prefers-color-scheme: dark");
+const kept = localStorage.getItem("falcon.theme") as Theme;
+let chosen = $state<Theme>(themes.includes(kept) ? kept : "auto");
+document.documentElement.dataset.theme = chosen;
 
 export const theme = {
-  get value() {
-    return current;
+  get dark() {
+    return chosen === "auto" ? device.current : chosen !== "light";
   },
+  get value() {
+    return chosen;
+  },
+  // The new theme crosses the page from left to right; see app.css.
   set value(v: Theme) {
-    current = v;
+    const seen = (t: Theme) => (t !== "auto" ? t : device.current ? "dark" : "light");
+    const same = seen(v) === seen(chosen);
+    const change = () => {
+      chosen = v;
+      document.documentElement.dataset.theme = v;
+      flushSync();
+    };
     localStorage.setItem("falcon.theme", v);
-    apply(v);
+    if (same || !document.startViewTransition || prefersReducedMotion.current) change();
+    else document.startViewTransition(change);
   },
 };
 

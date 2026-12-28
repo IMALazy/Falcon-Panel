@@ -1,4 +1,5 @@
 import { has, t, type Key } from "./i18n.svelte";
+import { track } from "./loading";
 
 export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring" | "asleep";
 
@@ -79,6 +80,13 @@ export interface Machine {
   info: (NodeInfo & { bedrock: boolean }) | null;
 }
 
+export interface Update {
+  latest: string;
+  newer: boolean;
+  page: string;
+  command: string;
+}
+
 export interface NodeInfo {
   mem_total: number;
   mem_used: number;
@@ -114,7 +122,9 @@ export class ApiError extends Error {
 let onSignedOut = () => {};
 export const whenSignedOut = (f: () => void) => (onSignedOut = f);
 
-export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+export const api = <T = void>(method: string, path: string, body?: unknown): Promise<T> => track(call<T>(method, path, body));
+
+async function call<T>(method: string, path: string, body: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch("/api" + path, { method, body: body === undefined ? undefined : JSON.stringify(body) });

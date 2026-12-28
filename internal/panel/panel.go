@@ -36,7 +36,9 @@ type Config struct {
 	// Release is where installers are published, such as
 	// https://github.com/someone/falcon/releases/latest/download, or "".
 	Release string
-	NodePin string // fingerprint of the certificate nodes see
+	// Language is the one people see until they pick their own, or "".
+	Language string
+	NodePin  string // fingerprint of the certificate nodes see
 }
 
 type Panel struct {
@@ -146,6 +148,8 @@ func (p *Panel) routes() []route {
 		{"PATCH /api/users/{user}", owner, "", "user_update", p.updateUser},
 		{"DELETE /api/users/{user}", owner, "", "user_delete", p.deleteUser},
 		{"GET /api/activity", admin, "", "", p.activity},
+
+		{"GET /api/update", admin, "", "", p.findUpdate},
 
 		{"GET /api/curseforge", member, "", "", p.curseForgeStatus},
 		{"PUT /api/curseforge", admin, "", "curseforge_key", p.setCurseForgeKey},

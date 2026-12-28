@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { api, explain } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
+  import { quietly } from "../lib/loading";
   import type { Line } from "../lib/live.svelte";
   import { kind } from "../lib/logs";
   import { menu, toggleMenu } from "../lib/menu.svelte";
@@ -28,14 +29,15 @@
     void moved;
     let stale = false;
     // Several often come or go at once.
-    const timer = setTimeout(async () => {
+    const load = async () => {
       try {
         const got = await api<string[]>("GET", `/servers/${id}/players`);
         if (!stale) [names, error] = [got, ""];
       } catch (e) {
         if (!stale) error = explain(e);
       }
-    }, 400);
+    };
+    const timer = setTimeout(() => quietly(load), 400);
     return () => ((stale = true), clearTimeout(timer));
   });
 </script>

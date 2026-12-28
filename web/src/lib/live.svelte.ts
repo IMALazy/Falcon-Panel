@@ -1,4 +1,5 @@
 import { api, type Server, type Status } from "./api";
+import { quietly } from "./loading";
 
 export interface Line {
   n: number;
@@ -71,7 +72,7 @@ export class Live {
     if (this.closed) return;
     if (++this.tries > 1) {
       this.connected = false;
-      this.ask();
+      quietly(() => this.ask());
     }
     this.timer = window.setTimeout(() => this.open(), Math.min(10000, 500 * 2 ** this.tries));
   }

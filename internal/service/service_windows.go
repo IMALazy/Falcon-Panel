@@ -57,16 +57,31 @@ func run(name string, args ...string) error {
 	return nil
 }
 
-func Installed() bool {
-	// Asking the service manager with full access needs rights; reading its
-	// registry entry does not.
+// entry is what the registry says about the service. Asking the service
+// manager with full access needs rights; reading this does not.
+func entry() (command string, ok bool) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Services\`+serviceName, registry.QUERY_VALUE)
 	if err != nil {
-		return false
+		return "", false
 	}
-	k.Close()
-	return true
+	defer k.Close()
+	command, _, _ = k.GetStringValue("ImagePath")
+	return command, true
 }
+
+func Installed() bool {
+	_, ok := entry()
+	return ok
+}
+
+// Told is what the installed service was given for a flag, or "".
+func Told(flag string) string {
+	command, _ := entry()
+	return after(command, flag)
+}
+
+// AsRoot is for Linux: Windows asks by itself.
+func AsRoot(command string) string { return command }
 
 // stop ends the service and waits: it is saving worlds.
 func stop(s *mgr.Service) error {

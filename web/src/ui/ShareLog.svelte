@@ -141,8 +141,8 @@
     height: min(18rem, 38dvh);
     margin: 0;
     padding: 0.8rem 1rem;
-    background: #000;
-    color: #e4e4e4;
+    background: var(--log);
+    color: #d2d2ce;
     color-scheme: dark;
     border: 1px solid var(--line);
     border-radius: 6px;

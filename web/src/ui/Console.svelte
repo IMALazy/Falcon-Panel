@@ -277,23 +277,23 @@
 {#if sharing}<ShareLog {id} file={!!full} seen={lines.map(show).join("\n")} onclose={() => (sharing = false)} />{/if}
 
 <style>
-  /* Black in both themes, and so is every control inside it. */
+  /* Dark in both themes, and so is every control inside it. */
   .console {
-    --bg: #000;
-    --raised: #262626;
-    --line: #3a3a3a;
-    --field: #777;
-    --ink: #fff;
-    --soft: #a3a3a3;
-    --on-ink: #000;
+    --bg: var(--log);
+    --raised: #2a2a29;
+    --line: #3a3a38;
+    --field: #868683;
+    --ink: #efefec;
+    --soft: #a5a5a1;
+    --on-ink: var(--log);
     color-scheme: dark;
     position: relative;
     display: flex;
     flex-direction: column;
     /* Leaves room for the header, so the command box stays on screen. */
     height: max(22rem, calc(100dvh - 19rem));
-    background: #000;
-    color: #e4e4e4;
+    background: var(--bg);
+    color: #d2d2ce;
     border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
@@ -332,7 +332,7 @@
     position: absolute;
     top: -2px;
     right: 0.75rem;
-    background: #262626;
+    background: var(--raised);
     border-radius: 6px;
   }
   .grab :global(.icon) {
@@ -359,7 +359,7 @@
     }
   }
   .out:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--ink);
     outline-offset: -3px;
   }
   .warn {
@@ -372,14 +372,14 @@
   /* When and from where, a step behind what was said. */
   .head,
   .trace {
-    color: #a3a3a3;
+    color: var(--soft);
   }
   .times {
     display: inline-block;
     margin-left: 0.6rem;
     padding: 0 0.75rem;
     background: #333;
-    color: #fff;
+    color: var(--ink);
     font-weight: 700;
     clip-path: polygon(0.4rem 0, 100% 0, calc(100% - 0.4rem) 100%, 0 100%);
   }
@@ -387,7 +387,7 @@
     padding: 0.15rem 0;
     border: 0;
     background: none;
-    color: #fff;
+    color: var(--ink);
     font: inherit;
     font-weight: 700;
     text-decoration: underline;
@@ -400,7 +400,7 @@
     }
   }
   .cmd {
-    color: #fff;
+    color: var(--ink);
     font-weight: 700;
   }
   .cmd::before {
@@ -409,14 +409,14 @@
   .sys {
     margin: 0.35rem 0;
     padding-left: 0.7rem;
-    border-left: 4px solid #fff;
-    color: #fff;
+    border-left: 4px solid var(--ink);
+    color: var(--ink);
     font-family: "Figtree Variable", system-ui, sans-serif;
     font-size: 0.9rem;
     font-weight: 650;
   }
   .none {
-    color: #a3a3a3;
+    color: var(--soft);
   }
   mark {
     background: none;
@@ -429,8 +429,8 @@
     background: #333;
   }
   .now mark {
-    background: #fff;
-    color: #000;
+    background: var(--ink);
+    color: var(--on-ink);
     text-decoration: none;
   }
   .bar {
@@ -439,7 +439,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem;
-    border-bottom: 1px solid #3a3a3a;
+    border-bottom: 1px solid var(--line);
     font-size: 0.875rem;
   }
   .what {
@@ -448,10 +448,10 @@
   .tool {
     min-height: 44px;
     padding: 0 0.8rem;
-    border: 1px solid #777;
+    border: 1px solid var(--field);
     border-radius: 6px;
-    background: #000;
-    color: #fff;
+    background: var(--bg);
+    color: var(--ink);
     font: inherit;
     font-size: 0.875rem;
     font-weight: 650;
@@ -461,8 +461,8 @@
     background: var(--raised);
   }
   .tool:active:not(:disabled) {
-    background: #fff;
-    color: #000;
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .tool:disabled {
     opacity: 0.5;
@@ -485,12 +485,12 @@
     justify-content: flex-end;
     gap: 0.5rem;
     padding: 0.4rem 0.5rem 0.4rem 1rem;
-    border-bottom: 1px solid #3a3a3a;
+    border-bottom: 1px solid var(--line);
     font-size: 0.875rem;
   }
   .strip a {
     margin-right: auto;
-    color: #fff;
+    color: var(--ink);
   }
   @media (pointer: fine) and (min-width: 821px) {
     .strip .tool {
@@ -503,8 +503,8 @@
     position: relative;
     display: flex;
     gap: 0;
-    border-top: 1px solid #3a3a3a;
-    background: linear-gradient(#fff, #fff) 0 100% / 0% 3px no-repeat;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(var(--ink), var(--ink)) 0 100% / 0% 3px no-repeat;
     transition:
       background-size var(--smooth) var(--ease),
       background-color var(--quick);
@@ -520,14 +520,14 @@
     top: 50%;
     left: 1rem;
     translate: 0 -50%;
-    color: #a3a3a3;
+    color: var(--soft);
     font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     font-weight: 700;
     transition: color var(--quick);
     pointer-events: none;
   }
   form:has(input:focus-visible)::before {
-    color: #fff;
+    color: var(--ink);
   }
   form input:not([type="checkbox"], [type="radio"], [type="range"]) {
     flex: 1;
@@ -537,7 +537,7 @@
     border: 0;
     border-radius: 0;
     background: none;
-    color: #fff;
+    color: var(--ink);
     font-family: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
     font-size: 0.9rem;
     text-overflow: ellipsis;
@@ -547,14 +547,14 @@
     outline-offset: -3px;
   }
   form input::placeholder {
-    color: #a3a3a3;
+    color: var(--soft);
     opacity: 1;
   }
   form button {
     border: 0;
     padding: 0 1.4rem 0 2rem;
-    background: #fff;
-    color: #000;
+    background: var(--ink);
+    color: var(--on-ink);
     font: inherit;
     font-weight: 700;
     clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
@@ -564,7 +564,7 @@
   form button:focus-visible {
     outline: 3px solid transparent;
     outline-offset: -6px;
-    background: linear-gradient(#000, #000) 2rem calc(100% - 9px) / calc(100% - 3.4rem) 3px no-repeat #fff;
+    background: linear-gradient(var(--on-ink), var(--on-ink)) 2rem calc(100% - 9px) / calc(100% - 3.4rem) 3px no-repeat var(--ink);
   }
   form button:disabled {
     background: #4a4a4a;
@@ -579,8 +579,8 @@
     padding: 0.45rem 0.9rem;
     border: 0;
     border-radius: 6px;
-    background: #fff;
-    color: #000;
+    background: var(--ink);
+    color: var(--on-ink);
     font: inherit;
     font-size: 0.875rem;
     font-weight: 650;

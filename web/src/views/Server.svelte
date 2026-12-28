@@ -4,6 +4,7 @@
   import { notify, opened } from "../lib/app.svelte";
   import { recent } from "../lib/events";
   import { ago, bytes, duration, gb, has, lang, t, type Key } from "../lib/i18n.svelte";
+  import { quietly } from "../lib/loading";
   import { Live } from "../lib/live.svelte";
   import Address from "../ui/Address.svelte";
   import Count from "../ui/Count.svelte";
@@ -56,7 +57,7 @@
   const moving = $derived(server?.move && !server.move.error ? server.move : null);
   $effect(() => {
     if (!moving) return;
-    const timer = setInterval(async () => {
+    const look = async () => {
       const s = await api<Server>("GET", `/servers/${id}`).catch(() => null);
       if (!s) return;
       if (server && s.node !== server.node) {
@@ -65,7 +66,8 @@
         notify(t("move.done", { name: s.node_name }));
       }
       server = s;
-    }, 2000);
+    };
+    const timer = setInterval(() => quietly(look), 2000);
     return () => clearInterval(timer);
   });
 
