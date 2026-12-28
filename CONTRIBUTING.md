@@ -22,7 +22,8 @@ Started Falcon Panel, decides where it goes, and publishes the releases.
 <a href="https://github.com/IMALazy/Falcon-Panel/pull/2">#2</a> Command suggestions, the file viewer, and the editor for Minecraft's data files<br>
 <a href="https://github.com/IMALazy/Falcon-Panel/pull/3">#3</a> The upload queue and sorting for the file list<br>
 <a href="https://github.com/IMALazy/Falcon-Panel/pull/4">#4</a> A console that is easier to read<br>
-<a href="https://github.com/IMALazy/Falcon-Panel/pull/5">#5</a> Mod pages, a choice of versions, player actions, and crash alerts
+<a href="https://github.com/IMALazy/Falcon-Panel/pull/5">#5</a> Mod pages, a choice of versions, player actions, and crash alerts<br>
+<a href="https://github.com/IMALazy/Falcon-Panel/pull/6">#6</a> Two-step login, backups to outside storage, moving servers, sleep, limits, Velocity, and the API
 </td>
 </tr>
 </table>
