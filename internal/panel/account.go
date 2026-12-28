@@ -34,13 +34,24 @@ func (p *Panel) keyUser(ctx context.Context, key string) (store.User, store.APIK
 	return u, k, err
 }
 
-// withKey lets a program in that sends "Authorization: Bearer falcon_…". It
-// may do what its user may, except for accounts: a leaked key must not be
-// enough to make a way in that stays.
-func (p *Panel) withKey(rt route, r *http.Request, q *request, header string) error {
+// bearer finds the key in "Authorization: Bearer falcon_…". A web server in
+// front of the panel may use that header for a password or token of its own,
+// which browsers send along; whoever is signed in must not be stopped by it.
+func bearer(r *http.Request) (key string, ok bool) {
+	kind, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(kind, "Bearer") {
+		return "", false
+	}
+	_, err := r.Cookie(cookieName)
+	return key, strings.HasPrefix(key, keyPrefix) || err != nil
+}
+
+// withKey lets a program in that sends a key. It may do what its user may,
+// except for accounts: a leaked key must not be enough to make a way in that
+// stays.
+func (p *Panel) withKey(rt route, r *http.Request, q *request, key string) error {
 	wrong := httpx.Err(http.StatusUnauthorized, "wrong_key")
-	kind, key, _ := strings.Cut(header, " ")
-	if !strings.EqualFold(kind, "Bearer") || !strings.HasPrefix(key, keyPrefix) {
+	if !strings.HasPrefix(key, keyPrefix) {
 		return wrong
 	}
 	u, k, err := p.keyUser(r.Context(), key)

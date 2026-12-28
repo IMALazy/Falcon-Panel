@@ -283,8 +283,8 @@ func (p *Panel) check(rt route, w http.ResponseWriter, r *http.Request, q *reque
 	if rt.access == public {
 		return nil
 	}
-	if h := r.Header.Get("Authorization"); h != "" {
-		if err := p.withKey(rt, r, q, h); err != nil {
+	if key, ok := bearer(r); ok {
+		if err := p.withKey(rt, r, q, key); err != nil {
 			return err
 		}
 	} else if q.user, q.token, err = p.session(w, r); err != nil {

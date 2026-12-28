@@ -233,3 +233,33 @@ func TestPasskeyLogin(t *testing.T) {
 		t.Fatalf("an answer worked twice: %d", got)
 	}
 }
+
+// A web server in front of the panel may ask for a password of its own. The
+// browser then sends that one along with everything, and it is not ours.
+func TestPasswordOfAnotherServerIsNoKey(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.admin()
+	get := func(c *http.Client, header string) int {
+		req, _ := http.NewRequest("GET", e.srv.URL+"/api/servers", nil)
+		req.Header.Set("Authorization", header)
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	for _, h := range []string{"Basic YnVkaTpyYWhhc2lh", "Bearer eyJhbGciOi.from.elsewhere"} {
+		if got := get(e.c, h); got != 200 {
+			t.Errorf("signed in, with %q: %d", h, got)
+		}
+		if got := get(e.browser(), h); got != 401 {
+			t.Errorf("not signed in, with %q: %d", h, got)
+		}
+	}
+	// A key counts for itself, also in a browser that is signed in.
+	if got := get(e.c, "Bearer falcon_salah"); got != 401 {
+		t.Errorf("a wrong key fell back to the session: %d", got)
+	}
+}
