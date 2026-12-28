@@ -1,5 +1,11 @@
 /* Black and white, like the falcon. The page is cut along the angle of its
-   wing, and the bird changes colour where it crosses that line. */
+   wing, and the bird changes colour where it crosses that line. The same cut
+   divides the small things: the buttons, the tabs and the language switch.
+
+   Scrolling is one flight: the falcon leaves the headline, its shadow crosses
+   the grey, and it lands at the end. main.js sets --p from 0 to 1 on each part
+   while it passes, "seen" on a row that has come up, and "fly" on the page when it does. Without that class
+   nothing moves and everything is in place. */
 @font-face {
   font-family: "Figtree";
   src: url("figtree.woff2") format("woff2");
@@ -13,7 +19,10 @@
   --raised: #f2f2f1;
   --line: #d9d9d7;
   --soft: #565653;
-  --run: #17a45b;
+  --cut: 0.85rem; /* how far a small cut leans */
+  --title: clamp(2.6rem, 6.3vw, 6rem);
+  --above: clamp(1.5rem, 3.5vw, 3.5rem);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --slope: 17vw; /* how far the black falls from left to right */
 }
 *,
@@ -22,7 +31,18 @@
   box-sizing: border-box;
 }
 html {
+  overflow-x: clip;
   scroll-behavior: smooth;
+}
+::selection {
+  background: var(--ink);
+  color: var(--paper);
+}
+.night ::selection,
+footer ::selection,
+.command ::selection {
+  background: var(--paper);
+  color: var(--ink);
 }
 body {
   position: relative;
@@ -43,8 +63,8 @@ figure {
   margin: 0;
 }
 h1 {
-  max-width: 11ch;
-  font-size: clamp(2.6rem, 6.1vw, 5.6rem);
+  max-width: 25ch;
+  font-size: var(--title);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.035em;
@@ -52,7 +72,7 @@ h1 {
 }
 h2 {
   max-width: 20ch;
-  font-size: clamp(1.9rem, 3.6vw, 3rem);
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
   font-weight: 800;
   line-height: 1.08;
   letter-spacing: -0.025em;
@@ -100,9 +120,8 @@ pre {
 .top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  min-height: 5rem;
+  gap: clamp(1rem, 2.4vw, 2rem);
+  min-height: 5.5rem;
 }
 .brand {
   display: flex;
@@ -117,49 +136,117 @@ pre {
 }
 nav {
   display: flex;
+  margin-left: auto;
   gap: clamp(0.9rem, 2.4vw, 2rem);
 }
 nav a {
+  position: relative;
   padding-block: 0.6rem;
   text-decoration: none;
 }
-nav a:hover {
-  text-decoration: underline;
+nav a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0.3rem;
+  height: 4px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  scale: 0 1;
+  transform-origin: 0 0;
+  transition: scale 0.25s var(--ease);
+}
+nav a:hover::after,
+nav a:focus-visible::after {
+  scale: 1;
+}
+
+/* Two pieces of one bar, parted by the cut. */
+.lang {
+  display: flex;
+  margin-right: calc(var(--cut) / -2);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.lang a {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 2.5rem;
+  background: var(--raised);
+  text-decoration: none;
+}
+.lang a:first-child {
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+.lang a:last-child {
+  margin-left: calc(3px - var(--cut));
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+}
+.lang a:hover {
+  background: var(--line);
+}
+.lang a[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.lang a:focus-visible {
+  outline: 0;
+  text-decoration: underline 3px;
 }
 
 .hero {
-  padding-top: clamp(1.5rem, 4vw, 4rem);
+  padding-top: var(--above);
 }
 .lead {
-  max-width: 34ch;
-  margin-top: 1.6rem;
+  max-width: 32ch;
+  margin-top: clamp(1.6rem, 3.4vw, 3.2rem);
   font-size: clamp(1.125rem, 1.5vw, 1.3rem);
   line-height: 1.5;
 }
 .actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
   margin: 2rem 0 0.9rem;
 }
 .button {
   display: inline-flex;
   align-items: center;
-  min-height: 3.25rem;
-  padding: 0 1.5rem;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  background: var(--ink);
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: 0 1.75rem;
+  /* Two colours, parted by the cut; pointing at the button slides them over. */
+  --from: var(--ink);
+  --to: #3a3a38;
+  background: linear-gradient(104deg, var(--to) 50%, var(--from) 50%) 100% 0 / 230% 100%;
   color: var(--paper);
   font-weight: 700;
   text-decoration: none;
+  transition:
+    background-position 0.35s var(--ease),
+    color 0.2s;
 }
 .button.plain {
-  background: none;
+  --from: var(--raised);
+  --to: var(--ink);
   color: var(--ink);
 }
+.button:first-child {
+  padding-right: 2.25rem;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+.button:last-child {
+  margin-left: calc(4px - var(--cut));
+  padding-left: 2.25rem;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%);
+}
 .button:hover {
-  text-decoration: underline;
+  background-position: 0 0;
+}
+.button.plain:hover {
+  color: var(--paper);
+}
+.button:focus-visible {
+  outline: 0;
+  text-decoration: underline 3px;
 }
 
 .stage {
@@ -169,13 +256,21 @@ nav a:hover {
 .falcon {
   position: absolute;
   right: max(2vw, 50vw - 50rem);
-  bottom: -6.5rem; /* low enough for the tail to cross the line */
+  top: calc(var(--above) + var(--title) * 1.96 + 0.75rem); /* under the two lines of the headline */
   z-index: 1;
-  width: min(62vw - 8rem, 57rem);
+  width: min(52vw, 50rem);
   fill: #fff;
   mix-blend-mode: difference;
   pointer-events: none;
   animation: glide 0.9s cubic-bezier(0.16, 0.8, 0.3, 1) both;
+}
+.fly .falcon {
+  transform: translate(calc(var(--p, 0) * 62vw), calc(var(--p, 0) * 9vw));
+  will-change: transform;
+}
+/* The words stay behind, and the black slides over them. */
+.fly .hero {
+  transform: translateY(calc(var(--p, 0) * 11rem));
 }
 @keyframes glide {
   from {
@@ -186,18 +281,52 @@ nav a:hover {
 
 .night {
   /* The line stays clear of the buttons, which end before 42% of the width. */
-  margin-top: calc(1.75rem - var(--slope) * 0.58);
+  margin-top: calc(4.5rem - var(--slope) * 0.58);
   padding: calc(var(--slope) + 3.5rem) 0 6rem;
   background: var(--ink);
   color: var(--paper);
   clip-path: polygon(0 var(--slope), 100% 0, 100% 100%, 0 100%);
 }
-.tabs {
-  display: flex;
-  gap: 0.25rem 1.75rem;
+.views {
   margin-top: 2.5rem;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+.shot + .shot {
+  margin-top: 4rem;
+}
+.shot figcaption {
+  max-width: 62ch;
+  margin-bottom: 1.5rem;
+  font-size: 1.0625rem;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* With the script: the tabs beside one picture, which runs to the edge of the
+   window. */
+.ready .shot {
+  display: contents;
+}
+.ready .shot[hidden],
+.ready strong {
+  display: none;
+}
+.ready .shot img {
+  animation: open 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes open {
+  from {
+    clip-path: polygon(0 0, 22% 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 122% 0, 100% 100%, 0 100%);
+  }
+}
+.tabs {
+  position: relative;
+  display: flex;
 }
 .tabs[hidden] {
   display: none;
@@ -205,47 +334,97 @@ nav a:hover {
 .tabs button {
   flex: none;
   min-height: 3rem;
-  padding: 0;
+  padding: 0 calc(var(--cut) + 1rem) 0 1rem;
   border: 0;
-  border-bottom: 3px solid transparent;
   background: none;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
   color: #b4b4b1;
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
+  text-align: left;
   cursor: pointer;
 }
-.tabs button:hover,
-.tabs button[aria-selected="true"] {
+.tabs button:hover {
   color: var(--paper);
 }
 .tabs button[aria-selected="true"] {
-  border-color: var(--run);
+  background: var(--paper);
+  color: var(--ink);
 }
 .tabs button:focus-visible {
-  outline-offset: -3px;
+  outline: 0;
+  text-decoration: underline 3px;
 }
-.shot {
-  margin-top: 2.5rem;
+@media (min-width: 62.01rem) {
+  .ready {
+    display: grid;
+    grid-template: auto 1fr / 16rem minmax(0, 1fr);
+    gap: 1.75rem 3rem;
+    margin-right: calc((100% - 100vw) / 2 + var(--gutter, 0px));
+  }
+  .ready .tabs {
+    flex-direction: column;
+    font-size: 1.25rem;
+  }
+  .ready img {
+    grid-area: 1 / 2 / span 2;
+    align-self: start;
+  }
 }
-.tabs:not([hidden]) ~ .shot {
-  margin-top: 1.5rem;
+
+/* The picture stands still while the page scrolls, and each next one is drawn
+   over it along the cut. --q goes from 0 to 1 on every picture. */
+.fly .night {
+  padding: var(--slope) 0 0;
 }
-.shot figcaption {
-  max-width: 62ch;
-  margin-bottom: 1.75rem;
-  font-size: 1.125rem;
+.fly .scene {
+  height: 440svh;
 }
-.tabs:not([hidden]) ~ .shot figcaption {
-  min-height: 3.2em;
+.fly .pin {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100svh;
 }
-.tabs:not([hidden]) ~ .shot strong {
-  display: none;
+.fly .shot img {
+  grid-area: 3 / 1;
+  align-self: start;
+  max-height: calc(100svh - 25rem);
+  object-fit: cover;
+  object-position: 0 0;
+  animation: none;
+  clip-path: polygon(0 0, calc(var(--q, 0) * 125%) 0, calc(var(--q, 0) * 125% - 25%) 100%, 0 100%);
 }
-.shot img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 6px;
+.fly .shot figcaption {
+  grid-area: 2 / 1;
+  transition: opacity 0.25s;
+}
+.fly .shot:not(.on) figcaption {
+  opacity: 0;
+  visibility: hidden;
+}
+.fly .ready {
+  display: grid;
+}
+.fly .ready .tabs {
+  min-width: 0;
+}
+@media (max-height: 48rem) {
+  .fly .pin h2 {
+    max-width: none;
+    font-size: 2rem;
+  }
+  .fly .views {
+    margin-top: 1.5rem;
+  }
+}
+@media (min-width: 62.01rem) {
+  .fly .shot img {
+    grid-area: 1 / 2 / span 2;
+    max-height: calc(100svh - 14rem);
+  }
 }
 
 main > .wrap:not(.hero) {
@@ -269,21 +448,62 @@ main > .wrap:not(.hero) {
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
-h3:has(+ .more) {
-  margin-top: 4rem;
+/* The names come in along the slope and end up in line. */
+.fly .kinds dt {
+  transform: translateX(calc((1 - var(--p, 0)) * var(--n) * 5vw));
 }
-.more {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
-  gap: 1.75rem 3rem;
-  margin-top: 1.5rem;
+.kinds div:nth-child(1) {
+  --n: 1;
 }
-.more dt {
-  font-weight: 700;
+.kinds div:nth-child(2) {
+  --n: 2;
 }
-.more dd,
-.kinds dd {
+.kinds div:nth-child(3) {
+  --n: 3;
+}
+.kinds div:nth-child(4) {
+  --n: 4;
+}
+.kinds div:nth-child(5) {
+  --n: 5;
+}
+.kinds dd,
+.row dd {
   color: var(--soft);
+}
+
+/* A name on the left, what belongs to it on the right. */
+.rows {
+  margin-top: 2.5rem;
+  border-top: 2px solid var(--ink);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 1rem 3rem;
+  padding: 2rem 0;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: 1rem;
+}
+.fly .row {
+  clip-path: polygon(0 0, 0 0, -30% 100%, 0 100%);
+  transition: clip-path 0.8s var(--ease);
+}
+.fly .row.seen {
+  clip-path: polygon(0 0, 130% 0, 100% 100%, 0 100%);
+}
+.row h3 {
+  font-size: 1.375rem;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.row dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1.5rem 3rem;
+}
+.row dt {
+  font-weight: 700;
 }
 
 .two {
@@ -300,6 +520,24 @@ ul {
   margin: 0;
   padding-left: 1.3rem;
 }
+ul {
+  padding-left: 0;
+  list-style: none;
+}
+ul li {
+  position: relative;
+  padding-left: 1.6rem;
+}
+ul li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 0.95rem;
+  height: 0.5rem;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 60% 100%, 0 100%);
+}
 li + li {
   margin-top: 0.6rem;
 }
@@ -308,9 +546,7 @@ ol li::marker {
 }
 .command {
   display: flex;
-  margin: 1.25rem 0 0.75rem;
-  border-radius: 6px;
-  overflow: hidden;
+  margin: 1rem 0 0.75rem;
   background: var(--ink);
   color: var(--paper);
 }
@@ -319,7 +555,27 @@ ol li::marker {
   min-width: 0;
   margin: 0;
   padding: 1.05rem 1.1rem;
+  font-size: 0.82em;
+  line-height: 1.8;
   overflow-x: auto;
+  mask: linear-gradient(to left, transparent, #000 2.5rem);
+}
+.command pre::-webkit-scrollbar {
+  height: 0.75rem;
+}
+.command pre::-webkit-scrollbar-thumb {
+  border: solid transparent;
+  border-width: 0 0 0.5rem 1.1rem;
+  background: #8d8d8a padding-box;
+}
+.command pre::-webkit-scrollbar-thumb:hover {
+  background-color: var(--paper);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .command pre {
+    scrollbar-color: #8d8d8a transparent;
+    scrollbar-width: thin;
+  }
 }
 .command pre:focus-visible {
   outline-offset: -4px;
@@ -342,23 +598,100 @@ ol li::marker {
   text-decoration: underline 3px;
 }
 
+/* Grey, cut the same way on both sides. */
+.band {
+  --lean: 0.5;
+  position: relative;
+  margin-top: clamp(4.5rem, 9vw, 8rem);
+  padding: calc(var(--slope) / 2 + 3.5rem) 0;
+  background: var(--raised);
+  clip-path: polygon(
+    0 calc(var(--slope) * var(--lean)),
+    100% 0,
+    100% calc(100% - var(--slope) * (1 - var(--lean))),
+    0 100%
+  );
+}
+.fly .band {
+  --lean: calc(0.8 - 0.6 * var(--p, 0));
+}
+.band .wrap {
+  position: relative;
+}
+.shadow {
+  display: none;
+}
+.fly .shadow {
+  position: absolute;
+  top: 8%;
+  left: 0;
+  display: block;
+  width: 46vw;
+  fill: #dcdcd9;
+  transform: translate(calc(var(--p, 0) * 190vw - 68vw), calc(var(--p, 0) * 8vw));
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 2rem 3rem;
+}
 .faq {
-  max-width: 50rem;
-  margin-top: 2rem;
   border-top: 2px solid var(--ink);
 }
 details {
   border-bottom: 1px solid var(--line);
 }
 summary {
-  padding: 1.1rem 0;
-  font-size: 1.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.2rem 0;
+  font-size: 1.1875rem;
   font-weight: 700;
+  line-height: 1.35;
+  list-style: none;
   cursor: pointer;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+}
+summary::after {
+  transition: rotate 0.35s var(--ease);
+}
+[open] > summary::after {
+  background-size:
+    100% 2px,
+    0 0;
+  rotate: 180deg;
+}
+/* Answers unfold where the browser can do it, and just appear elsewhere. */
+:root {
+  interpolate-size: allow-keywords;
+}
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 0.35s var(--ease),
+    content-visibility 0.35s allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
 }
 details p {
   max-width: 65ch;
-  padding: 0 0 1.4rem 1.15rem;
+  padding: 0 2.5rem 1.5rem 0;
 }
 
 footer {
@@ -368,18 +701,43 @@ footer {
   color: var(--paper);
   clip-path: polygon(0 calc(var(--slope) / 2), 100% 0, 100% 100%, 0 100%);
 }
-footer .mark {
-  width: 4.5rem;
-  fill: var(--paper);
+footer .button {
+  --from: var(--paper);
+  --to: #c9c9c6;
+  color: var(--ink);
 }
-footer p {
+footer .button.plain {
+  --from: #2b2b2b;
+  --to: var(--paper);
+  color: var(--paper);
+}
+footer .button.plain:hover {
+  color: var(--ink);
+}
+.links {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 1.75rem;
-  margin-top: 1.25rem;
+  margin-top: 4rem;
+}
+.landed {
+  position: absolute;
+  right: 0;
+  top: -2.5rem;
+  z-index: 1;
+  width: min(36vw, 29rem);
+  fill: #fff;
+  mix-blend-mode: difference; /* it passes over the words on its way */
+  pointer-events: none;
+}
+footer .wrap {
+  position: relative;
+}
+.fly .landed {
+  transform: translate(calc((1 - var(--p, 0)) * -75vw), calc((1 - var(--p, 0)) * -20vw));
 }
 footer .fine {
-  display: block;
+  margin-top: 1rem;
   color: #b4b4b1;
 }
 
@@ -387,7 +745,7 @@ footer .fine {
   .falcon {
     position: relative;
     right: auto;
-    bottom: auto;
+    top: auto;
     display: block;
     width: 90vw;
     margin: 2rem 0 0 6vw;
@@ -397,8 +755,33 @@ footer .fine {
     padding-top: calc(var(--slope) + 14vw);
   }
 }
+@media (max-width: 62rem) {
+  .fly .hero {
+    transform: none;
+  }
+  .fly .falcon {
+    transform: translate(calc(var(--p, 0) * 130vw), calc(var(--p, 0) * 9vw));
+  }
+  .landed {
+    display: block;
+    position: static;
+    width: 62vw;
+    margin-bottom: 2rem;
+  }
+  .tabs {
+    margin: 0 -1.25rem 1.25rem;
+    padding: 0 1.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ready figcaption {
+    min-height: 4.8em;
+  }
+}
 @media (max-width: 45rem) {
   .two,
+  .row,
+  .ask,
   .kinds div {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -421,15 +804,157 @@ footer .fine {
     display: none;
   }
   .button {
-    flex: 1 1 100%;
-    justify-content: center;
+    flex: auto;
+    padding-inline: 0.75rem;
+    font-size: 0.9375rem;
+  }
+  .button:first-child {
+    padding-right: 1.4rem;
+  }
+  .button:last-child {
+    padding-left: 1.4rem;
+  }
+}
+@media (max-width: 23rem) {
+  nav {
+    display: none; /* the footer links to GitHub as well */
+  }
+  .lang {
+    margin-left: auto;
+  }
+}
+/* The scrollbar: a line with the falcon on it, and a mark for every part of the
+   page. Only with a mouse; elsewhere the system has a better one. */
+html {
+  scrollbar-color: var(--ink) var(--raised);
+}
+html.bar {
+  scrollbar-width: none;
+}
+html.bar {
+  --gutter: 2.75rem; /* the picture ends where the scrollbar begins */
+}
+.bar .wrap {
+  width: min(100% - 6.5rem, 76rem);
+}
+.scrollbar {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 2;
+  width: 2.75rem;
+  color: #fff;
+  mix-blend-mode: difference;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.scrollbar::before {
+  content: "";
+  position: absolute;
+  inset: 1.75rem auto 1.75rem calc(50% - 1px);
+  width: 2px;
+  background: #6a6a6a;
+}
+.rail {
+  position: absolute;
+  inset: 1.75rem 0;
+}
+.rail b {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+}
+.rail b::before {
+  content: "";
+  width: 1rem;
+  height: 5px;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  transition: scale 0.2s var(--ease);
+}
+.rail b:hover::before {
+  scale: 1.6 1.4;
+}
+.rail b span {
+  position: absolute;
+  right: 100%;
+  padding: 0.35rem 1.4rem 0.35rem 0.9rem;
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 100%, 0 100%);
+  color: #000;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0.5rem 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    translate 0.25s var(--ease);
+}
+.rail b:hover span,
+.held .rail b.here span {
+  opacity: 1;
+  translate: 0 0;
+}
+.thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 2.75rem;
+  margin-top: -1.375rem;
+  cursor: grab;
+}
+.held .thumb,
+.held {
+  cursor: grabbing;
+}
+.thumb svg {
+  width: 2.1rem;
+  fill: #fff;
+  rotate: 78deg;
+  transition:
+    rotate 0.35s var(--ease),
+    scale 0.2s var(--ease);
+}
+.thumb:hover svg,
+.held .thumb svg {
+  scale: 1.25;
+}
+.up .thumb svg {
+  rotate: -78deg;
+}
+@media (forced-colors: active) {
+  .scrollbar {
+    mix-blend-mode: normal;
+  }
+}
+@media print {
+  .scrollbar {
+    display: none;
+  }
+  .fly .row {
+    clip-path: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::details-content {
+    transition-duration: 0s !important;
+  }
   html {
     scroll-behavior: auto;
   }
-  .falcon {
+  .falcon,
+  .ready .shot img {
     animation: none;
   }
 }
