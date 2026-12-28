@@ -468,6 +468,10 @@ func (i *instance) restore(id string, away *Storage) error {
 // end. Until then the current world is untouched.
 func (i *instance) runRestore(ctx context.Context, b Backup, file string) error {
 	i.reapOrphan()
+	// Something may still be waiting from an earlier try.
+	if err := i.takeBack(); err != nil {
+		return err
+	}
 	fresh, old := i.aside("restore"), i.aside("old")
 	if err := errors.Join(os.RemoveAll(fresh), os.RemoveAll(old)); err != nil {
 		return err
@@ -478,7 +482,11 @@ func (i *instance) runRestore(ctx context.Context, b Backup, file string) error 
 	if err := os.Mkdir(fresh, 0o755); err != nil {
 		return err
 	}
-	defer os.RemoveAll(fresh)
+	defer func() {
+		if !i.carries() {
+			os.RemoveAll(fresh)
+		}
+	}()
 	err := func() error {
 		f, err := os.Open(file)
 		if err != nil {
@@ -495,17 +503,28 @@ func (i *instance) runRestore(ctx context.Context, b Backup, file string) error 
 	if err != nil {
 		return err
 	}
+	if len(b.LeftOut) > 0 {
+		// The backup knows nothing of these, so what is there now stays. They
+		// move before the swap: if one cannot, there is no restore.
+		if err := i.setCarried(b.LeftOut); err != nil {
+			return err
+		}
+		if err := carryOver(i.dir, fresh, skipper(b.LeftOut)); err != nil {
+			return errors.Join(err, i.takeBack())
+		}
+	}
 	if err := fetch.Rename(i.dir, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return errors.Join(err, i.takeBack())
 	}
 	if err := fetch.Rename(fresh, i.dir); err != nil {
-		return errors.Join(err, fetch.Rename(old, i.dir))
-	}
-	if len(b.LeftOut) > 0 {
-		// The backup knows nothing of these, so what is there now stays.
-		if err := carryOver(old, i.dir, skipper(b.LeftOut)); err != nil {
-			slog.Warn("cannot keep what the backup left out", "server", i.rec.ID, "err", err)
+		if back := fetch.Rename(old, i.dir); back != nil {
+			return errors.Join(err, back) // the next start of Falcon tries again
 		}
+		return errors.Join(err, i.takeBack())
+	}
+	if err := i.setCarried(nil); err != nil {
+		// Harmless: there is nothing left to take back from.
+		slog.Warn("cannot note that a restore is done", "server", i.rec.ID, "err", err)
 	}
 	if err := os.RemoveAll(old); err != nil {
 		slog.Warn("cannot remove the replaced files yet", "folder", old, "err", err)
@@ -513,17 +532,55 @@ func (i *instance) runRestore(ctx context.Context, b Backup, file string) error 
 	return nil
 }
 
-// finishRestore puts the old folder back if Falcon ended between the two
-// halves of the swap.
+// setCarried writes down what a restore takes out of the server's folder,
+// before it does so.
+func (i *instance) setCarried(list []string) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	was := i.rec.Carried
+	i.rec.Carried = list
+	err := i.save()
+	if err != nil && list != nil {
+		i.rec.Carried = was
+	}
+	return err
+}
+
+func (i *instance) carries() bool {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return len(i.rec.Carried) > 0
+}
+
+// takeBack returns what a restore that did not happen had taken along.
+func (i *instance) takeBack() error {
+	i.mu.Lock()
+	list := i.rec.Carried
+	i.mu.Unlock()
+	if len(list) == 0 {
+		return nil
+	}
+	if err := carryOver(i.aside("restore"), i.dir, skipper(list)); err != nil {
+		return err
+	}
+	return i.setCarried(nil)
+}
+
+// finishRestore undoes a restore that Falcon did not live to finish.
 func (m *Manager) finishRestore(i *instance) error {
-	if _, err := os.Stat(i.dir); !errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if _, err := os.Stat(i.dir); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Stat(i.aside("old")); err != nil {
+			return nil
+		}
+		slog.Warn("a restore was interrupted; putting the previous files back", "server", i.rec.ID)
+		if err := os.Rename(i.aside("old"), i.dir); err != nil {
+			return err
+		}
 	}
-	if _, err := os.Stat(i.aside("old")); err != nil {
-		return nil
+	if err := i.takeBack(); err != nil {
+		slog.Error("cannot put back all files after a restore", "server", i.rec.ID, "folder", i.aside("restore"), "err", err)
 	}
-	slog.Warn("a restore was interrupted; putting the previous files back", "server", i.rec.ID)
-	return os.Rename(i.aside("old"), i.dir)
+	return nil
 }
 
 // ---- HTTP ----

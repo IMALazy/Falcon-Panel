@@ -153,6 +153,69 @@ func TestWhatBackupsLeaveOut(t *testing.T) {
 	}
 }
 
+// What a backup leaves out exists only once. A restore that cannot keep it must
+// not happen at all.
+func TestRestoreNeverLosesWhatBackupsLeaveOut(t *testing.T) {
+	t.Parallel()
+	w := site(t)
+	w.i.rec.Spec.BackupSkip = []string{"/cache", "map/tiles"}
+	w.write("map", "a file, back then")
+	w.write("world/level.dat", "lama")
+	w.want(204, "", "POST", "/backups", `{"wait":true}`)
+	b := w.backups()[0]
+	must(t, os.Remove(filepath.Join(w.i.dir, "map")))
+	now := map[string]string{"cache/a": "1", "map/tiles/b.png": "2", "world/level.dat": "baru"}
+	for f, text := range now {
+		w.write(f, text)
+	}
+	// The folder has no place in the backup, where its parent is a file.
+	w.want(204, "", "POST", "/backups/"+b.ID+"/restore", "")
+	if s := waitFor(t, w.i, Offline); s.Reason != "restore_failed" {
+		t.Errorf("%+v", s)
+	}
+	for f, want := range now {
+		if got, _ := os.ReadFile(filepath.Join(w.i.dir, f)); string(got) != want {
+			t.Errorf("%s: %q", f, got)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(w.i.m.files, ".*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+func TestInterruptedRestoreKeepsWhatBackupsLeaveOut(t *testing.T) {
+	t.Parallel()
+	for _, swapping := range []bool{false, true} {
+		dir := t.TempDir()
+		m := manager(t, dir)
+		i := create(t, m, "ok")
+		must(t, os.WriteFile(filepath.Join(i.dir, "level.dat"), []byte("sekarang"), 0o644))
+		fresh := i.aside("restore")
+		must(t, os.MkdirAll(filepath.Join(fresh, "plugins", "web"), 0o755))
+		must(t, os.WriteFile(filepath.Join(fresh, "plugins", "web", "a.png"), []byte("peta"), 0o644))
+		must(t, os.WriteFile(filepath.Join(fresh, "level.dat"), []byte("backup"), 0o644))
+		i.mu.Lock()
+		i.rec.Carried = []string{"plugins/web"}
+		must(t, i.save())
+		i.mu.Unlock()
+		if swapping {
+			must(t, os.Rename(i.dir, i.aside("old")))
+		}
+		m = manager(t, dir)
+		m.Resume()
+		i, err := m.get(id)
+		must(t, err)
+		for f, want := range map[string]string{"level.dat": "sekarang", "plugins/web/a.png": "peta"} {
+			if got, _ := os.ReadFile(filepath.Join(i.dir, f)); string(got) != want {
+				t.Errorf("swapping %v, %s: %q", swapping, f, got)
+			}
+		}
+		if left, _ := filepath.Glob(filepath.Join(m.files, ".*")); len(left) != 0 || i.rec.Carried != nil {
+			t.Errorf("swapping %v, left behind: %v %v", swapping, left, i.rec.Carried)
+		}
+	}
+}
+
 // knock acts like the game: it asks for the status, or joins with a name.
 func knock(t *testing.T, port int, name string) string {
 	t.Helper()

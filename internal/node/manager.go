@@ -338,6 +338,11 @@ func (m *Manager) cleanTrash() {
 	os.RemoveAll(m.packs) // only needed between choosing and installing
 	e, _ := os.ReadDir(m.files)
 	for _, d := range e {
+		if id, ok := strings.CutPrefix(d.Name(), ".restore-"); ok {
+			if i, err := m.get(id); err == nil && i.carries() {
+				continue // it holds the only copy of something
+			}
+		}
 		if strings.HasPrefix(d.Name(), ".deleted-") || strings.HasPrefix(d.Name(), ".restore-") || strings.HasPrefix(d.Name(), ".old-") || strings.HasPrefix(d.Name(), ".incoming-") {
 			os.RemoveAll(filepath.Join(m.files, d.Name()))
 		}

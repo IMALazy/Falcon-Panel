@@ -211,9 +211,12 @@ func skipper(list []string) func(name string) bool {
 }
 
 // carryOver moves everything that keep names from one folder to another,
-// unless it is there already.
+// unless it is there already. It stops at the first thing that cannot move.
 func carryOver(from, to string, keep func(string) bool) error {
 	return filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if p == from && errors.Is(err, fs.ErrNotExist) {
+			return nil // nothing there, nothing to move
+		}
 		if err != nil {
 			return err
 		}
@@ -229,6 +232,8 @@ func carryOver(from, to string, keep func(string) bool) error {
 			if err := fetch.Rename(p, dst); err != nil {
 				return err
 			}
+		} else if err != nil {
+			return err
 		}
 		if d.IsDir() {
 			return fs.SkipDir

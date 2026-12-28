@@ -65,6 +65,9 @@ type record struct {
 	PIDStart int64           `json:"pid_start,omitempty"`
 	// Incoming marks a copy from another place that is not complete yet.
 	Incoming bool `json:"incoming,omitempty"`
+	// Carried is what a restore has moved out of the server's folder, or is
+	// about to. Until it is back, the only copy may be in the ".restore-" one.
+	Carried []string `json:"carried,omitempty"`
 }
 
 type Progress struct {
