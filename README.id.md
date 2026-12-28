@@ -109,7 +109,7 @@ Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, serta Veloc
 
 Di Linux, tambahkan `sudo` di depan. Dunia disimpan sebelum Falcon berhenti, dan database panel disalin sebelum diubah. Versi sebelum 1.3.1 belum mengenal `falcon update`: jalankan installer sekali dan pilih **Perbarui**.
 
-Admin juga bisa mengecek versi baru di panel, di bagian **Akun**.
+Admin juga bisa mengecek versi baru di panel, di bagian **Akun**. Yang baru di setiap versi ada di [CHANGELOG.md](CHANGELOG.md) (dalam bahasa Inggris).
 
 ## Keamanan
 

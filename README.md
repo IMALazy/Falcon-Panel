@@ -109,7 +109,7 @@ Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, and Velocit
 
 On Linux, put `sudo` in front. Worlds are saved before Falcon stops, and the panel's database is copied before it is changed. Versions before 1.3.1 do not know `falcon update` yet: run the installer once and choose **Update**.
 
-Admins can also look for a new version in the panel, under **Account**.
+Admins can also look for a new version in the panel, under **Account**. [CHANGELOG.md](CHANGELOG.md) lists what is new in each version.
 
 ## Security
 
