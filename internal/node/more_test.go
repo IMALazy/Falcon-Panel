@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"falcon-panel/internal/httpx"
+	"falcon-panel/internal/node/proc"
 	"falcon-panel/internal/s3"
 	"falcon-panel/internal/software"
 )
@@ -464,4 +465,24 @@ func TestBehindAProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	must(t, w.i.kill())
+}
+
+// Where the system cannot hold a server to its limit, Falcon stops it.
+func TestMemoryLimit(t *testing.T) {
+	t.Parallel()
+	m := manager(t, t.TempDir())
+	i := create(t, m, "ok")
+	i.rec.Spec.MemLimitMB = 2048
+	must(t, i.start())
+	waitFor(t, i, Running)
+	i.checkMemory(1 << 30)
+	waitFor(t, i, Running)
+	i.checkMemory(3 << 30)
+	if proc.CanLimitMemory() {
+		waitFor(t, i, Running)
+		return
+	}
+	if s := waitFor(t, i, Offline); s.Reason != "memory_limit" {
+		t.Fatalf("%+v", s)
+	}
 }

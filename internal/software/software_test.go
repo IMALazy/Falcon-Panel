@@ -168,3 +168,34 @@ func TestBedrock(t *testing.T) {
 		t.Fatalf("%+v %v", b, err)
 	}
 }
+
+func TestLoaderVersions(t *testing.T) {
+	c := fake(t)
+	for _, tc := range []struct {
+		kind, version string
+		want          []Loader
+	}{
+		{Fabric, "26.4.1", []Loader{{"0.21.0", false}, {"0.20.1", true}, {"0.19.0", false}}},
+		{Forge, "1.16.5", []Loader{{"36.2.42", false}, {"36.2.34", true}}},
+		{Forge, "1.7.10", []Loader{{"10.13.4.1614", true}}},
+		{NeoForge, "1.21.1", []Loader{{"21.1.269", true}, {"21.1.268", false}}},
+	} {
+		got, err := c.Loaders(ctx, tc.kind, tc.version)
+		if err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s: got %v, %v", tc.kind, tc.version, got, err)
+		}
+		// Whatever is offered can also be installed.
+		for _, l := range got {
+			b := Build{Kind: tc.kind, Version: tc.version}
+			err := map[string]func(context.Context, *Build, string) error{Fabric: c.fabricBuild, Forge: c.forgeBuild, NeoForge: c.neoforgeBuild}[tc.kind](ctx, &b, l.ID)
+			if errors.Is(err, ErrUnknownVersion) {
+				t.Errorf("%s %s is offered but unknown", tc.kind, l.ID)
+			}
+		}
+	}
+	for _, k := range []string{Forge, NeoForge, Paper} {
+		if _, err := c.Loaders(ctx, k, "9.9"); !errors.Is(err, ErrUnknownVersion) {
+			t.Errorf("%s: %v", k, err)
+		}
+	}
+}

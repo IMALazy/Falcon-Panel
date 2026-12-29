@@ -4,6 +4,20 @@ What changed in every version of Falcon Panel, the newest first. The [releases p
 
 To update from 1.3.1 or newer, run `falcon update`. From an older version, run the installer once and choose **Update**. Worlds and accounts stay.
 
+## [1.5.1] - 2026-12-29
+
+### Added
+
+- Bring a server you already have: upload its folder as a zip, tar.gz or tar.xz. Falcon finds out the type, the Minecraft version, the mod loader, the name and the port, and you can correct them before you go on.
+- Pick the version of Fabric, Forge or NeoForge, when creating a server and later in its settings. The recommended one is the default.
+- TPS and MSPT on the server page, for Paper, Purpur, Forge and NeoForge, and for Vanilla and Fabric from Minecraft 1.20.3 on.
+- A limit on all the RAM a server uses, at least 512 MB above Java's share. Windows and Linux with systemd enforce it. Elsewhere, Falcon checks every few seconds and stops a server that goes over.
+
+### Changed
+
+- A server can only be created after the Minecraft EULA is accepted. The button stays off until then.
+- With several machines, update all of them: older ones don't know imports and RAM limits yet.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

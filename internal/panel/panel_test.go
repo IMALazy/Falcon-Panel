@@ -52,6 +52,17 @@ func setup(t *testing.T) *env {
 	db.EnsureNode(context.Background(), LocalNode, "pc")
 
 	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/game":
+			io.WriteString(w, `[{"version":"26.4.1","stable":true}]`)
+			return
+		case "/loader/26.4.1":
+			io.WriteString(w, `[{"loader":{"version":"0.21.0"}},{"loader":{"version":"0.20.1","stable":true}}]`)
+			return
+		case "/installer":
+			io.WriteString(w, `[{"version":"2.0.1","stable":true}]`)
+			return
+		}
 		if r.URL.Path == "/m" {
 			fmt.Fprintf(w, `{"versions":[{"id":"26.4.1","type":"release","url":"http://%s/v","releaseTime":"2026-12-17T00:00:00Z"}]}`, r.Host)
 			return
@@ -60,7 +71,7 @@ func setup(t *testing.T) *env {
 	}))
 	t.Cleanup(src.Close)
 	cat := software.New(src.Client())
-	cat.MojangURL = src.URL + "/m"
+	cat.MojangURL, cat.FabricMeta, cat.FabricMaven = src.URL+"/m", src.URL, src.URL
 
 	e := &env{T: t}
 	n := http.NewServeMux()
@@ -92,6 +103,10 @@ func setup(t *testing.T) *env {
 		defer e.mu.Unlock()
 		e.calls = append(e.calls, r.URL.Path+" "+string(b))
 		io.WriteString(w, `{"secret":"s3"}`)
+	})
+	n.HandleFunc("POST /uploads", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		httpx.OK(w, node.Upload{ID: "abcdefgh12345678", Detected: node.Detected{Kind: string(b), Size: r.ContentLength}})
 	})
 	n.HandleFunc("GET /servers/{id}/ws", func(w http.ResponseWriter, r *http.Request) {
 		if ws, err := websocket.Accept(w, r, nil); err == nil {

@@ -41,6 +41,21 @@ type extraction struct {
 	root *os.Root
 	done int64
 	look func(name string) error // takes the place of writing
+	// visit does too, and may read what it is shown.
+	visit func(name string, size int64, open func() (io.ReadCloser, error)) error
+}
+
+// Walk shows every file in a zip, tar, tar.gz or tar.xz file.
+func Walk(f *os.File, o ExtractOptions, visit func(name string, size int64, open func() (io.ReadCloser, error)) error) error {
+	return (&extraction{ExtractOptions: o, visit: visit}).run(f)
+}
+
+// within cuts the wanted folder off a name.
+func (x *extraction) within(name string) (string, bool) {
+	if x.Prefix == "" {
+		return name, true
+	}
+	return strings.CutPrefix(name, x.Prefix+"/")
 }
 
 // Extract unpacks a zip, tar, tar.gz or tar.xz file into root. Files that are already
@@ -185,13 +200,19 @@ func (x *extraction) unzip(f *os.File) error {
 		if err != nil {
 			return err
 		}
-		if x.Prefix != "" {
-			var in bool
-			if name, in = strings.CutPrefix(name, x.Prefix+"/"); !in {
-				continue
-			}
+		name, in := x.within(name)
+		if !in || name == "" {
+			continue
 		}
-		if name == "" {
+		if x.visit != nil {
+			if err := cancelled(x.Context); err != nil {
+				return err
+			}
+			if e.Mode().IsRegular() {
+				if err := x.visit(name, int64(e.UncompressedSize64), e.Open); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if x.look != nil {
@@ -269,7 +290,20 @@ func (x *extraction) untar(r io.Reader) error {
 		if err != nil {
 			return err
 		}
-		if name == "" {
+		name, in := x.within(name)
+		if !in || name == "" {
+			continue
+		}
+		if x.visit != nil {
+			// Skipping an entry still unpacks it, so the limit counts here too.
+			if x.done += h.Size; x.Limit > 0 && x.done > x.Limit {
+				return ErrTooBig
+			}
+			if h.Typeflag == tar.TypeReg {
+				if err := x.visit(name, h.Size, func() (io.ReadCloser, error) { return io.NopCloser(tr), nil }); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		if x.look != nil {

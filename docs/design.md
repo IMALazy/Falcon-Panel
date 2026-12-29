@@ -62,6 +62,9 @@ Semua jalur di tabel relatif terhadap `web/src/`.
 | `ui/Suggest.svelte`, `lib/commands.ts`, `internal/node/help.go` | Saran perintah di konsol, langsung dari server yang berjalan |
 | `lib/look.ts`, `views/DataFile.svelte`, `ui/NbtTree.svelte`, `ui/Picture.svelte`, `ui/Contents.svelte`, `ui/Editor.svelte` | Membuka file di panel |
 | `ui/Hits.svelte` | Hasil pencarian file, menurut nama atau isi |
+| `ui/ImportPicker.svelte`, `internal/node/import.go`, `detect.go` | Unggah arsip server dari tempat lain, dan mengenali isinya |
+| `ui/Ticks.svelte`, `lib/ticks.ts`, `internal/node/ticks.go` | TPS dan MSPT, hanya diminta selama halamannya dibuka |
+| `ui/RamLimit.svelte` | Batas RAM total, di pembuatan server dan pengaturan |
 | `ui/About.svelte`, `internal/panel/update.go` | Versi Falcon, cek pembaruan dan tautan dukungan di popup Akun |
 | `ui/ShareLog.svelte`, `lib/share.ts` | Berbagi log lewat mclo.gs, dengan alamat IP yang disembunyikan |
 | `ui/Queue.svelte`, `lib/uploads.svelte.ts` | Antrean unggah, tetap berjalan saat tab lain dibuka |

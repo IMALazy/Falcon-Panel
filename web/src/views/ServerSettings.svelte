@@ -16,6 +16,7 @@
   import VersionPicker from "../ui/VersionPicker.svelte";
   import Field from "../ui/Field.svelte";
   import NumberInput from "../ui/NumberInput.svelte";
+  import RamLimit from "../ui/RamLimit.svelte";
   import Switch from "../ui/Switch.svelte";
 
   let { server, status, onchange, onclose }: { server: Server; status: Status | null; onchange: (s: Server) => void; onclose: () => void } = $props();
@@ -29,6 +30,8 @@
   let autoRestart = $state(first.auto_restart);
   let kind = $state(first.kind);
   let version = $state(first.version);
+  let loader = $state(first.loader);
+  let ram = $state<number | null>(first.mem_limit_mb || null);
   let total = $state(0);
   let node = $state.raw<NodeInfo | null>(null);
   let machines = $state.raw<Machine[]>([]);
@@ -43,7 +46,7 @@
   let busy = $state(false);
 
   const idle = $derived(isIdle(status));
-  const installed = $derived({ kind: status?.kind ?? server.kind, version: status?.version ?? server.version });
+  const installed = $derived({ kind: status?.kind ?? server.kind, version: [status?.version ?? server.version, status?.loader && t("stat.loader", { id: status.loader })].filter(Boolean).join(", ") });
 
   onMount(async () => {
     if (admin) api<Machine[]>("GET", "/nodes").then((m) => (machines = m), () => {});
@@ -57,7 +60,7 @@
     error = "";
     try {
       const body = { name, memory_mb: memory, port, auto_start: autoStart, auto_restart: autoRestart };
-      const limits = admin ? { cpu_limit: cpu ?? 0, disk_mb: (disk ?? 0) * 1024 } : {};
+      const limits = admin ? { cpu_limit: cpu ?? 0, disk_mb: (disk ?? 0) * 1024, mem_limit_mb: ram ?? 0 } : {};
       const rest = java ? { sleep_minutes: sleeps ? (sleep ?? 15) : 0, lang: lang.value } : {};
       onchange(await api<Server>("PATCH", `/servers/${server.id}`, { ...body, ...limits, ...rest }));
     } catch (e) {
@@ -68,8 +71,8 @@
 
   async function install() {
     try {
-      await api("POST", `/servers/${server.id}/install`, { kind, version });
-      onchange({ ...server, kind, version });
+      await api("POST", `/servers/${server.id}/install`, { kind, version, loader });
+      onchange({ ...server, kind, version, loader });
       notify(t("settings.install_started"));
       onclose(); // the page behind shows how far it is
     } catch (e) {
@@ -115,6 +118,7 @@
           <Field id="cpu" label={t("limit.cpu")} hint={t(node && node.cpu_limit === false ? "limit.cpu_soft" : "limit.cpu_hint", { n: (node?.cpus ?? 1) * 100 })} warn={!!cpu && node?.cpu_limit === false}>
             <NumberInput id="cpu" by={10} min={10} max={(node?.cpus ?? 1024) * 100} bind:value={() => cpu, (v) => (cpu = num(v))} />
           </Field>
+          <RamLimit bind:value={ram} memory={server.kind === "bedrock" ? 0 : memory} hard={node?.mem_limit !== false} />
           <Field id="disk" label={t("limit.disk")} hint={t("limit.disk_hint")}>
             <NumberInput id="disk" min={1} max={100000} bind:value={() => disk, (v) => (disk = num(v))} />
           </Field>
@@ -135,7 +139,7 @@
       <p class="soft">{t("settings.version_now", { kind: kindName(installed.kind), version: installed.version })}</p>
     </div>
     {#if idle}
-      <VersionPicker bind:kind bind:version only={(k) => (["bedrock", "velocity"].includes(server.kind) ? k === server.kind : k !== "bedrock" && k !== "velocity")} />
+      <VersionPicker bind:kind bind:version bind:loader only={(k) => (["bedrock", "velocity"].includes(server.kind) ? k === server.kind : k !== "bedrock" && k !== "velocity")} />
       <p>{t("settings.version_warn")}</p>
       <button class="button" onclick={install} disabled={!version}>{t("settings.install", { kind: kindName(kind), version })}</button>
     {:else}

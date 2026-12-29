@@ -158,6 +158,9 @@ var migrations = []string{
 		position INTEGER NOT NULL,
 		PRIMARY KEY (proxy_id, server_id)) WITHOUT ROWID;
 	 CREATE UNIQUE INDEX proxied_server ON proxied(server_id);`,
+
+	`ALTER TABLE servers ADD COLUMN mem_limit_mb INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE servers ADD COLUMN loader TEXT NOT NULL DEFAULT '';`,
 }
 
 func Open(path string) (*Store, error) {

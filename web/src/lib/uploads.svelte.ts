@@ -1,5 +1,18 @@
 import { api, ApiError, explain } from "./api";
 
+// upload sends a file, and says how much of it is on its way. It needs an
+// XMLHttpRequest, because fetch cannot tell.
+export function upload<T = void>(x: XMLHttpRequest, method: string, path: string, file: File, sent: (bytes: number) => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    x.open(method, "/api" + path);
+    x.responseType = "json";
+    x.upload.onprogress = (e) => sent(e.loaded);
+    x.onload = () => (x.status < 300 ? resolve(x.response as T) : reject(new ApiError(x.response?.error ?? "internal", x.response?.detail)));
+    x.onerror = x.onabort = () => reject(new ApiError("network"));
+    x.send(file);
+  });
+}
+
 // One file on its way to a server. "taken" means that a file with this name is
 // already there, and the person has to say whether it may be replaced.
 export class Upload {
@@ -85,17 +98,9 @@ export class Uploads {
     this.onend?.();
   }
 
-  // XMLHttpRequest, because fetch cannot report upload progress.
   private send(u: Upload): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const x = (u.request = new XMLHttpRequest());
-      x.open("PUT", `/api${this.base}/file?${new URLSearchParams({ path: u.path, ...(u.replace && { overwrite: "1" }) })}`);
-      x.responseType = "json";
-      x.upload.onprogress = (e) => (u.sent = e.loaded);
-      x.onload = () => (x.status < 300 ? resolve() : reject(new ApiError(x.response?.error ?? "internal", x.response?.detail)));
-      x.onerror = x.onabort = () => reject(new ApiError("network"));
-      x.send(u.file);
-    });
+    u.request = new XMLHttpRequest();
+    return upload(u.request, "PUT", `${this.base}/file?${new URLSearchParams({ path: u.path, ...(u.replace && { overwrite: "1" }) })}`, u.file, (n) => (u.sent = n));
   }
 }
 

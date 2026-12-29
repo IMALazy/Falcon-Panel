@@ -12,19 +12,26 @@ import (
 	"time"
 )
 
+// Limits are what a server and everything it starts may use at most. 0 means
+// no limit.
+type Limits struct {
+	CPU      int // percent of one processor core
+	MemoryMB int
+}
+
 type Process struct {
 	cmd   *exec.Cmd
 	stdin io.WriteCloser
 	group group
+	over  bool
 	done  chan struct{}
 	code  int
 	mu    sync.Mutex // serialises writes to stdin
 }
 
 // Start runs the program. Each line it prints goes to onLine, in order.
-// env is added to Falcon's own environment. cpu is how much of one processor
-// core it may use at most, in percent; 0 means no limit.
-func Start(path string, args []string, dir string, env []string, cpu int, onLine func(string)) (*Process, error) {
+// env is added to Falcon's own environment.
+func Start(path string, args []string, dir string, env []string, limit Limits, onLine func(string)) (*Process, error) {
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
 	if len(env) > 0 {
@@ -39,12 +46,12 @@ func Start(path string, args []string, dir string, env []string, cpu int, onLine
 		return nil, err
 	}
 	p := &Process{cmd: cmd, stdin: stdin, done: make(chan struct{})}
-	if err := p.group.start(cmd, cpu); err != nil {
+	if err := p.group.start(cmd, limit); err != nil {
 		return nil, err
 	}
 	go func() {
 		err := cmd.Wait()
-		p.group.close()
+		p.over = p.group.close()
 		out.flush()
 		p.code = cmd.ProcessState.ExitCode()
 		if err != nil && p.code == 0 && !errors.Is(err, exec.ErrWaitDelay) {
@@ -60,6 +67,10 @@ func (p *Process) Done() <-chan struct{} { return p.done }
 
 // ExitCode is valid once Done is closed.
 func (p *Process) ExitCode() int { return p.code }
+
+// OutOfMemory says whether it ran into its limit on the memory. It is valid
+// once Done is closed.
+func (p *Process) OutOfMemory() bool { return p.over }
 
 func (p *Process) Send(line string) error {
 	p.mu.Lock()

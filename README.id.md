@@ -62,7 +62,7 @@ Server Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, dan Bedrock, serta Veloc
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/console.svg" width="28" alt=""><br><b>Konsol langsung</b><br>Perintah disarankan saat Anda mengetik, termasuk dari mod dan plugin. Keluarannya bisa dicari dan disaring, lengkap dengan pemain, CPU, dan RAM.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/console.svg" width="28" alt=""><br><b>Konsol langsung</b><br>Perintah disarankan saat Anda mengetik, termasuk dari mod dan plugin. Keluarannya bisa dicari dan disaring, lengkap dengan pemain, TPS, CPU, dan RAM.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mod, plugin, dan modpack</b><br>Dari Modrinth dan CurseForge, sudah disaring sesuai versi server, lengkap dengan mod yang dibutuhkan.</td>
 </tr>
 <tr>
@@ -191,9 +191,23 @@ Server Java bisa tidur setelah beberapa menit tanpa pemain, sehingga RAM-nya beb
 </details>
 
 <details>
-<summary><b>Batas CPU dan disk</b></summary>
+<summary><b>Memindahkan server ke Falcon</b></summary>
 
-Admin mengaturnya di pengaturan server. CPU 100 persen berarti satu inti. Windows memaksakan batas ini; Linux juga, bila Falcon berjalan sebagai service systemd yang dipasang atau diperbarui dengan installer versi ini. Di tempat lain Java hanya diminta memakai lebih sedikit inti, dan halaman pengaturan menyebutkannya. Server yang melewati batas disk dihentikan.
+Kemas seluruh folder server, yang berisi `server.properties`, menjadi zip, tar.gz, atau tar.xz. Pilih **Buat server**, lalu **Server yang sudah ada**, dan unggah filenya. Falcon mencari tahu jenis, versi, dan mod loadernya, dan Anda bisa membetulkannya sebelum lanjut. Dunia, mod, plugin, dan pengaturan tetap seperti semula; Falcon hanya menaruh program servernya sendiri di sampingnya. Backup dari Falcon juga bisa.
+
+</details>
+
+<details>
+<summary><b>TPS dan MSPT</b></summary>
+
+Halaman server menampilkannya untuk Paper dan Purpur, untuk Forge dan NeoForge, serta untuk Vanilla dan Fabric mulai Minecraft 1.20.3. 20 TPS adalah kecepatan penuh, dan MSPT adalah lama satu langkah dalam milidetik; sampai 50 masih baik. Falcon hanya bertanya ke server selama ada yang membuka halamannya, karena setiap jawaban juga tercatat di file log server itu.
+
+</details>
+
+<details>
+<summary><b>Batas CPU, RAM, dan disk</b></summary>
+
+Admin mengaturnya di pengaturan server. CPU 100 persen berarti satu inti. Batas RAM berlaku untuk seluruh pemakaian server, sedangkan penggeser RAM hanya bagian Java untuk gamenya, jadi batasnya harus minimal 512 MB lebih tinggi. Windows memaksakan keduanya; Linux juga, bila Falcon berjalan sebagai service systemd yang dipasang atau diperbarui dengan installer versi ini. Di tempat lain Java hanya diminta memakai lebih sedikit inti, Falcon mengecek RAM tiap beberapa detik, dan halaman pengaturan menyebutkannya. Server yang melewati batas RAM atau disk dihentikan.
 
 </details>
 

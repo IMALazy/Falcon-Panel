@@ -4,7 +4,7 @@ import { track } from "./loading";
 export type State = "installing" | "install_failed" | "offline" | "starting" | "running" | "stopping" | "crashed" | "restoring" | "asleep";
 
 export interface Progress {
-  step: "java" | "server" | "loader" | "pack" | "addons" | "save" | "backup" | "restore" | "upload" | "download" | "copy" | "move";
+  step: "java" | "server" | "loader" | "pack" | "addons" | "save" | "backup" | "restore" | "upload" | "download" | "copy" | "move" | "unpack";
   done: number;
   total: number;
 }
@@ -14,6 +14,7 @@ export interface Status {
   state: State;
   kind?: string;
   version?: string;
+  loader?: string; // version of the mod loader
   java?: number;
   installed: boolean;
   reason?: string;
@@ -27,6 +28,7 @@ export interface Status {
   players?: { online: number; max: number };
   cpu: number;
   mem: number;
+  tick?: { tps: number; mspt?: number }; // only while somebody looks
   restart_needed: boolean;
   icon?: number; // changes with the picture
 }
@@ -46,6 +48,8 @@ export interface Server {
   perms: Perm[];
   cpu_limit: number; // percent of one core; 0 for no limit
   disk_mb: number;
+  mem_limit_mb: number;
+  loader: string; // version of the mod loader that was asked for, or ""
   sleep_minutes: number;
   backup_skip: string[];
   move: { to: string; error?: string } | null;
@@ -58,6 +62,11 @@ export type Perm = (typeof perms)[number] | "admin";
 export interface Version {
   id: string;
   stable: boolean;
+}
+
+export interface Loader {
+  id: string;
+  recommended: boolean;
 }
 
 export interface DatabaseHost {
@@ -94,6 +103,7 @@ export interface NodeInfo {
   disk_free: number;
   cpus?: number;
   cpu_limit?: boolean; // whether a limit is more than advice
+  mem_limit?: boolean; // whether the system itself enforces one
 }
 
 export interface Account {

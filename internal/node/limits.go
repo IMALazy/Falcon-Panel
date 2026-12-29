@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"falcon-panel/internal/httpx"
+	"falcon-panel/internal/node/proc"
 )
 
 var errDiskLimit = httpx.Err(http.StatusInsufficientStorage, "disk_limit")
@@ -68,8 +69,26 @@ func (i *instance) checkSize() {
 		i.mu.Unlock()
 		return // the next look will find it again
 	}
-	i.full = true
-	i.feed.line("sys", "disk_limit")
+	i.over = "disk_limit"
+	i.feed.line("sys", i.over)
+	i.mu.Unlock()
+	i.stop(false, false)
+}
+
+// checkMemory does the same for the memory, where the system cannot hold a
+// server to its limit.
+func (i *instance) checkMemory(used uint64) {
+	if proc.CanLimitMemory() {
+		return
+	}
+	i.mu.Lock()
+	limit := uint64(i.active.MemLimitMB) << 20
+	if limit == 0 || used <= limit || i.state != Running || i.copying() {
+		i.mu.Unlock()
+		return
+	}
+	i.over = "memory_limit"
+	i.feed.line("sys", i.over)
 	i.mu.Unlock()
 	i.stop(false, false)
 }

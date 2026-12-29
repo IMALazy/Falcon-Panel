@@ -11,6 +11,17 @@ import (
 
 // The test program burns CPU when it is started with this in its environment.
 func TestMain(m *testing.M) {
+	if os.Getenv("FALCON_EAT") != "" {
+		var kept [][]byte
+		for range 40 {
+			b := make([]byte, 16<<20)
+			for n := range b {
+				b[n] = 1
+			}
+			kept = append(kept, b)
+		}
+		os.Exit(len(kept) - 40)
+	}
 	if os.Getenv("FALCON_BURN") != "" {
 		for range 2 {
 			go func() {
@@ -30,7 +41,7 @@ func TestCPULimit(t *testing.T) {
 	}
 	self, _ := os.Executable()
 	used := func(limit int) float64 {
-		p, err := Start(self, nil, t.TempDir(), []string{"FALCON_BURN=1"}, limit, func(string) {})
+		p, err := Start(self, nil, t.TempDir(), []string{"FALCON_BURN=1"}, Limits{CPU: limit}, func(string) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -53,5 +64,22 @@ func TestCPULimit(t *testing.T) {
 	}
 	if held > 80 {
 		t.Fatalf("it used %.0f%%", held)
+	}
+}
+
+func TestMemoryLimit(t *testing.T) {
+	if !CanLimitMemory() {
+		t.Skip("this machine cannot limit the memory of a process")
+	}
+	self, _ := os.Executable()
+	for limit, fits := range map[int]bool{0: true, 2048: true, 300: false} {
+		p, err := Start(self, nil, t.TempDir(), []string{"FALCON_EAT=1"}, Limits{MemoryMB: limit}, func(string) {})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-p.Done()
+		if (p.ExitCode() == 0) != fits || p.OutOfMemory() == fits {
+			t.Errorf("limit %d: exit code %d, out of memory %v", limit, p.ExitCode(), p.OutOfMemory())
+		}
 	}
 }

@@ -9,15 +9,15 @@ import (
 )
 
 type group struct {
-	limit func() // forgets the limit once the server has ended
+	limit func() bool // forgets the limits once the server has ended
 }
 
-func (g *group) start(cmd *exec.Cmd, cpu int) error {
+func (g *group) start(cmd *exec.Cmd, l Limits) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if cpu <= 0 {
+	if l == (Limits{}) {
 		return cmd.Start()
 	}
-	started, forget := limitCPU(cmd, cpu)
+	started, forget := limit(cmd, l)
 	err := cmd.Start()
 	started()
 	if err != nil {
@@ -29,11 +29,9 @@ func (g *group) start(cmd *exec.Cmd, cpu int) error {
 }
 
 func (*group) kill(cmd *exec.Cmd) { syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-func (g *group) close() {
-	if g.limit != nil {
-		g.limit()
-	}
-}
+
+// close reports whether the server ran into its limit on the memory.
+func (g *group) close() bool { return g.limit != nil && g.limit() }
 
 // Terminate asks a leftover server to save and exit.
 func Terminate(pid int) error {

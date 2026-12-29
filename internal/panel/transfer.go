@@ -185,9 +185,13 @@ func (p *Panel) createFrom(w http.ResponseWriter, r *http.Request, rq *request, 
 	}
 	v.Kind, v.Version = b.Kind, b.Version
 	v.AutoStart, v.AutoRestart = src.AutoStart, src.AutoRestart
+	v.Loader, v.MemLimitMB = src.Loader, src.MemLimitMB
 	v.CPULimit, v.DiskMB, v.SleepMinutes, v.Lang, v.BackupSkip = src.CPULimit, src.DiskMB, src.SleepMinutes, src.Lang, src.BackupSkip
 	if v.MemoryMB == 0 {
 		v.MemoryMB = src.MemoryMB
+	}
+	if v.MemLimitMB > 0 && v.Kind != software.Bedrock {
+		v.MemLimitMB = max(v.MemLimitMB, v.MemoryMB+besidesJava)
 	}
 	if err := p.checkMemory(ctx, n.ID, v.MemoryMB); err != nil {
 		return err

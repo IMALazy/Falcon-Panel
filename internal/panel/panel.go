@@ -173,6 +173,10 @@ func (p *Panel) routes() []route {
 		{"GET /api/node", member, "", "", p.nodeInfo},
 		{"GET /api/software", member, "", "", p.kinds},
 		{"GET /api/software/{kind}/versions", member, "", "", p.versions},
+		{"GET /api/software/{kind}/versions/{version}/loaders", member, "", "", p.loaders},
+
+		{"POST /api/uploads", admin, "", "", p.uploadServer},
+		{"DELETE /api/uploads/{upload}", admin, "", "", p.dropUpload},
 
 		{"GET /api/packs", member, "", "", p.searchPacks},
 		{"GET /api/picture", member, "", "", p.picture},

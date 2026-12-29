@@ -1,28 +1,22 @@
-**Tema baru, pilihan bahasa saat memasang, dan cek pembaruan di panel**
+**Impor server, batas RAM, TPS dan MSPT, dan pilihan versi mod loader**
 
-**Tampilan**
+**Membuat server**
 
-- Tema sekarang dipilih lewat ikon di sebelah kiri ikon akun: Terang, Gelap, OLED, atau Ikuti perangkat. Tema baru menyapu halaman dari kiri ke kanan.
-- Tema OLED memakai latar hitam pekat.
-- Tema gelap lebih nyaman di mata: latarnya abu-abu sangat tua dan teksnya putih lembut.
-- Garis tipis di paling atas menunjukkan bahwa halaman atau data sedang dimuat.
+- Sudah punya server? Pilih **Server yang sudah ada**, lalu unggah foldernya sebagai zip, tar.gz, atau tar.xz. Falcon mengenali jenis, versi Minecraft, mod loader, nama, dan port-nya, dan Anda bisa mengoreksinya sebelum lanjut. Dunia, mod, plugin, dan pengaturannya ikut.
+- Versi Fabric, Forge, dan NeoForge sekarang bisa dipilih, saat membuat server maupun nanti di pengaturannya. Bawaannya versi yang disarankan.
+- Server baru bisa dibuat setelah EULA Minecraft disetujui. Tombolnya mati sampai saat itu.
 
-**Akun**
+**Menjalankan server**
 
-- Popup Akun menampilkan versi Falcon. Admin bisa menekan **Cek pembaruan**, dan panel menunjukkan cara memasang versi barunya.
-- Ingin mendukung Falcon? Ikon hati di atas membuka [Trakteer](https://trakteer.id/imalazy/support).
+- Halaman server menampilkan TPS dan MSPT, dengan keterangan singkat apakah server berjalan lancar. Berlaku untuk Paper, Purpur, Forge, dan NeoForge, serta Vanilla dan Fabric mulai Minecraft 1.20.3.
+- Admin bisa memberi batas RAM untuk seluruh pemakaian sebuah server, di samping batas CPU dan disk. Batasnya minimal 512 MB di atas RAM untuk Java, dan server yang melewatinya dihentikan. Windows dan Linux dengan systemd menjaganya langsung; di tempat lain, seperti Alpine, Falcon mengecek tiap beberapa detik.
 
-**Bahasa**
-
-- Installer menanyakan bahasa sebelum memasang: Inggris, Indonesia, Spanyol, Prancis, Jepang, atau Mandarin. Panel memakai bahasa yang sama sampai seseorang memilih yang lain. Tanpa pertanyaan: `falcon install --lang id`.
-- Bahasa bawaannya sekarang Inggris, dan panel tidak lagi menebak dari bahasa perangkat. **Bila panel Anda berubah menjadi bahasa Inggris setelah diperbarui, pilih bahasa Anda lagi di Akun** (*Account*), atau di halaman masuk.
-
-**Memperbarui:** dari v1.3.1 atau lebih baru, jalankan `falcon update` (di Linux sebagai root atau dengan `sudo`). Dari versi yang lebih lama, jalankan installer lalu pilih **Perbarui**. Dunia dan akun tetap ada. Bila Anda memakai beberapa mesin, perbarui semuanya.
+**Memperbarui:** dari v1.3.1 atau lebih baru, jalankan `falcon update` (di Linux sebagai root atau dengan `sudo`). Dari versi yang lebih lama, jalankan installer lalu pilih **Perbarui**. Dunia dan akun tetap ada. **Bila Anda memakai beberapa mesin, perbarui semuanya:** mesin dengan versi lama belum mengenal impor dan batas RAM.
 
 **Memasang:** lihat [petunjuk di README](https://github.com/IMALazy/Falcon-Panel/blob/main/README.id.md#pasang).
 
-[Semua perubahan sejak v1.4.3](https://github.com/IMALazy/Falcon-Panel/compare/v1.4.3...v1.5.0)
+[Semua perubahan sejak v1.5.0](https://github.com/IMALazy/Falcon-Panel/compare/v1.5.0...v1.5.1)
 
 ---
 
-**New:** pick a theme from the icon next to your account: light, a softer dark, OLED black, or match the device. The account popup shows the version of Falcon and lets admins check for updates, and a thin line at the top shows when something is loading. The heart opens [Trakteer](https://trakteer.id/imalazy/support), if you want to support Falcon. The installer asks for a language first, and the panel uses it too. English is now the default and the device's language is no longer guessed, so pick yours again under **Account** if it changed. Update every machine with `falcon update`, or see [how to install](https://github.com/IMALazy/Falcon-Panel#install).
+**New:** bring a server you already have by uploading its folder as a zip, tar.gz or tar.xz; Falcon finds out the type, version, mod loader, name and port. Pick the version of Fabric, Forge or NeoForge. See TPS and MSPT on the server page. Admins can limit all the RAM a server uses. A server can only be created after the Minecraft EULA is accepted. Update every machine with `falcon update`, because older ones don't know imports and RAM limits yet, or see [how to install](https://github.com/IMALazy/Falcon-Panel#install).

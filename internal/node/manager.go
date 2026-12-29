@@ -33,10 +33,11 @@ type Manager struct {
 	RestartDelay time.Duration
 	SampleEvery  time.Duration
 	PingEvery    time.Duration
+	TickEvery    time.Duration // how often a server that somebody looks at is asked for its TPS
 	SizeEvery    time.Duration // how often a limit on the disk is checked
 	SleepUnit    time.Duration // a minute, except in tests
 
-	files, records, backups, packs string
+	files, records, backups, packs, uploads string
 
 	closed atomic.Bool
 
@@ -54,8 +55,8 @@ func New(dir string, java Java, c *http.Client) (*Manager, error) {
 	m := &Manager{
 		Java: java, HTTP: c,
 		StopTimeout: 2 * time.Minute, RestartDelay: 5 * time.Second,
-		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second, SizeEvery: time.Minute, SleepUnit: time.Minute,
-		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"), packs: filepath.Join(dir, "packs"),
+		SampleEvery: 3 * time.Second, PingEvery: 10 * time.Second, SizeEvery: time.Minute, TickEvery: 10 * time.Second, SleepUnit: time.Minute,
+		files: filepath.Join(dir, "servers"), records: filepath.Join(dir, "node"), backups: filepath.Join(dir, "backups"), packs: filepath.Join(dir, "packs"), uploads: filepath.Join(dir, "uploads"),
 		list: map[string]*instance{},
 	}
 	if err := os.MkdirAll(m.files, 0o755); err != nil {
@@ -184,6 +185,8 @@ func checkSpec(s Spec) error {
 		return httpx.Bad("bad_port")
 	case s.CPULimit != 0 && (s.CPULimit < 10 || s.CPULimit > 100*1024):
 		return httpx.Bad("bad_cpu_limit")
+	case s.MemLimitMB != 0 && (s.MemLimitMB < 512 || s.MemLimitMB > 1<<20):
+		return httpx.Bad("bad_mem_limit")
 	case s.DiskMB != 0 && s.DiskMB < 512:
 		return httpx.Bad("bad_disk_limit")
 	case s.SleepMinutes < 0 || s.SleepMinutes > 24*60:
@@ -219,6 +222,19 @@ func (m *Manager) SuggestPort(kind string, from int) (int, error) {
 }
 
 func (m *Manager) Create(id string, s Spec, b software.Build, pack *PackInstall, start bool) error {
+	return m.create(id, s, b, pack, nil, start)
+}
+
+// Import is Create with the files of an archive that was uploaded before.
+func (m *Manager) Import(id string, s Spec, b software.Build, from string, start bool) error {
+	u, err := m.findUpload(from)
+	if err != nil {
+		return err
+	}
+	return m.create(id, s, b, nil, &u, start)
+}
+
+func (m *Manager) create(id string, s Spec, b software.Build, pack *PackInstall, from *upload, start bool) error {
 	if !validID.MatchString(id) {
 		return httpx.Bad("bad_id")
 	}
@@ -235,14 +251,14 @@ func (m *Manager) Create(id string, s Spec, b software.Build, pack *PackInstall,
 		return httpx.Err(http.StatusConflict, "port_in_use")
 	}
 	i := m.newInstance(id)
-	i.rec.Spec, i.kind = s, b.Kind
+	i.rec.Spec, i.rec.Incoming, i.kind = s, from != nil, b.Kind
 	if err := i.save(); err != nil {
 		m.mu.Unlock()
 		return err
 	}
 	m.list[id] = i
 	m.mu.Unlock()
-	return i.install(b, pack, start)
+	return i.installFrom(b, pack, from, start)
 }
 
 func (m *Manager) Update(id string, s Spec) error {
@@ -336,6 +352,7 @@ func (m *Manager) Delete(id string) error {
 // after finishRestore, so an ".old-" folder is no longer needed by then.
 func (m *Manager) cleanTrash() {
 	os.RemoveAll(m.packs) // only needed between choosing and installing
+	os.RemoveAll(m.uploads)
 	e, _ := os.ReadDir(m.files)
 	for _, d := range e {
 		if id, ok := strings.CutPrefix(d.Name(), ".restore-"); ok {

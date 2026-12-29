@@ -19,6 +19,7 @@
   import PowerButton from "../ui/PowerButton.svelte";
   import Progress from "../ui/Progress.svelte";
   import Tabs from "../ui/Tabs.svelte";
+  import Ticks from "../ui/Ticks.svelte";
   import Access from "./Access.svelte";
   import Addons from "./Addons.svelte";
   import Backups from "./Backups.svelte";
@@ -117,7 +118,7 @@
   async function reinstall() {
     if (!server) return;
     try {
-      await api("POST", `/servers/${id}/install`, { kind: server.kind, version: server.version });
+      await api("POST", `/servers/${id}/install`, { kind: server.kind, version: server.version, loader: server.loader });
     } catch (e) {
       notify(explain(e), true);
     }
@@ -218,6 +219,7 @@
               <p class="num">{status?.started_at ? duration(Math.max(0, now - status.started_at)) : "–"}</p>
             </div>
           </div>
+          {#if running && status?.tick}<Ticks tick={status.tick} />{/if}
           {#if running && can("console_view") && status?.players?.online && server.kind !== "velocity"}<Players {id} count={status.players.online} lines={live.lines} bedrock={server.kind === "bedrock"} canAct={can("console_send")} />{/if}
           <Graph label={t("stat.cpu")} points={live.stats.map((s) => ({ t: s.t, v: s.cpu }))} end={past.end} {mark} max={100} format={(v) => `${Math.round(v)}%`} />
           <Graph
@@ -225,9 +227,9 @@
             points={live.stats.map((s) => ({ t: s.t, v: s.mem }))}
             end={past.end}
             {mark}
-            max={Math.max(server.memory_mb * 2 ** 20, ...live.stats.map((s) => s.mem))}
+            max={Math.max(Math.max(server.memory_mb, server.mem_limit_mb) * 2 ** 20, ...live.stats.map((s) => s.mem))}
             format={bytes}
-            note={server.kind === "bedrock" ? "" : t("stat.memory_of", { total: gb(server.memory_mb) })}
+            note={server.kind === "bedrock" ? (server.mem_limit_mb ? gb(server.mem_limit_mb) : "") : t(server.mem_limit_mb ? "stat.memory_limit" : "stat.memory_of", { total: gb(server.memory_mb), limit: gb(server.mem_limit_mb) })}
           />
           {#if past.events.length}
             <Disclosure title={t("stat.activity", { n: past.events.length })}>
@@ -246,7 +248,7 @@
           {/if}
           <div>
             <p class="soft">{t("stat.version")}</p>
-            <p>{kindName(status?.kind ?? server.kind)} {status?.version ?? server.version}{#if status?.java}, {t("stat.java", { n: status.java })}{/if}</p>
+            <p>{kindName(status?.kind ?? server.kind)} {status?.version ?? server.version}{#if status?.loader}, {t("stat.loader", { id: status.loader })}{/if}{#if status?.java}, {t("stat.java", { n: status.java })}{/if}</p>
           </div>
         </aside>
       </div>

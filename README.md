@@ -62,7 +62,7 @@ Vanilla, Paper, Purpur, Fabric, Forge, NeoForge and Bedrock servers, and Velocit
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/img/icons/console.svg" width="28" alt=""><br><b>Live console</b><br>Commands are suggested as you type, mods and plugins included. Search and filter the output, and see players, CPU and RAM.</td>
+<td width="50%" valign="top"><img src="docs/img/icons/console.svg" width="28" alt=""><br><b>Live console</b><br>Commands are suggested as you type, mods and plugins included. Search and filter the output, and see players, TPS, CPU and RAM.</td>
 <td width="50%" valign="top"><img src="docs/img/icons/mods.svg" width="28" alt=""><br><b>Mods, plugins and modpacks</b><br>From Modrinth and CurseForge, already matched to your server's version, with everything they need.</td>
 </tr>
 <tr>
@@ -186,9 +186,23 @@ A Java server can sleep after some minutes without players, which frees its RAM.
 </details>
 
 <details>
-<summary><b>Limits for CPU and disk</b></summary>
+<summary><b>Moving a server to Falcon</b></summary>
 
-Admins set them in a server's settings. 100 percent CPU is one core. Windows enforces the limit; Linux does so when Falcon runs as a systemd service that was installed or updated with this version's installer. Elsewhere, Java is only told to use fewer cores, and the settings page says so. A server that goes over its disk limit is stopped.
+Pack the whole server folder, the one with `server.properties`, into a zip, tar.gz or tar.xz. Choose **Create server**, then **A server you already have**, and upload it. Falcon finds out the type, the version and the mod loader, and you can correct them before you go on. Worlds, mods, plugins and settings stay as they are; Falcon only puts its own copy of the server program next to them. Backups of Falcon work too.
+
+</details>
+
+<details>
+<summary><b>TPS and MSPT</b></summary>
+
+The server page shows them for Paper and Purpur, for Forge and NeoForge, and for Vanilla and Fabric from Minecraft 1.20.3 on. 20 TPS is full speed, and MSPT is how many milliseconds a step takes; up to 50 is fine. Falcon asks the server only while someone has its page open, because every answer also ends up in the server's own log file.
+
+</details>
+
+<details>
+<summary><b>Limits for CPU, RAM and disk</b></summary>
+
+Admins set them in a server's settings. 100 percent CPU is one core. The RAM limit is for everything the server uses, while the RAM slider is only Java's share for the game, so the limit has to be at least 512 MB higher. Windows enforces both; Linux does so when Falcon runs as a systemd service that was installed or updated with this version's installer. Elsewhere, Java is only told to use fewer cores, Falcon checks the RAM every few seconds, and the settings page says so. A server that goes over its RAM or disk limit is stopped.
 
 </details>
 

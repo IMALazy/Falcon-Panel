@@ -1,6 +1,7 @@
 package software
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -23,6 +24,67 @@ func first(list []string, want func(string) bool) (string, bool) {
 		return "", false
 	}
 	return list[i], true
+}
+
+// HasLoader says whether servers of this kind have a mod loader with versions
+// of its own.
+func HasLoader(kind string) bool { return kind == Fabric || kind == Forge || kind == NeoForge }
+
+// Loader is one version of a mod loader. The recommended one is what Falcon
+// takes when nobody chooses.
+type Loader struct {
+	ID          string `json:"id"`
+	Recommended bool   `json:"recommended"`
+}
+
+// Loaders lists the versions of a mod loader that fit a Minecraft version,
+// newest first.
+func (c *Catalog) Loaders(ctx context.Context, kind, version string) ([]Loader, error) {
+	var ids []string // newest first
+	var pick string
+	switch kind {
+	case Fabric:
+		list, err := c.fabricLoaders(ctx, version)
+		if err != nil {
+			return nil, err
+		}
+		if pick, err = newest(list); err != nil {
+			return nil, err
+		}
+		for _, v := range list {
+			ids = append(ids, v.Version)
+		}
+	case Forge:
+		index, err := c.forgeIndex(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if pick, err = c.forgePick(ctx, version); err != nil {
+			return nil, err
+		}
+		for _, full := range slices.Backward(index[version]) {
+			// Some old ones repeat the Minecraft version at the end.
+			id, _, _ := strings.Cut(strings.TrimPrefix(full, version+"-"), "-")
+			ids = append(ids, id)
+		}
+	case NeoForge:
+		index, err := c.neoIndex(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(index[version]) > 0 {
+			ids, pick = slices.Clone(index[version]), neoPick(index[version])
+			slices.Reverse(ids)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, ErrUnknownVersion
+	}
+	out := make([]Loader, len(ids))
+	for n, id := range ids {
+		out[n] = Loader{id, id == pick}
+	}
+	return out, nil
 }
 
 // ---- Fabric ----
@@ -59,17 +121,28 @@ func newest(list []fabricVersion) (string, error) {
 	return list[0].Version, nil
 }
 
+// fabricLoaders lists the loaders for a Minecraft version, newest first.
+func (c *Catalog) fabricLoaders(ctx context.Context, version string) ([]fabricVersion, error) {
+	return cached(c, "fabric/"+version, func() ([]fabricVersion, error) {
+		var found []struct{ Loader fabricVersion }
+		if err := fetch.JSON(ctx, c.HTTP, c.FabricMeta+"/loader/"+url.PathEscape(version), &found); err != nil {
+			return nil, err
+		}
+		var out []fabricVersion
+		for _, f := range found {
+			out = append(out, f.Loader)
+		}
+		return out, nil
+	})
+}
+
 func (c *Catalog) fabricBuild(ctx context.Context, b *Build, loader string) error {
-	var found []struct{ Loader fabricVersion }
-	if err := fetch.JSON(ctx, c.HTTP, c.FabricMeta+"/loader/"+url.PathEscape(b.Version), &found); err != nil {
+	loaders, err := c.fabricLoaders(ctx, b.Version)
+	if err != nil {
 		return err
 	}
-	var loaders, installers []fabricVersion
-	for _, f := range found {
-		loaders = append(loaders, f.Loader)
-	}
+	var installers []fabricVersion
 	if loader == "" {
-		var err error
 		if loader, err = newest(loaders); err != nil {
 			return err
 		}
@@ -124,7 +197,7 @@ func (c *Catalog) forgeVersions(ctx context.Context) ([]Version, error) {
 	for id := range index {
 		// 1.7.10 is the oldest version that people still build mods for, and
 		// its installer is the oldest that works without a window.
-		if strings.ContainsAny(id, "_-") || compareVersions(id, "1.7.10") < 0 {
+		if strings.ContainsAny(id, "_-") || CompareVersions(id, "1.7.10") < 0 {
 			continue
 		}
 		out = append(out, Version{id, promos[id+"-recommended"] != ""})
@@ -133,18 +206,20 @@ func (c *Catalog) forgeVersions(ctx context.Context) ([]Version, error) {
 	return out, nil
 }
 
+// forgePick is the version Forge itself recommends, or else its newest.
+func (c *Catalog) forgePick(ctx context.Context, version string) (string, error) {
+	promos, err := c.forgePromos(ctx)
+	return cmp.Or(promos[version+"-recommended"], promos[version+"-latest"]), err
+}
+
 func (c *Catalog) forgeBuild(ctx context.Context, b *Build, loader string) error {
 	index, err := c.forgeIndex(ctx)
 	if err != nil {
 		return err
 	}
 	if loader == "" {
-		promos, err := c.forgePromos(ctx)
-		if err != nil {
+		if loader, err = c.forgePick(ctx, b.Version); err != nil {
 			return err
-		}
-		if loader = promos[b.Version+"-recommended"]; loader == "" {
-			loader = promos[b.Version+"-latest"]
 		}
 	}
 	// Some old ones repeat the Minecraft version at the end.
@@ -167,9 +242,9 @@ func (c *Catalog) forgeBuild(ctx context.Context, b *Build, loader string) error
 
 var neoVersion = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(-beta)?$`)
 
-// neoMinecraft tells which Minecraft a NeoForge version is for: 21.1.200 is
+// NeoMinecraft tells which Minecraft a NeoForge version is for: 21.1.200 is
 // for 1.21.1, 21.0.10 for 1.21, 26.4.1.7 for 26.4.1 and 26.3.0.5 for 26.3.
-func neoMinecraft(v string) string {
+func NeoMinecraft(v string) string {
 	m := neoVersion.FindStringSubmatch(v)
 	if m == nil {
 		return ""
@@ -193,7 +268,7 @@ func (c *Catalog) neoIndex(ctx context.Context) (map[string][]string, error) {
 		}
 		out := map[string][]string{}
 		for _, v := range p.Versions {
-			if mc := neoMinecraft(v); mc != "" {
+			if mc := NeoMinecraft(v); mc != "" {
 				out[mc] = append(out[mc], v)
 			}
 		}

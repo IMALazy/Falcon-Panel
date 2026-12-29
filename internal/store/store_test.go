@@ -82,7 +82,7 @@ func TestServersSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.EnsureNode(ctx, "local", "x")
-	in := Server{ID: "ab12", NodeID: "local", Name: "Survival", Kind: "paper", Version: "26.4.1", MemoryMB: 2048, Port: 25565, AutoStart: true, CPULimit: 150, DiskMB: 4096, SleepMinutes: 10, Lang: "id", BackupSkip: "plugins/dynmap\n*.log"}
+	in := Server{ID: "ab12", NodeID: "local", Name: "Survival", Kind: "paper", Version: "26.4.1", MemoryMB: 2048, Port: 25565, AutoStart: true, CPULimit: 150, DiskMB: 4096, SleepMinutes: 10, Lang: "id", BackupSkip: "plugins/dynmap\n*.log", MemLimitMB: 4096, Loader: "0.20.1"}
 	if err := s.CreateServer(ctx, in); err != nil {
 		t.Fatal(err)
 	}

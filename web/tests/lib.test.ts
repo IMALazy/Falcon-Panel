@@ -1,3 +1,4 @@
+import { pace } from "../src/lib/ticks.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -16,6 +17,14 @@ import { asText, fromText, sorted, turn, type Entry } from "../src/lib/sort.ts";
 import { pages } from "../src/lib/pages.ts";
 
 const line = (s: string, k?: "sys" | "cmd", t = 0) => ({ n: 1, t, s, k });
+
+test("how fast a server feels", () => {
+  assert.equal(pace({ tps: 20, mspt: 4.2 }), "good");
+  assert.equal(pace({ tps: 19.4 }), "good");
+  assert.equal(pace({ tps: 20, mspt: 61 }), "slow");
+  assert.equal(pace({ tps: 17.5, mspt: 57 }), "slow");
+  assert.equal(pace({ tps: 9.8, mspt: 102 }), "bad");
+});
 
 test("log levels", () => {
   assert.equal(level(line("[12:00:00] [main/ERROR]: no")), "error");

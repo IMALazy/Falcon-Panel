@@ -490,13 +490,17 @@ func readProps(root *os.Root) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseProps(b), nil
+}
+
+func parseProps(b []byte) map[string]string {
 	out := map[string]string{}
 	for l := range strings.SplitSeq(string(b), "\n") {
 		if m := propLine.FindStringSubmatch(strings.TrimRight(l, "\r")); m != nil {
 			out[m[1]] = unescapeProp(m[2])
 		}
 	}
-	return out, nil
+	return out
 }
 
 func unescapeProp(s string) string {

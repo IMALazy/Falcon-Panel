@@ -292,6 +292,6 @@ func (p *Panel) machine(w http.ResponseWriter, r *http.Request, id string) error
 	}
 	return httpx.OK(w, map[string]any{
 		"mem_total": n.MemTotal, "mem_used": n.MemUsed, "disk_total": n.DiskTotal, "disk_free": n.DiskFree,
-		"cpus": n.CPUs, "cpu_limit": n.CPULimit,
+		"cpus": n.CPUs, "cpu_limit": n.CPULimit, "mem_limit": n.MemLimit,
 	})
 }

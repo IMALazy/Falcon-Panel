@@ -175,7 +175,7 @@ func (c *Catalog) velocityVersions(ctx context.Context) ([]Version, error) {
 		}
 	}
 	slices.SortFunc(out, func(a, b Version) int {
-		return compareVersions(strings.TrimSuffix(b.ID, "-SNAPSHOT"), strings.TrimSuffix(a.ID, "-SNAPSHOT"))
+		return CompareVersions(strings.TrimSuffix(b.ID, "-SNAPSHOT"), strings.TrimSuffix(a.ID, "-SNAPSHOT"))
 	})
 	return out, nil
 }
@@ -204,7 +204,7 @@ func (c *Catalog) purpurVersions(ctx context.Context) ([]Version, error) {
 	out := []Version{}
 	for _, id := range p.Versions {
 		// "current" is the newest version Purpur itself recommends.
-		out = append(out, Version{id, p.Metadata.Current == "" || compareVersions(id, p.Metadata.Current) <= 0})
+		out = append(out, Version{id, p.Metadata.Current == "" || CompareVersions(id, p.Metadata.Current) <= 0})
 	}
 	sortNewestFirst(out)
 	return out, nil
@@ -222,11 +222,11 @@ func (c *Catalog) purpurBuild(ctx context.Context, b *Build) error {
 }
 
 func sortNewestFirst(v []Version) {
-	slices.SortStableFunc(v, func(a, b Version) int { return compareVersions(b.ID, a.ID) })
+	slices.SortStableFunc(v, func(a, b Version) int { return CompareVersions(b.ID, a.ID) })
 }
 
-// compareVersions orders dotted versions by number, so 26.1 > 1.21.10 > 1.21.9.
-func compareVersions(a, b string) int {
+// CompareVersions orders dotted versions by number, so 26.1 > 1.21.10 > 1.21.9.
+func CompareVersions(a, b string) int {
 	for a != "" || b != "" {
 		var x, y string
 		x, a, _ = strings.Cut(a, ".")

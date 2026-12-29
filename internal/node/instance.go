@@ -52,6 +52,7 @@ type Spec struct {
 	SleepMinutes int      `json:"sleep_minutes,omitempty"`
 	Lang         string   `json:"lang,omitempty"` // of what players are told while it sleeps
 	BackupSkip   []string `json:"backup_skip,omitempty"`
+	MemLimitMB   int      `json:"mem_limit_mb,omitempty"` // of everything, not only Java's share
 }
 
 // record is what the node remembers about a server between runs.
@@ -71,7 +72,7 @@ type record struct {
 }
 
 type Progress struct {
-	Step  string `json:"step"` // java, server, loader, pack, addons, save, backup, upload, download, restore, copy or move
+	Step  string `json:"step"` // java, server, loader, pack, addons, save, backup, upload, download, restore, copy, move or unpack
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
 }
@@ -81,6 +82,7 @@ type Status struct {
 	State     State      `json:"state"`
 	Kind      string     `json:"kind,omitempty"`
 	Version   string     `json:"version,omitempty"`
+	Loader    string     `json:"loader,omitempty"` // version of the mod loader
 	Java      int        `json:"java,omitempty"`
 	Pack      *PackLabel `json:"pack,omitempty"`
 	Installed bool       `json:"installed"`
@@ -95,6 +97,8 @@ type Status struct {
 	Players     *Players  `json:"players,omitempty"`
 	CPU         float64   `json:"cpu"`
 	Memory      uint64    `json:"mem"`
+	// Tick is only measured while somebody looks.
+	Tick *Tick `json:"tick,omitempty"`
 	// Settings were changed and take effect at the next start.
 	RestartNeeded bool `json:"restart_needed"`
 	// Crash is the last one since the machine started, also when the server is
@@ -126,6 +130,7 @@ type instance struct {
 	started  time.Time
 	players  *Players
 	last     Sample
+	tick     *Tick
 	crash    *Crash
 	active   Spec // settings the running process was started with
 	feed     feed
@@ -153,10 +158,10 @@ type instance struct {
 
 	reap sync.Once
 
-	gate   *gate // answers players while the server sleeps
-	dozing bool  // stopping because nobody plays
-	full   bool  // stopping because it uses too much disk
-	behind bool  // its proxy settings were changed since it started
+	gate   *gate  // answers players while the server sleeps
+	dozing bool   // stopping because nobody plays
+	over   string // stopping because it went over a limit: the code of that
+	behind bool   // its proxy settings were changed since it started
 	icon   int64
 	sized  time.Time // when size was measured
 	size   int64
@@ -189,14 +194,17 @@ func (i *instance) status() Status {
 		ID: i.rec.ID, State: i.state, Installed: i.rec.Build != nil,
 		Pack: i.rec.Pack, Backup: i.backup, BackupError: i.backupError, Task: i.task,
 		Progress: i.progress, Players: i.players, CPU: i.last.CPU, Memory: i.last.Memory,
-		Crash: i.crash, Icon: i.icon,
-		RestartNeeded: i.proc != nil && (i.newAddons || i.behind || i.active.CPULimit != i.rec.Spec.CPULimit || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
+		Crash: i.crash, Icon: i.icon, Tick: i.tick,
+		RestartNeeded: i.proc != nil && (i.newAddons || i.behind || i.active.CPULimit != i.rec.Spec.CPULimit || i.active.MemLimitMB != i.rec.Spec.MemLimitMB || i.active.Port != i.rec.Spec.Port || i.active.MemoryMB != i.rec.Spec.MemoryMB),
 	}
 	if i.idle() {
 		s.Reason, s.Detail = i.reason, i.detail
 	}
 	if b := i.rec.Build; b != nil {
 		s.Kind, s.Version, s.Java = b.Kind, b.Version, b.JavaMajor
+		if software.HasLoader(b.Kind) {
+			s.Loader = b.Number
+		}
 	}
 	if !i.started.IsZero() {
 		s.StartedAt = i.started.UnixMilli()
@@ -252,7 +260,7 @@ func (i *instance) begin() (context.Context, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	i.cancel, i.done = cancel, done
-	i.reason, i.detail, i.stopping, i.again, i.dozing, i.full = "", "", false, false, false, false
+	i.reason, i.detail, i.over, i.stopping, i.again, i.dozing = "", "", "", false, false, false
 	i.closeGate()
 	return ctx, func() { cancel(); close(done) }
 }
@@ -260,9 +268,14 @@ func (i *instance) begin() (context.Context, func()) {
 // ---- install ----
 
 func (i *instance) install(b software.Build, pack *PackInstall, start bool) error {
+	return i.installFrom(b, pack, nil, start)
+}
+
+// installFrom starts with the files of an uploaded archive, if there is one.
+func (i *instance) installFrom(b software.Build, pack *PackInstall, from *upload, start bool) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	if !i.idle() || i.deleted || i.rec.Incoming {
+	if !i.idle() || i.deleted || i.rec.Incoming && from == nil {
 		return busy(i.state)
 	}
 	if i.backup != nil {
@@ -276,10 +289,30 @@ func (i *instance) install(b software.Build, pack *PackInstall, start bool) erro
 	}
 	ctx, end := i.begin()
 	i.progress = &Progress{Step: "java"}
+	if from != nil {
+		i.progress.Step = "unpack"
+	}
 	i.set(Installing)
 	i.feed.line("sys", "installing")
 	go func() {
 		defer end()
+		if from != nil {
+			err := i.unpackUpload(ctx, *from)
+			i.mu.Lock()
+			if err != nil {
+				defer i.mu.Unlock()
+				slog.Warn("import failed", "server", i.rec.ID, "err", err)
+				i.progress, i.reason, i.detail = nil, "import_failed", err.Error()
+				i.feed.line("sys", "import_failed")
+				i.set(InstallFailed)
+				return
+			}
+			// From here on it is a server like any other that is installed.
+			i.rec.Incoming = false
+			i.mustSave()
+			i.findIcon()
+			i.mu.Unlock()
+		}
 		err := i.runInstall(ctx, &b)
 		if err == nil && pack != nil {
 			err = i.runPack(ctx, pack)
@@ -516,14 +549,11 @@ func (i *instance) supervise(ctx context.Context) {
 		ranFully, err := i.runOnce(ctx)
 
 		i.mu.Lock()
-		i.proc, i.players, i.last, i.started = nil, nil, Sample{}, time.Time{}
+		i.proc, i.players, i.last, i.tick, i.started = nil, nil, Sample{}, nil, time.Time{}
 		i.rec.PID, i.rec.PIDStart = 0, 0
 		if i.stopping {
 			if !i.again || i.m.closed.Load() {
-				i.reason, i.detail = "", ""
-				if i.full {
-					i.reason = "disk_limit"
-				}
+				i.reason, i.detail = i.over, ""
 				i.mustSave()
 				if i.dozing && !i.m.closed.Load() && i.openGate() {
 					i.feed.line("sys", "asleep")
@@ -535,7 +565,7 @@ func (i *instance) supervise(ctx context.Context) {
 				i.mu.Unlock()
 				return
 			}
-			i.stopping, i.again, i.dozing, i.full = false, false, false, false
+			i.over, i.stopping, i.again, i.dozing = "", false, false, false
 			i.reason, i.detail = "", ""
 			// Stopping during the pause after a crash cancelled the old context.
 			ctx, i.cancel = context.WithCancel(context.Background())
@@ -671,7 +701,7 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 			}
 		})
 	}
-	p, err := proc.Start(program, args, i.dir, env, spec.CPULimit, func(line string) {
+	p, err := proc.Start(program, args, i.dir, env, proc.Limits{CPU: spec.CPULimit, MemoryMB: spec.MemLimitMB}, func(line string) {
 		i.mu.Lock()
 		defer i.mu.Unlock()
 		if i.hear(line) {
@@ -730,6 +760,11 @@ func (i *instance) runOnce(ctx context.Context) (ranFully bool, err error) {
 	if code == 0 && ranFully {
 		return true, nil
 	}
+	if p.OutOfMemory() {
+		i.mu.Lock()
+		i.reason = "memory_limit"
+		i.mu.Unlock()
+	}
 	return ranFully, exitError(code)
 }
 
@@ -742,6 +777,9 @@ func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady
 	defer pings.Stop()
 	sizes := time.NewTicker(i.m.SizeEvery)
 	defer sizes.Stop()
+	ticks := time.NewTicker(i.m.TickEvery / 5)
+	defer ticks.Stop()
+	pace := &pace{}
 	played := time.Now() // when someone was last there
 	if err == nil {
 		info.Percent(0)
@@ -765,8 +803,11 @@ func (i *instance) watch(p *proc.Process, ask func() (Players, error), markReady
 			i.last = s
 			i.feed.sample(s)
 			i.mu.Unlock()
+			i.checkMemory(s.Memory)
 		case <-sizes.C:
 			i.checkSize()
+		case <-ticks.C:
+			i.measureTicks(p, pace)
 		case <-pings.C:
 			if ask == nil {
 				continue

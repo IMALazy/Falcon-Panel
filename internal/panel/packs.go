@@ -133,7 +133,7 @@ func (p *Panel) installPack(w http.ResponseWriter, r *http.Request, q *request) 
 		return err
 	}
 	v := q.server
-	v.Kind, v.Version = b.Kind, b.Version
+	v.Kind, v.Version, v.Loader = b.Kind, b.Version, loaderOf(b)
 	q.note = pack.Name + " " + pack.Version
 	if err := p.Store.UpdateServer(ctx, v); err != nil {
 		return err
@@ -141,11 +141,19 @@ func (p *Panel) installPack(w http.ResponseWriter, r *http.Request, q *request) 
 	return httpx.NoContent(w)
 }
 
+// loaderOf is the version of the mod loader in a build, if it has one.
+func loaderOf(b software.Build) string {
+	if !software.HasLoader(b.Kind) {
+		return ""
+	}
+	return b.Number
+}
+
 // createFromPack fills in what a new server needs when it starts as a modpack.
 func (p *Panel) createFromPack(ctx context.Context, w http.ResponseWriter, v *store.Server, in packChoice) (*node.PackInstall, software.Build, error) {
 	pack, b, err := p.preparePack(ctx, w, v.NodeID, in)
 	if err == nil && pack != nil {
-		v.Kind, v.Version = b.Kind, b.Version
+		v.Kind, v.Version, v.Loader = b.Kind, b.Version, loaderOf(b)
 	}
 	return pack, b, err
 }

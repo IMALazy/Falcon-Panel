@@ -186,6 +186,28 @@ func (p *Panel) versions(w http.ResponseWriter, r *http.Request, _ *request) err
 	return httpx.OK(w, v)
 }
 
+// loaders lists the versions of a mod loader for one Minecraft version.
+func (p *Panel) loaders(w http.ResponseWriter, r *http.Request, _ *request) error {
+	kind := r.PathValue("kind")
+	if !software.HasLoader(kind) {
+		return httpx.Err(http.StatusNotFound, "not_found")
+	}
+	// Only versions from the list ever reach an address.
+	known, err := p.Catalog.Versions(r.Context(), kind)
+	if err != nil {
+		return sourceError(err)
+	}
+	version := r.PathValue("version")
+	if !slices.ContainsFunc(known, func(v software.Version) bool { return v.ID == version }) {
+		return httpx.Bad("unknown_version")
+	}
+	list, err := p.Catalog.Loaders(r.Context(), kind, version)
+	if err != nil {
+		return sourceError(err)
+	}
+	return httpx.OK(w, list)
+}
+
 type serverView struct {
 	ID          string       `json:"id"`
 	Node        string       `json:"node"`
@@ -201,6 +223,8 @@ type serverView struct {
 	Perms       []string     `json:"perms"`
 	CPULimit    int          `json:"cpu_limit"` // percent of one core
 	DiskMB      int          `json:"disk_mb"`
+	MemLimitMB  int          `json:"mem_limit_mb"`
+	Loader      string       `json:"loader"` // version of the mod loader that was asked for, or ""
 	Sleep       int          `json:"sleep_minutes"`
 	BackupSkip  []string     `json:"backup_skip"`
 	Move        *move        `json:"move"`   // on its way to another machine
@@ -211,7 +235,7 @@ func (p *Panel) view(v store.Server, n store.Node, perms []string, s *node.Statu
 	out := serverView{
 		ID: v.ID, Node: v.NodeID, NodeName: n.Name, Host: n.Address, Name: v.Name, Kind: v.Kind, Version: v.Version,
 		MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart, Perms: perms,
-		CPULimit: v.CPULimit, DiskMB: v.DiskMB, Sleep: v.SleepMinutes, BackupSkip: skips(v), Move: p.moveOf(v.ID), Status: s,
+		CPULimit: v.CPULimit, DiskMB: v.DiskMB, MemLimitMB: v.MemLimitMB, Loader: v.Loader, Sleep: v.SleepMinutes, BackupSkip: skips(v), Move: p.moveOf(v.ID), Status: s,
 	}
 	if s != nil && s.Installed {
 		// The node knows what is really installed, also after a failed update.
@@ -309,10 +333,21 @@ func (p *Panel) checkMemory(ctx context.Context, nodeID string, mb int) error {
 	return nil
 }
 
+// Java needs memory besides the part that is set for the game.
+const besidesJava = 512
+
+// checkMemLimit refuses a limit under which the server could not even start.
+func checkMemLimit(v store.Server) error {
+	if v.MemLimitMB > 0 && v.Kind != software.Bedrock && v.MemLimitMB < v.MemoryMB+besidesJava {
+		return httpx.Bad("mem_limit_low")
+	}
+	return nil
+}
+
 func spec(v store.Server) node.Spec {
 	return node.Spec{
 		Name: v.Name, MemoryMB: v.MemoryMB, Port: v.Port, AutoStart: v.AutoStart, AutoRestart: v.AutoRestart,
-		CPULimit: v.CPULimit, DiskMB: v.DiskMB, SleepMinutes: v.SleepMinutes, Lang: v.Lang, BackupSkip: skips(v),
+		CPULimit: v.CPULimit, DiskMB: v.DiskMB, SleepMinutes: v.SleepMinutes, Lang: v.Lang, BackupSkip: skips(v), MemLimitMB: v.MemLimitMB,
 	}
 }
 
@@ -326,12 +361,16 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		Kind       string `json:"kind"`
 		Version    string `json:"version"`
 		MemoryMB   int    `json:"memory_mb"`
-		Port       int    `json:"port"` // 0 picks a free one
+		MemLimitMB int    `json:"mem_limit_mb"`
+		Port       int    `json:"port"`   // 0 picks a free one
+		Loader     string `json:"loader"` // version of the mod loader; empty for the recommended one
 		AcceptEULA bool   `json:"accept_eula"`
 		// A modpack decides type and version itself.
 		Pack *packChoice `json:"pack"`
 		Node string      `json:"node"` // empty for the panel's own machine
 		From *origin     `json:"from"` // makes a copy instead
+		// Upload is an archive that waits on the machine, with files to start from.
+		Upload string `json:"upload"`
 	}
 	if err := httpx.Read(w, r, &q); err != nil {
 		return err
@@ -367,7 +406,13 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if err := p.checkMemory(ctx, n.ID, q.MemoryMB); err != nil {
 		return err
 	}
-	v := store.Server{ID: newID(), NodeID: n.ID, Name: name, Kind: q.Kind, Version: q.Version, MemoryMB: q.MemoryMB, AutoStart: true, AutoRestart: true}
+	if !software.HasLoader(q.Kind) {
+		q.Loader = ""
+	}
+	v := store.Server{ID: newID(), NodeID: n.ID, Name: name, Kind: q.Kind, Version: q.Version, Loader: q.Loader, MemoryMB: q.MemoryMB, MemLimitMB: q.MemLimitMB, AutoStart: true, AutoRestart: true}
+	if err := checkMemLimit(v); err != nil {
+		return err
+	}
 	var pack *node.PackInstall
 	var b software.Build
 	if q.Pack != nil {
@@ -377,7 +422,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 		if pack, b, err = p.createFromPack(slow, w, &v, *q.Pack); err != nil || pack == nil {
 			return err
 		}
-	} else if b, err = p.Catalog.Resolve(ctx, q.Kind, q.Version); err != nil {
+	} else if b, err = p.Catalog.ResolveLoader(ctx, q.Kind, q.Version, q.Loader); err != nil {
 		return sourceError(err)
 	}
 	if q.Port == 0 {
@@ -393,7 +438,7 @@ func (p *Panel) createServer(w http.ResponseWriter, r *http.Request, rq *request
 	if err := p.Store.CreateServer(ctx, v); err != nil {
 		return err
 	}
-	if err := p.call(ctx, v.NodeID, "PUT", "/servers/"+v.ID, node.CreateRequest{Spec: spec(v), Build: b, Pack: pack, Start: true}, nil); err != nil {
+	if err := p.call(ctx, v.NodeID, "PUT", "/servers/"+v.ID, node.CreateRequest{Spec: spec(v), Build: b, Pack: pack, Upload: q.Upload, Start: true}, nil); err != nil {
 		if derr := p.Store.DeleteServer(context.WithoutCancel(ctx), v.ID); derr != nil {
 			slog.Error("cannot undo a failed server creation", "server", v.ID, "err", derr)
 		}
@@ -413,6 +458,7 @@ func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request)
 
 		CPULimit   *int      `json:"cpu_limit"`
 		DiskMB     *int      `json:"disk_mb"`
+		MemLimitMB *int      `json:"mem_limit_mb"`
 		Sleep      *int      `json:"sleep_minutes"`
 		Lang       string    `json:"lang"` // of what players read while it sleeps
 		BackupSkip *[]string `json:"backup_skip"`
@@ -446,13 +492,16 @@ func (p *Panel) updateServer(w http.ResponseWriter, r *http.Request, q *request)
 	for _, l := range []struct {
 		to   *int
 		from *int
-	}{{&v.CPULimit, in.CPULimit}, {&v.DiskMB, in.DiskMB}} {
+	}{{&v.CPULimit, in.CPULimit}, {&v.DiskMB, in.DiskMB}, {&v.MemLimitMB, in.MemLimitMB}} {
 		if l.from != nil && *l.from != *l.to {
 			if !q.user.Admin {
 				return httpx.Err(http.StatusForbidden, "forbidden")
 			}
 			*l.to = *l.from
 		}
+	}
+	if err := checkMemLimit(v); err != nil {
+		return err
 	}
 	if in.Sleep != nil {
 		if v.SleepMinutes = *in.Sleep; v.SleepMinutes > 0 {
@@ -486,6 +535,7 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 	var in struct {
 		Kind    string `json:"kind"`
 		Version string `json:"version"`
+		Loader  string `json:"loader"`
 	}
 	if err := httpx.Read(w, r, &in); err != nil {
 		return err
@@ -498,7 +548,10 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 			return httpx.Bad("kind_change") // their worlds have nothing in common
 		}
 	}
-	b, err := p.Catalog.Resolve(r.Context(), in.Kind, in.Version)
+	if !software.HasLoader(in.Kind) {
+		in.Loader = ""
+	}
+	b, err := p.Catalog.ResolveLoader(r.Context(), in.Kind, in.Version, in.Loader)
 	if err != nil {
 		return sourceError(err)
 	}
@@ -506,7 +559,7 @@ func (p *Panel) installServer(w http.ResponseWriter, r *http.Request, q *request
 	if err := p.call(r.Context(), v.NodeID, "POST", "/servers/"+v.ID+"/install", node.InstallRequest{Build: b}, nil); err != nil {
 		return err
 	}
-	v.Kind, v.Version = in.Kind, in.Version
+	v.Kind, v.Version, v.Loader = in.Kind, in.Version, in.Loader
 	q.note = v.Kind + " " + v.Version
 	if err := p.Store.UpdateServer(r.Context(), v); err != nil {
 		return err

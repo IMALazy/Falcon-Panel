@@ -370,3 +370,77 @@ func TestAlertsAboutStateAndSchedules(t *testing.T) {
 		t.Fatal(m.Text)
 	}
 }
+
+func TestMemoryLimit(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.admin()
+	e.want(400, "mem_limit_low", "POST", "/api/servers", strings.Replace(newServer, `"port":0`, `"port":0,"mem_limit_mb":2100`, 1))
+	id := e.newServer()
+	path := "/api/servers/" + id
+	e.want(400, "mem_limit_low", "PATCH", path, `{"mem_limit_mb":2048}`)
+	if out := e.want(200, "", "PATCH", path, `{"mem_limit_mb":3072}`); out["mem_limit_mb"] != 3072.0 {
+		t.Fatal(out)
+	}
+	if last := e.calls[len(e.calls)-1]; !strings.Contains(last, `"mem_limit_mb":3072`) {
+		t.Fatal(last)
+	}
+	// Whoever may change the settings cannot get around it.
+	c, uid := e.guest()
+	e.want(204, "", "PUT", path+"/access/"+uid, `{"perms":["settings"]}`)
+	for body, want := range map[string]int{`{"mem_limit_mb":0}`: 403, `{"memory_mb":4096}`: 400, `{"memory_mb":2560}`: 200} {
+		if got, out := e.do(c, "PATCH", path, body); got != want {
+			t.Errorf("%s: %d %v", body, got, out)
+		}
+	}
+	e.want(200, "", "PATCH", path, `{"mem_limit_mb":0}`)
+}
+
+func TestLoaderChoice(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.admin()
+	fabric := func(loader string) string {
+		return strings.Replace(newServer, `"vanilla"`, `"fabric","loader":"`+loader+`"`, 1)
+	}
+	e.want(400, "unknown_version", "POST", "/api/servers", fabric("9.9"))
+	out := e.want(201, "", "POST", "/api/servers", fabric("0.21.0"))
+	if last := e.calls[len(e.calls)-1]; !strings.Contains(last, `"number":"0.21.0"`) || out["loader"] != "0.21.0" {
+		t.Fatal(last, out)
+	}
+	path := "/api/servers/" + out["id"].(string)
+	e.want(204, "", "POST", path+"/install", `{"kind":"fabric","version":"26.4.1"}`)
+	if last := e.calls[len(e.calls)-1]; !strings.Contains(last, `"number":"0.20.1"`) {
+		t.Fatal(last)
+	}
+	for p, want := range map[string]int{"fabric/versions/26.4.1": 200, "fabric/versions/1.0": 400, "vanilla/versions/26.4.1": 404} {
+		if got, out := e.do(e.c, "GET", "/api/software/"+p+"/loaders", ""); got != want {
+			t.Errorf("%s: %d %v", p, got, out)
+		}
+	}
+}
+
+func TestImportServer(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.admin()
+	out := e.want(200, "", "POST", "/api/uploads?node=local", "paper")
+	if out["id"] != "abcdefgh12345678" || out["kind"] != "paper" || out["size"] != 5.0 {
+		t.Fatal(out)
+	}
+	with := strings.Replace(newServer, `"port":0`, `"port":0,"upload":"abcdefgh12345678"`, 1)
+	e.want(400, "eula_required", "POST", "/api/servers", strings.Replace(with, `"accept_eula":true`, `"accept_eula":false`, 1))
+	e.want(201, "", "POST", "/api/servers", with)
+	if last := e.calls[len(e.calls)-1]; !strings.Contains(last, `"upload":"abcdefgh12345678"`) {
+		t.Fatal(last)
+	}
+	e.want(503, "node_offline", "POST", "/api/uploads?node=jauh", "paper")
+	e.want(204, "", "DELETE", "/api/uploads/abcdefgh12345678", "")
+	c, _ := e.guest()
+	for _, m := range []string{"POST /api/uploads", "DELETE /api/uploads/abcdefgh12345678"} {
+		method, path, _ := strings.Cut(m, " ")
+		if got, _ := e.do(c, method, path, "x"); got != 403 {
+			t.Errorf("%s by a guest: %d", m, got)
+		}
+	}
+}

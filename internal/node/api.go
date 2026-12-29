@@ -31,6 +31,7 @@ type Info struct {
 	DiskFree  uint64  `json:"disk_free"`
 	Bedrock   bool    `json:"bedrock"`   // whether Bedrock servers run here
 	CPULimit  bool    `json:"cpu_limit"` // whether a limit on the CPU is more than advice
+	MemLimit  bool    `json:"mem_limit"` // whether the system itself holds servers to a limit on the memory
 }
 
 type CreateRequest struct {
@@ -40,6 +41,8 @@ type CreateRequest struct {
 	Pack  *PackInstall   `json:"pack,omitempty"`
 	// Import waits for the files of another server instead of installing one.
 	Import bool `json:"import,omitempty"`
+	// Upload is an archive with the files to start from.
+	Upload string `json:"upload,omitempty"`
 }
 
 type PowerRequest struct {
@@ -99,6 +102,12 @@ func (m *Manager) Handler() http.Handler {
 			}
 			return httpx.NoContent(w)
 		}
+		if q.Upload != "" {
+			if err := m.Import(r.PathValue("id"), q.Spec, q.Build, q.Upload, q.Start); err != nil {
+				return err
+			}
+			return httpx.NoContent(w)
+		}
 		if err := m.Create(r.PathValue("id"), q.Spec, q.Build, q.Pack, q.Start); err != nil {
 			return err
 		}
@@ -121,6 +130,13 @@ func (m *Manager) Handler() http.Handler {
 		return httpx.NoContent(w)
 	})
 	h("POST /packs", m.inspectPack)
+	h("POST /uploads", m.takeUpload)
+	h("DELETE /uploads/{upload}", func(w http.ResponseWriter, r *http.Request) error {
+		if id := r.PathValue("upload"); validUpload.MatchString(id) {
+			m.dropUpload(id)
+		}
+		return httpx.NoContent(w)
+	})
 	one("GET /servers/{id}", func(w http.ResponseWriter, _ *http.Request, i *instance) error {
 		i.mu.Lock()
 		i.findIcon()
@@ -218,7 +234,7 @@ func (m *Manager) Handler() http.Handler {
 }
 
 func (m *Manager) info(w http.ResponseWriter, _ *http.Request) error {
-	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Bedrock: runsBedrock(), CPULimit: proc.CanLimit()}
+	n := Info{OS: runtime.GOOS, Arch: runtime.GOARCH, CPUs: runtime.NumCPU(), Bedrock: runsBedrock(), CPULimit: proc.CanLimit(), MemLimit: proc.CanLimitMemory()}
 	n.Hostname, _ = os.Hostname()
 	if c, err := cpu.Percent(0, false); err == nil && len(c) == 1 {
 		n.CPU = c[0]
