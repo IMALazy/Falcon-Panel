@@ -72,7 +72,8 @@ func TestMemoryLimit(t *testing.T) {
 		t.Skip("this machine cannot limit the memory of a process")
 	}
 	self, _ := os.Executable()
-	for limit, fits := range map[int]bool{0: true, 2048: true, 300: false} {
+	// The program takes 640 MB, but several times that with the race detector.
+	for limit, fits := range map[int]bool{0: true, 8192: true, 300: false} {
 		p, err := Start(self, nil, t.TempDir(), []string{"FALCON_EAT=1"}, Limits{MemoryMB: limit}, func(string) {})
 		if err != nil {
 			t.Fatal(err)
